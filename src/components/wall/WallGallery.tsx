@@ -1,10 +1,22 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { type WallPin } from "@/data/wallPins";
+import { sanitizeAvatarUrl } from "@/lib/lounge";
+
+const emptySubscribe = () => () => {};
 
 interface WallGalleryProps {
   pins: WallPin[];
+}
+
+function formatStaticDate(stamp: number): string {
+  if (!stamp) return "Recently";
+  return new Date(stamp).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
 }
 
 function formatRelativeTime(stamp: number): string {
@@ -16,10 +28,15 @@ function formatRelativeTime(stamp: number): string {
   const days = Math.floor(hours / 24);
   if (days === 1) return "Yesterday";
   if (days < 30) return `${days}d ago`;
-  return new Date(stamp).toLocaleDateString([], { month: "short", day: "numeric" });
+  return formatStaticDate(stamp);
 }
 
 export default function WallGallery({ pins }: WallGalleryProps) {
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
   const [likes, setLikes] = useState<Record<string, number>>({});
   const [userLiked, setUserLiked] = useState<Record<string, boolean>>({});
 
@@ -69,9 +86,9 @@ export default function WallGallery({ pins }: WallGalleryProps) {
         {/* Card Header: Author Profile */}
         <div className="wall-pin-header">
           <div className="wall-pin-author-badge">
-            {pin.avatar ? (
+            {sanitizeAvatarUrl(pin.avatar) ? (
               <img
-                src={pin.avatar}
+                src={sanitizeAvatarUrl(pin.avatar)}
                 alt=""
                 className="wall-pin-avatar"
                 loading="lazy"
@@ -88,7 +105,9 @@ export default function WallGallery({ pins }: WallGalleryProps) {
             </div>
           </div>
 
-          <span className="wall-pin-date">{formatRelativeTime(pin.createdAt)}</span>
+          <span className="wall-pin-date">
+            {mounted ? formatRelativeTime(pin.createdAt) : formatStaticDate(pin.createdAt)}
+          </span>
         </div>
 
         {/* Polaroid Drawing Frame if sketch */}

@@ -9,6 +9,7 @@ import {
   completeGoogleRedirect,
   loadUserSession,
   loadLocalDrawings,
+  sanitizeAvatarUrl,
   saveUserSession,
   subscribeToWall,
 } from "@/lib/lounge";
@@ -22,9 +23,21 @@ import { IconPen } from "@/components/ui/Icons";
 const RetroCrtStation = dynamic(() => import("@/components/lounge/RetroCrtStation"), {
   ssr: false,
   loading: () => (
-    <div className="crt-station-wrapper" aria-busy="true">
-      <div className="crt-cabinet" style={{ minHeight: "620px", display: "grid", placeItems: "center" }}>
-        <p className="tag tag--dim">Booting CRT-94 Workstation...</p>
+    <div className="crt-station-wrapper" role="status" aria-label="Booting CRT-94 Workstation">
+      <div className="crt-cabinet crt-boot-screen">
+        <div className="crt-boot-screen__inner">
+          <div className="crt-overlay-scanlines" aria-hidden="true" />
+          <div className="crt-boot-screen__header">
+            <span className="pk-boot__dot" aria-hidden="true" />
+            <span>CRT-94 // PARTH-OS POST</span>
+          </div>
+          <p className="crt-boot-screen__title">Warming up phosphor display...</p>
+          <p className="crt-boot-screen__meta">Initializing arcade, chatroom, and audio deck</p>
+          <progress
+            className="pk-boot__progress crt-boot-screen__progress"
+            aria-label="CRT workstation boot progress"
+          />
+        </div>
       </div>
     </div>
   ),
@@ -59,6 +72,7 @@ export default function LoungePage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<LoungeUser | null>(null);
   const [livePins, setLivePins] = useState<WallPin[]>([]);
+  const [wallSyncing, setWallSyncing] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Restore user session and complete redirect-based Google sign-in if returning
@@ -85,7 +99,7 @@ export default function LoungePage() {
                 uid: u.uid,
                 displayName: u.displayName || "Google User",
                 email: u.email,
-                photoURL: u.photoURL,
+                photoURL: sanitizeAvatarUrl(u.photoURL) ?? null,
               };
               setCurrentUser(mapped);
               saveUserSession(mapped);
@@ -109,8 +123,11 @@ export default function LoungePage() {
 
     // Subscribe to live Firestore updates
     let unsubscribe: (() => void) | undefined;
+    const syncFallbackTimer = window.setTimeout(() => setWallSyncing(false), 4500);
     subscribeToWall(
       (incoming) => {
+        window.clearTimeout(syncFallbackTimer);
+        setWallSyncing(false);
         const converted = incoming.map(msgToWallPin);
         const existingIds = new Set(converted.map((p) => p.id));
         const localOnly = loadLocalDrawings()
@@ -118,12 +135,16 @@ export default function LoungePage() {
           .filter((p) => !existingIds.has(p.id));
         setLivePins([...converted, ...localOnly]);
       },
-      () => {}
+      () => {
+        window.clearTimeout(syncFallbackTimer);
+        setWallSyncing(false);
+      }
     ).then((fn) => {
       unsubscribe = fn;
     });
 
     return () => {
+      window.clearTimeout(syncFallbackTimer);
       unsubscribe?.();
     };
   }, []);
@@ -211,6 +232,12 @@ export default function LoungePage() {
       {/* SECTION 1: The Main Visitor Wall Gallery */}
       <section className="section" style={{ paddingBlockStart: "1.5rem" }}>
         <div className="shell">
+          {wallSyncing && (
+            <div className="wall-sync-pill" role="status" aria-live="polite">
+              <span className="pk-boot__dot" aria-hidden="true" />
+              <span>Syncing live visitor pins...</span>
+            </div>
+          )}
           <WallGallery pins={allPins} />
         </div>
       </section>

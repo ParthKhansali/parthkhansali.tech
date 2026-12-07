@@ -1,6 +1,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import LocalClock from "@/components/ui/LocalClock";
+import BootPreviewButton from "@/components/ui/BootPreviewButton";
+import { GPaySupportTrigger } from "@/components/ui/GPaySupportModal";
 import { siteConfig, socialLinks, withBasePath } from "@/data/site";
 
 const columns = [
@@ -8,9 +10,10 @@ const columns = [
     heading: "Pages",
     links: [
       { label: "Home", href: "/" },
-      { label: "Work", href: "/projects" },
-      { label: "Resume", href: "/resume" },
-      { label: "Lounge", href: "/lounge" },
+      { label: "Work", href: "/projects/" },
+      { label: "Resume", href: "/resume/" },
+      { label: "Lounge", href: "/lounge/" },
+      { label: "Pomodoro", href: "/pomodoro/" },
     ],
   },
   {
@@ -82,13 +85,10 @@ export default function SiteFooter() {
               <a className="footer-link" href={`mailto:${siteConfig.email}`}>
                 {siteConfig.email}
               </a>
-              <a
-                className="footer-link"
-                href={siteConfig.resumePath}
-                download="Parth Khansali Resume.pdf"
-              >
-                Download CV
-              </a>
+              <Link className="footer-link" href="/resume/">
+                Resume (updating soon)
+              </Link>
+              <GPaySupportTrigger label="Buy me some food" className="footer-link" />
               <a className="footer-link" href="#main">
                 Back to top ↑
               </a>
@@ -104,6 +104,7 @@ export default function SiteFooter() {
             {siteConfig.location.city}, {siteConfig.location.region} · <LocalClock />
           </span>
           <span>Set in Plus Jakarta Sans.</span>
+          <BootPreviewButton />
         </div>
       </div>
     </footer>

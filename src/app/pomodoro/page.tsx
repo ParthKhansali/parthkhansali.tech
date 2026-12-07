@@ -1,0 +1,114 @@
+import Link from "next/link";
+import JsonLd from "@/components/seo/JsonLd";
+import { PomodoroCommunitySection } from "@/components/studio/PomodoroCommunitySection";
+import { StudyStudio } from "@/components/studio/StudyStudio";
+import { pomodoroGraph } from "@/lib/seo";
+
+const MODES = [
+  {
+    name: "24h Marathon",
+    detail:
+      "Long-endurance deep work countdown with hourly hydration and posture checkpoints that chime gently without pausing your clock.",
+  },
+  {
+    name: "Pomodoro Cycles",
+    detail:
+      "Structured focus blocks (default 50 min focus, 10 min short break, 25 min long break every 4 cycles) with quick 25/5, 50/10, and 40/20 presets.",
+  },
+  {
+    name: "Flowtime & Earned Breaks",
+    detail:
+      "Count up until your natural focus peaks, then convert accumulated concentration into a proportional break at your chosen ratio.",
+  },
+  {
+    name: "Precision Stopwatch",
+    detail:
+      "Zero-cap timing when you want to measure an open research session, problem set, or coding sprint without artificial boundaries.",
+  },
+];
+
+const FAQS = [
+  {
+    q: "Where are my uploaded wallpapers, custom fonts, tasks, and focus logs stored?",
+    a: "Everything stays strictly inside your browser. Lightweight preferences, tasks, quotes, and study logs live in localStorage, while larger uploaded videos, scenes, companions, audio tracks, and fonts are stored locally in IndexedDB under study-studio-vault-v1 with zero server uploads.",
+  },
+  {
+    q: "How do shortcuts and Film Mode work inside the portfolio navigation?",
+    a: "Press E to rearrange or resize any widget, Space to start or pause the active timer, H for clean Film Mode (which temporarily hides both studio controls and the top portfolio header), F or Shift+F for fullscreen, and ? to inspect the full keyboard shortcut guide.",
+  },
+  {
+    q: "Does the Study Studio adapt for slower hardware or reduced motion?",
+    a: "Yes. On low-power devices detected by the adaptive boot monitor or when prefers-reduced-motion is enabled, looping background MP4 scenes fall back to crisp still posters, glass blur effects lighten, and the interactive companion physics step throttles cleanly or pauses when the browser tab is hidden.",
+  },
+  {
+    q: "Can I use a custom YouTube ambience stream, local MP3, or custom typeface?",
+    a: "Yes. Open Customize in the bottom dock to paste any watch or live YouTube URL (loaded via youtube-nocookie.com), upload local MP4/image backgrounds or MP3/WAV tracks, upload custom sprite companions, or install .woff2/.ttf/.otf fonts directly into IndexedDB.",
+  },
+];
+
+export default function PomodoroPage() {
+  return (
+    <>
+      <JsonLd data={pomodoroGraph()} />
+
+      <StudyStudio />
+
+      <section
+        className="pomodoro-guide"
+        aria-labelledby="pomodoro-guide-title"
+      >
+        <div className="shell">
+          <div className="section-head">
+            <span className="eyebrow">01 / WORKSPACE GUIDE</span>
+            <h1 id="pomodoro-guide-title" className="page-title">
+              Study Studio: Pomodoro, Flowtime &amp; 24h Marathon Timer
+            </h1>
+            <p className="lede">
+              A customizable focus environment built for real study blocks,
+              long coding marathons, and clean 9:16 study-with-me recordings.
+              Every setting, custom wallpaper, font file, and focus streak stays
+              local to your device.
+            </p>
+          </div>
+
+          <div className="pomodoro-guide__grid">
+            {MODES.map((mode) => (
+              <article key={mode.name} className="pomodoro-guide__card">
+                <h3>{mode.name}</h3>
+                <p>{mode.detail}</p>
+              </article>
+            ))}
+          </div>
+
+          <div className="pomodoro-faq" aria-label="Study Studio questions">
+            {FAQS.map((item) => (
+              <details key={item.q} className="pomodoro-faq__item">
+                <summary>{item.q}</summary>
+                <p>{item.a}</p>
+              </details>
+            ))}
+          </div>
+
+          <PomodoroCommunitySection />
+
+          <div className="trail" style={{ marginTop: "2.25rem" }}>
+            <Link className="trail-row" href="/projects/">
+              <div>
+                <h3>Explore my software projects</h3>
+                <p>GEHU Connect, Netwich, and technical case studies</p>
+              </div>
+              <span aria-hidden="true">→</span>
+            </Link>
+            <Link className="trail-row" href="/lounge/">
+              <div>
+                <h3>Visit The Lounge</h3>
+                <p>Leave a doodle on the pinboard or boot the CRT workstation</p>
+              </div>
+              <span aria-hidden="true">→</span>
+            </Link>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}

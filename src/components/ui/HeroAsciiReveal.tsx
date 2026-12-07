@@ -58,7 +58,9 @@ export default function HeroAsciiReveal() {
     let dpr = 1;
     let isDark = document.documentElement.classList.contains("dark");
     let isVisible = true;
+    let lastDrawTime = 0;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let isLite = document.documentElement.dataset.perf === "lite";
 
     // Mouse tracking with smooth lerping
     const mouse = { x: -1000, y: -1000 };
@@ -117,7 +119,8 @@ export default function HeroAsciiReveal() {
     };
 
     const resize = () => {
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      isLite = document.documentElement.dataset.perf === "lite";
+      dpr = isLite ? 1 : Math.min(window.devicePixelRatio || 1, 2);
       width = heroEl.clientWidth;
       height = heroEl.clientHeight;
 
@@ -149,7 +152,15 @@ export default function HeroAsciiReveal() {
 
     const spotlightRadius = 340;
 
-    const render = () => {
+    const render = (now = 0) => {
+      if (!reducedMotion && isLite && now - lastDrawTime < 45) {
+        if (isVisible && !document.hidden) {
+          animFrameId = requestAnimationFrame(render);
+        }
+        return;
+      }
+      lastDrawTime = now;
+
       // Smooth lerp for mouse and hover intensity
       currentMouse.x += (mouse.x - currentMouse.x) * 0.16;
       currentMouse.y += (mouse.y - currentMouse.y) * 0.16;
@@ -161,13 +172,14 @@ export default function HeroAsciiReveal() {
 
       ctx.font = '12px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
       ctx.textBaseline = "middle";
+      const step = isLite ? 2 : 1;
 
-      for (let c = 0; c < columns.length; c++) {
+      for (let c = 0; c < columns.length; c += step) {
         const stream = columns[c];
         const x = c * charWidth + charWidth / 2;
 
         // Move stream downwards smoothly
-        stream.headY += stream.speed;
+        stream.headY += stream.speed * (isLite ? 1.8 : 1);
         const totalSpan = height + stream.length * rowHeight;
         if (stream.headY > totalSpan) {
           stream.headY = 0;
@@ -229,14 +241,22 @@ export default function HeroAsciiReveal() {
             ctx.fillStyle = isDark
               ? `rgba(255, 255, 255, ${Math.min(1, alpha * 1.5)})`
               : `rgba(12, 42, 22, ${Math.min(0.85, alpha * 1.4)})`;
-            ctx.shadowColor = isDark ? "rgba(0, 239, 78, 0.8)" : "rgba(0, 153, 52, 0.35)";
-            ctx.shadowBlur = isDark ? 8 : 4;
+            ctx.shadowColor = isLite
+              ? "transparent"
+              : isDark
+              ? "rgba(0, 239, 78, 0.8)"
+              : "rgba(0, 153, 52, 0.35)";
+            ctx.shadowBlur = isLite ? 0 : isDark ? 8 : 4;
           } else if (spotBoost > 0.35) {
             ctx.fillStyle = isDark
               ? `rgba(0, 239, 78, ${alpha})`
               : `rgba(0, 145, 48, ${Math.min(0.8, alpha)})`;
-            ctx.shadowColor = isDark ? "rgba(0, 239, 78, 0.4)" : "transparent";
-            ctx.shadowBlur = isDark ? 4 : 0;
+            ctx.shadowColor = isLite
+              ? "transparent"
+              : isDark
+              ? "rgba(0, 239, 78, 0.4)"
+              : "transparent";
+            ctx.shadowBlur = isLite ? 0 : isDark ? 4 : 0;
           } else if (spotBoost > 0.1) {
             ctx.fillStyle = isDark
               ? `rgba(0, 203, 240, ${alpha * 0.9})`
@@ -280,6 +300,10 @@ export default function HeroAsciiReveal() {
       if (reducedMotion) render();
     };
 
+    const onPerfChange = () => {
+      resize();
+    };
+
     const onVisibilityChange = () => {
       if (document.hidden) stopLoop();
       else startLoop();
@@ -296,6 +320,7 @@ export default function HeroAsciiReveal() {
     observer.observe(heroEl);
 
     window.addEventListener("pk-theme-change", onThemeChange);
+    window.addEventListener("pk-perf-change", onPerfChange);
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     if (reducedMotion) {
@@ -309,6 +334,7 @@ export default function HeroAsciiReveal() {
       observer.disconnect();
       window.removeEventListener("resize", resize);
       window.removeEventListener("pk-theme-change", onThemeChange);
+      window.removeEventListener("pk-perf-change", onPerfChange);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       heroEl.removeEventListener("mousemove", onMouseMove);
       heroEl.removeEventListener("mouseleave", onMouseLeave);

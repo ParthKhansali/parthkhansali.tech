@@ -19,8 +19,9 @@
 - `/` (`https://www.parthkhansali.tech/`): Main portfolio overview, projects showcase, engineering journey, practical domain skills, workbench, bug museum, consolidated leadership & recognition, and contact.
 - `/projects/` (`https://www.parthkhansali.tech/projects/`): Project index split by deployed flagship, completed build, and in-progress prototypes.
 - `/notes/` (`https://www.parthkhansali.tech/notes/`): Grounded engineering postmortems covering Netwich socket bugs and GEHU Connect R2/cache internals.
-- `/resume/` (`https://www.parthkhansali.tech/resume/`): Printable engineering CV and PDF download (`/parth_resume.pdf`).
+- `/resume/` (`https://www.parthkhansali.tech/resume/`): Live engineering CV and experience record (PDF export temporarily offline while updates continue).
 - `/lounge/` (`https://www.parthkhansali.tech/lounge/`): Interactive visitor board (Google Auth via Firebase) and CRT workstation.
+- `/pomodoro/` (`https://www.parthkhansali.tech/pomodoro/`): Interactive browser Study Studio with 24-hour Marathon, Pomodoro, Flowtime, Stopwatch, local IndexedDB media/fonts vault, Web Audio soundscapes, study heatmaps, Active Recall prompts, and animated companions.
 
 ## Verifiable Project Portfolio
 

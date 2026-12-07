@@ -22,6 +22,14 @@ export default function SpotlightCardListener() {
     };
 
     const handlePointerMove = (e: PointerEvent) => {
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl?.closest(".studio-root")) {
+        if (currentMagneticBtn) {
+          currentMagneticBtn.style.transform = "translate3d(0, 0, 0)";
+          currentMagneticBtn = null;
+        }
+        return;
+      }
       clientX = e.clientX;
       clientY = e.clientY;
 

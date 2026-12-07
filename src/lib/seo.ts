@@ -292,6 +292,40 @@ export function articleNode({
   };
 }
 
+export function pomodoroAppNode() {
+  const url = absoluteUrl("/pomodoro/");
+  return {
+    "@type": "WebApplication",
+    "@id": `${url}#app`,
+    name: "Study Studio",
+    alternateName: "Parth Khansali Pomodoro & 24h Marathon Timer",
+    description:
+      "Browser-based study timer and ambient workspace supporting 24-hour Marathon, Pomodoro, Flowtime, Stopwatch, local custom media/fonts via IndexedDB, Web Audio ambient synthesizer, Active Recall prompts, and animated companions.",
+    url,
+    mainEntityOfPage: { "@id": `${url}#webpage` },
+    applicationCategory: "ProductivityApplication",
+    operatingSystem: "Any (Web Browser)",
+    browserRequirements: "Requires JavaScript and IndexedDB for local media storage.",
+    inLanguage: "en",
+    isAccessibleForFree: true,
+    author: { "@id": personId },
+    creator: { "@id": personId },
+    isPartOf: { "@id": websiteId },
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+    featureList: [
+      "24-hour Marathon, Pomodoro, Flowtime, and Stopwatch timer modes",
+      "Draggable and resizable widget stage with 9:16 Reels framing guide and Film Mode",
+      "Built-in photography and video study scenes plus local IndexedDB wallpaper, font, and audio uploads",
+      "Synthesized Web Audio ambient mixer with rain, brown noise, cafe murmers, fireplace, and wind",
+      "Interactive roaming study companions, 16-week focus heatmap, and Active Recall logging",
+    ],
+  };
+}
+
 /**
  * Identity nodes, rendered once by the root layout so every page carries the
  * same Person and WebSite entities with stable @ids.
@@ -318,6 +352,26 @@ export function homeGraph() {
         dateCreated: PROFILE_CREATED,
       }),
       ...projects.map((project) => projectNode(project)),
+    ],
+  };
+}
+
+export function pomodoroGraph() {
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      pageNode({
+        path: "/pomodoro/",
+        name: "Study Studio: 24h Marathon & Pomodoro Focus Timer",
+        description:
+          "Interactive study workspace and Pomodoro timer by Parth Khansali with 24h Marathon, Flowtime, custom wallpapers, Web Audio soundscapes, heatmaps, and roaming companions.",
+        type: "WebPage",
+      }),
+      breadcrumbNode([
+        { name: "Home", path: "/" },
+        { name: "Pomodoro", path: "/pomodoro/" },
+      ]),
+      pomodoroAppNode(),
     ],
   };
 }

@@ -9,7 +9,9 @@ import {
   postDrawing,
   checkRateLimit,
   cleanText,
+  MAX_DRAWING_DATA_URL_LENGTH,
   MAX_MESSAGE_LENGTH,
+  sanitizeAvatarUrl,
 } from "@/lib/lounge";
 import {
   IconBrush,
@@ -45,6 +47,31 @@ const COLORS = [
   { name: "Ultra Violet", hex: "#a855f7" },
   { name: "Pure White", hex: "#ffffff" },
 ];
+
+/** Downscale whiteboard canvas to max 420px wide & compress WebP below 65KB for Firestore quotas. */
+function exportCompactSketchDataUrl(source: HTMLCanvasElement): string {
+  const maxWidth = 420;
+  const ratio = source.width > maxWidth ? maxWidth / source.width : 1;
+  const targetW = Math.max(120, Math.round(source.width * ratio));
+  const targetH = Math.max(80, Math.round(source.height * ratio));
+
+  const scratch = document.createElement("canvas");
+  scratch.width = targetW;
+  scratch.height = targetH;
+  const ctx = scratch.getContext("2d");
+  if (!ctx) {
+    return source.toDataURL("image/webp", 0.52);
+  }
+  ctx.fillStyle = "#0e1015";
+  ctx.fillRect(0, 0, targetW, targetH);
+  ctx.drawImage(source, 0, 0, targetW, targetH);
+
+  let encoded = scratch.toDataURL("image/webp", 0.6);
+  if (encoded.length > MAX_DRAWING_DATA_URL_LENGTH) {
+    encoded = scratch.toDataURL("image/webp", 0.42);
+  }
+  return encoded;
+}
 
 export default function WallPinModal({
   isOpen,
@@ -232,7 +259,12 @@ export default function WallPinModal({
       } else {
         const canvas = canvasRef.current;
         if (!canvas) return;
-        const dataUrl = canvas.toDataURL("image/webp", 0.88);
+        const dataUrl = exportCompactSketchDataUrl(canvas);
+        if (dataUrl.length > MAX_DRAWING_DATA_URL_LENGTH) {
+          setError("Sketch is too detailed for fast storage. Clear some strokes and try again.");
+          setSubmitting(false);
+          return;
+        }
         await postDrawing(
           currentUser.displayName,
           dataUrl,
@@ -244,8 +276,9 @@ export default function WallPinModal({
       onPinSuccess();
       onClose();
       setNoteText("");
-    } catch {
-      setError("Could not post pin right now. The wall may be read-only.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      setError(msg || "Could not post pin right now. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -335,8 +368,13 @@ export default function WallPinModal({
         {/* User Identity pill if signed in */}
         {currentUser && (
           <div className="wall-modal-user">
-            {currentUser.photoURL ? (
-              <img src={currentUser.photoURL} alt="" className="wall-modal-user-avatar" referrerPolicy="no-referrer" />
+            {sanitizeAvatarUrl(currentUser.photoURL) ? (
+              <img
+                src={sanitizeAvatarUrl(currentUser.photoURL)}
+                alt=""
+                className="wall-modal-user-avatar"
+                referrerPolicy="no-referrer"
+              />
             ) : (
               <span className="wall-modal-user-avatar fallback">{currentUser.displayName[0]}</span>
             )}

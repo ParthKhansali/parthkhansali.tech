@@ -1,0 +1,544 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { StudioDialog } from "@/components/studio/StudioDialog";
+import { CloudSyncIcon, TrophyIcon } from "@/components/studio/StudyIcons";
+import { formatGoogleAuthError, sanitizeAvatarUrl, type LoungeUser } from "@/lib/lounge";
+import {
+  computeFocusStreakDays,
+  fetchLeaderboardEntries,
+  fetchStudioCommunityStats,
+  getCurrentIsoWeekKey,
+  getFocusLeagueBadge,
+  getWeekResetCountdown,
+  type LeaderboardEntry,
+  type LeaderboardTimeframe,
+  type StudioCommunityStats,
+} from "@/lib/studio/cloudSync";
+import type { StudySessionLog } from "@/types/studio";
+
+interface AccountLeaderboardDialogProps {
+  open: boolean;
+  onClose: () => void;
+  user: LoungeUser | null;
+  authBusy: boolean;
+  syncStatus: "local" | "syncing" | "synced" | "error";
+  lastSyncedAtMs: number | null;
+  shareToLeaderboard: boolean;
+  logs: StudySessionLog[];
+  onSignIn: () => Promise<void>;
+  onSignOut: () => Promise<void>;
+  onSyncNow: () => Promise<void>;
+  onToggleShareToLeaderboard: (next: boolean) => Promise<void>;
+  onPostLatestSession: () => Promise<boolean>;
+}
+
+function formatFocusMinutes(totalMins: number): string {
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
+export function AccountLeaderboardDialog({
+  open,
+  onClose,
+  user,
+  authBusy,
+  syncStatus,
+  lastSyncedAtMs,
+  shareToLeaderboard,
+  logs,
+  onSignIn,
+  onSignOut,
+  onSyncNow,
+  onToggleShareToLeaderboard,
+  onPostLatestSession,
+}: AccountLeaderboardDialogProps) {
+  const [communityStats, setCommunityStats] = useState<StudioCommunityStats>({
+    uniqueUsers: 0,
+    totalSessions: 0,
+    totalMinutes: 0,
+  });
+  const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+  const [timeframe, setTimeframe] = useState<LeaderboardTimeframe>("weekly");
+  const [loadingBoard, setLoadingBoard] = useState(false);
+  const [postingSession, setPostingSession] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const loadData = useCallback(
+    async (force = false, nextFrame: LeaderboardTimeframe = timeframe) => {
+      const statsPromise = fetchStudioCommunityStats(force);
+      if (!user) {
+        const stats = await statsPromise;
+        setCommunityStats(stats);
+        setEntries([]);
+        return;
+      }
+      setLoadingBoard(true);
+      try {
+        const [stats, board] = await Promise.all([
+          statsPromise,
+          fetchLeaderboardEntries(force, 25, nextFrame),
+        ]);
+        setCommunityStats(stats);
+        setEntries(board);
+      } finally {
+        setLoadingBoard(false);
+      }
+    },
+    [timeframe, user]
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void loadData(false, timeframe);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, loadData, timeframe]);
+
+  const localStanding = useMemo(() => {
+    const totalMinutes = Math.round(
+      logs.reduce((acc, l) => acc + (l.durationSeconds || 0), 0) / 60
+    );
+    const streakDays = computeFocusStreakDays(logs);
+    const currentWeekKey = getCurrentIsoWeekKey();
+    // Derive local current-week minutes from ISO Monday boundary
+    const now = new Date();
+    const day = now.getDay() || 7;
+    const monday = new Date(now);
+    monday.setHours(0, 0, 0, 0);
+    monday.setDate(now.getDate() - (day - 1));
+    const mondayMs = monday.getTime();
+    const weeklyMinutes = Math.round(
+      logs
+        .filter((l) => l.startedAt >= mondayMs)
+        .reduce((acc, l) => acc + (l.durationSeconds || 0), 0) / 60
+    );
+    return {
+      totalMinutes,
+      weeklyMinutes,
+      streakDays,
+      currentWeekKey,
+    };
+  }, [logs]);
+
+  const standingSummary = useMemo(() => {
+    if (!user) return null;
+    const myIdx = entries.findIndex((e) => e.uid === user.uid);
+    const metricValue = (entry: LeaderboardEntry) =>
+      timeframe === "weekly" ? entry.weeklyMinutes : entry.totalMinutes;
+    const myEntry = myIdx >= 0 ? entries[myIdx] : null;
+    const myMins = myEntry
+      ? metricValue(myEntry)
+      : timeframe === "weekly"
+      ? localStanding.weeklyMinutes
+      : localStanding.totalMinutes;
+    const league = getFocusLeagueBadge(
+      timeframe === "weekly" ? myMins : localStanding.weeklyMinutes
+    );
+    const aboveEntry = myIdx > 0 ? entries[myIdx - 1] : null;
+    const gapToAbove = aboveEntry ? Math.max(1, metricValue(aboveEntry) - myMins) : 0;
+    const entry25 = entries.length >= 25 ? entries[24] : null;
+    const gapToTop25 =
+      myIdx === -1 && entry25 ? Math.max(1, metricValue(entry25) - myMins) : 0;
+    return {
+      rank: myIdx >= 0 ? myIdx + 1 : null,
+      mins: myMins,
+      streakDays: myEntry?.streakDays ?? localStanding.streakDays,
+      league,
+      aboveName: aboveEntry?.displayName ?? null,
+      gapToAbove,
+      gapToTop25,
+    };
+  }, [entries, localStanding, timeframe, user]);
+
+  const handleGoogleLogin = async () => {
+    setAuthError(null);
+    try {
+      await onSignIn();
+    } catch (err) {
+      setAuthError(formatGoogleAuthError(err));
+    }
+  };
+
+  const handlePostLatest = async () => {
+    setPostingSession(true);
+    try {
+      const ok = await onPostLatestSession();
+      if (ok) {
+        await loadData(true);
+      }
+    } finally {
+      setPostingSession(false);
+    }
+  };
+
+  const latestEligibleLog = [...logs]
+    .reverse()
+    .find((l) => l.durationSeconds >= 60);
+
+  return (
+    <StudioDialog
+      open={open}
+      onClose={onClose}
+      title="Account Sync & Focus Leaderboard"
+      subtitle="Free-tier friendly cloud sync (zero polling, 1 read on login). Media & fonts stay in your browser."
+    >
+      <div className="space-y-5 text-xs">
+        {/* Community Usage Counter */}
+        <div className="grid gap-2.5 sm:grid-cols-3">
+          <div className="rounded-2xl border border-[var(--st-border)] bg-black/25 p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] opacity-65">
+              Registered Learners
+            </p>
+            <p className="studio-digit mt-1 text-2xl font-bold text-[var(--st-ink)]">
+              {communityStats.uniqueUsers}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[var(--st-border)] bg-black/25 p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] opacity-65">
+              Sessions Logged
+            </p>
+            <p className="studio-digit mt-1 text-2xl font-bold text-[var(--st-secondary)]">
+              {communityStats.totalSessions}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[var(--st-border)] bg-black/25 p-3">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] opacity-65">
+              Cumulative Hours
+            </p>
+            <p className="studio-digit mt-1 text-2xl font-bold text-[var(--st-accent)]">
+              {(communityStats.totalMinutes / 60).toFixed(1)}h
+            </p>
+          </div>
+        </div>
+
+        {/* Account Auth & Low-Load Cloud Sync Card */}
+        <div className="rounded-2xl border border-[var(--st-border)] bg-black/25 p-4">
+          {!user ? (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="max-w-md space-y-1">
+                <p className="text-sm font-semibold text-[var(--st-ink)]">
+                  Save your workspace &amp; unlock the Leaderboard
+                </p>
+                <p className="leading-relaxed opacity-80">
+                  Sign in with Google to sync your layout, tasks, quotes, and study streaks across devices and post completed blocks to the community board.
+                </p>
+                {authError && (
+                  <p className="mt-1 rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-1.5 text-[11px] text-rose-200">
+                    {authError}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={authBusy}
+                onClick={() => void handleGoogleLogin()}
+                className="studio-btn studio-btn-primary shrink-0 px-4 text-xs disabled:opacity-50"
+              >
+                {authBusy ? "Connecting..." : "Sign in with Google"}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  {user.photoURL ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={user.photoURL}
+                      alt={user.displayName}
+                      width={36}
+                      height={36}
+                      className="h-9 w-9 rounded-full border border-white/20 object-cover"
+                    />
+                  ) : (
+                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--st-accent)] font-bold text-[var(--st-on-accent)]">
+                      {user.displayName.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--st-ink)]">
+                      {user.displayName}
+                    </p>
+                    <p className="flex items-center gap-1.5 text-[11px] opacity-75">
+                      <CloudSyncIcon className="h-3.5 w-3.5 text-[var(--st-secondary)]" />
+                      <span>
+                        {syncStatus === "syncing"
+                          ? "Syncing state..."
+                          : syncStatus === "synced"
+                          ? lastSyncedAtMs
+                            ? `Cloud synced (${new Date(lastSyncedAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`
+                            : "Cloud synced"
+                          : syncStatus === "error"
+                          ? "Local backup active (cloud retry ready)"
+                          : "Changes buffered locally (auto-syncs calmly)"}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={syncStatus === "syncing"}
+                    onClick={() => void onSyncNow()}
+                    className="studio-btn !min-h-8 text-xs disabled:opacity-50"
+                  >
+                    Sync Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void onSignOut()}
+                    className="studio-btn !min-h-8 text-xs opacity-85"
+                  >
+                    Sign Out
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--st-border)] pt-3">
+                <label className="flex cursor-pointer items-center gap-2.5 text-[11px] opacity-90">
+                  <input
+                    type="checkbox"
+                    checked={shareToLeaderboard}
+                    onChange={(e) =>
+                      void onToggleShareToLeaderboard(e.target.checked).then(() =>
+                        loadData(true)
+                      )
+                    }
+                    className="h-4 w-4 accent-[var(--st-accent)]"
+                  />
+                  <span>
+                    Auto-post completed focus blocks (&gt;= 1 min) to the public Leaderboard
+                  </span>
+                </label>
+
+                {latestEligibleLog && (
+                  <button
+                    type="button"
+                    disabled={postingSession}
+                    onClick={() => void handlePostLatest()}
+                    className="studio-btn !min-h-8 text-[11px] disabled:opacity-50"
+                  >
+                    <TrophyIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />
+                    <span>
+                      {postingSession
+                        ? "Posting..."
+                        : `Post Latest (${Math.max(1, Math.round(latestEligibleLog.durationSeconds / 60))}m)`}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Leaderboard Section */}
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] opacity-80">
+                <TrophyIcon className="h-4 w-4 text-[var(--st-accent)]" />
+                <span>Community Focus Board</span>
+              </h3>
+              <p className="mt-0.5 text-[10px] opacity-60">
+                {timeframe === "weekly"
+                  ? `${getWeekResetCountdown()} · Fresh Monday cohort`
+                  : "Lifetime verified hours across all learners"}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <div
+                role="tablist"
+                aria-label="Leaderboard timeframe"
+                className="inline-flex rounded-full border border-[var(--st-border)] bg-black/30 p-0.5"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={timeframe === "weekly"}
+                  onClick={() => setTimeframe("weekly")}
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                    timeframe === "weekly"
+                      ? "bg-[var(--st-accent)] text-[var(--st-on-accent)]"
+                      : "opacity-75 hover:opacity-100"
+                  }`}
+                >
+                  This Week
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={timeframe === "all-time"}
+                  onClick={() => setTimeframe("all-time")}
+                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
+                    timeframe === "all-time"
+                      ? "bg-[var(--st-accent)] text-[var(--st-on-accent)]"
+                      : "opacity-75 hover:opacity-100"
+                  }`}
+                >
+                  All Time
+                </button>
+              </div>
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => void loadData(true, timeframe)}
+                  className="px-1.5 text-[11px] font-medium text-[var(--st-accent)] hover:underline"
+                >
+                  Refresh
+                </button>
+              )}
+            </div>
+          </div>
+
+          {user && standingSummary && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--st-accent)]/40 bg-[var(--st-accent)]/10 px-3.5 py-2.5">
+              <div className="flex items-center gap-2.5">
+                <span className="studio-digit rounded-xl bg-[var(--st-accent)] px-2.5 py-1 text-xs font-bold text-[var(--st-on-accent)]">
+                  {standingSummary.rank ? `#${standingSummary.rank}` : "Unranked"}
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-semibold text-[var(--st-ink)]">Your Standing</span>
+                    <span className="rounded-full border border-[var(--st-border)] bg-black/30 px-2 py-0.5 text-[10px] font-medium text-[var(--st-secondary)]">
+                      {standingSummary.league.label}
+                    </span>
+                    {standingSummary.streakDays > 0 && (
+                      <span className="rounded-full border border-[var(--st-border)] bg-black/30 px-2 py-0.5 text-[10px] opacity-85">
+                        {standingSummary.streakDays}d streak
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[11px] opacity-75">
+                    {standingSummary.rank === 1
+                      ? "Leading the board right now."
+                      : standingSummary.aboveName
+                      ? `${formatFocusMinutes(standingSummary.gapToAbove)} behind ${standingSummary.aboveName} for #${(standingSummary.rank ?? 2) - 1}`
+                      : standingSummary.gapToTop25 > 0
+                      ? `Log ${formatFocusMinutes(standingSummary.gapToTop25)} to enter Top 25`
+                      : "Post a completed block above to enter rankings"}
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="studio-digit text-sm font-bold text-[var(--st-ink)]">
+                  {formatFocusMinutes(standingSummary.mins)}
+                </p>
+                <p className="text-[10px] opacity-65">
+                  {timeframe === "weekly" ? "this week" : "lifetime"}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {!user ? (
+            <div className="rounded-2xl border border-dashed border-[var(--st-border)] bg-black/20 px-4 py-8 text-center">
+              <p className="text-sm font-semibold text-[var(--st-ink)]">
+                Leaderboard locked
+              </p>
+              <p className="mx-auto mt-1 max-w-sm leading-relaxed opacity-75">
+                Sign in with Google above to view weekly reset leagues, study streaks, and share your finished study sessions.
+              </p>
+            </div>
+          ) : loadingBoard ? (
+            <div className="rounded-2xl border border-[var(--st-border)] bg-black/20 px-4 py-8 text-center opacity-75">
+              Loading leaderboard rankings...
+            </div>
+          ) : entries.length === 0 ? (
+            <div className="rounded-2xl border border-[var(--st-border)] bg-black/20 px-4 py-8 text-center opacity-75">
+              No sessions posted for {timeframe === "weekly" ? "this week" : "the board"} yet. Finish a focus block or click Post Latest above to take #1.
+            </div>
+          ) : (
+            <div className="space-y-1.5">
+              {entries.map((entry, idx) => {
+                const isMe = entry.uid === user.uid;
+                const safeAvatar = sanitizeAvatarUrl(entry.avatar);
+                const minsShown =
+                  timeframe === "weekly" ? entry.weeklyMinutes : entry.totalMinutes;
+                const sessShown =
+                  timeframe === "weekly" ? entry.weeklySessions : entry.sessionsCount;
+                const rowLeague = getFocusLeagueBadge(entry.weeklyMinutes);
+                return (
+                  <div
+                    key={entry.uid}
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 ${
+                      isMe
+                        ? "border-[var(--st-accent)]/65 bg-[var(--st-accent)]/12"
+                        : "border-[var(--st-border)] bg-black/20"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className={`studio-digit w-6 text-center text-sm font-bold ${
+                          idx === 0
+                            ? "text-amber-300"
+                            : idx === 1
+                            ? "text-zinc-200"
+                            : idx === 2
+                            ? "text-amber-500"
+                            : "opacity-60"
+                        }`}
+                      >
+                        #{idx + 1}
+                      </span>
+                      {safeAvatar ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={safeAvatar}
+                          alt={entry.displayName}
+                          width={28}
+                          height={28}
+                          referrerPolicy="no-referrer"
+                          className="h-7 w-7 shrink-0 rounded-full border border-white/15 object-cover"
+                        />
+                      ) : (
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold">
+                          {entry.displayName.slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate font-semibold text-[var(--st-ink)]">
+                            {entry.displayName}
+                            {isMe ? " (You)" : ""}
+                          </p>
+                          <span className="rounded-full border border-[var(--st-border)] bg-black/30 px-1.5 py-0.5 text-[9px] font-medium text-[var(--st-secondary)]">
+                            {rowLeague.label}
+                          </span>
+                          {entry.streakDays > 0 && (
+                            <span className="text-[10px] opacity-70">
+                              {entry.streakDays}d
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-[11px] opacity-75">
+                          Last: {entry.lastSubject} · {entry.lastMode} ({entry.lastSessionMinutes}m)
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="text-right">
+                      <p className="studio-digit font-bold text-[var(--st-ink)]">
+                        {formatFocusMinutes(minsShown)}
+                      </p>
+                      <p className="text-[10px] opacity-65">
+                        {sessShown} {sessShown === 1 ? "session" : "sessions"}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+    </StudioDialog>
+  );
+}

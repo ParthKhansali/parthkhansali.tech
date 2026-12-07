@@ -6,31 +6,69 @@ rules_version = '2';
 //
 // This security rules file assumes the following data structures:
 //
+// Collection: lounge_rate_limits
+// Document ID: {userId} (must match request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, equals request.auth.uid) - Owner Firebase Auth UID
+//   - lastPostAt: timestamp (required, equals request.time; >= prev + 20s on update) - Server-enforced post cooldown
+//
 // Collection: lounge_messages
 // Document ID: auto-generated (or client-chosen messageId)
 // Fields:
-//   - name: string (required, length 1..40) - Author display name shown on the wall
+//   - name: string (required, length 1..40, no URLs, anti-impersonation, matches token.name when present) - Author display name
 //   - text: string (required, length 0..280; >= 2 when drawing is absent; no URLs) - Note text or sketch caption
 //   - clientId: string (required, length 1..64) - Browser client identifier
 //   - uid: string (required, immutable, matches request.auth.uid) - Creator Firebase Auth UID
 //   - createdAt: timestamp (required, immutable, equals request.time) - Server-assigned creation timestamp
-//   - avatar: string | null (optional, if non-null must match ^https://.* and length <= 512) - Profile avatar URL
-//   - drawing: string (optional, length 16..350000, matches ^data:image/(webp|png);base64,[A-Za-z0-9+/=]+$) - Base64 sketch
+//   - avatar: string | null (optional, if non-null must match ^https://[a-z0-9-]+\\.googleusercontent\\.com/.* and length <= 512) - Google profile avatar URL
+//   - drawing: string (optional, length 16..65000, matches ^data:image/(webp|png);base64,[A-Za-z0-9+/=]+$) - Base64 sketch
 //
 // Disallowed fields:
 //   - userEmail and all other undeclared keys are rejected to prevent PII leaks on a public wall.
+//
+// Collection: studio_profiles
+// Document ID: {userId} (must match request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, equals request.auth.uid) - Owner Firebase Auth UID
+//   - stateJson: string (required, length 2..96000) - Serialized private Study Studio configuration and logs
+//   - sessionsCount: int (required, 0..1000000) - Completed session count
+//   - totalFocusSeconds: int (required, 0..100000000) - Accumulated focus seconds
+//   - shareToLeaderboard: bool (required) - Whether the user opts in to the public leaderboard
+//   - updatedAt: timestamp (required, equals request.time) - Server-assigned update timestamp
+//
+// Collection: studio_leaderboard
+// Document ID: {userId} (must match request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, equals request.auth.uid) - Owner Firebase Auth UID
+//   - displayName: string (required, length 1..40, no URLs, anti-impersonation, matches token.name when present) - Leaderboard display name
+//   - avatar: string | null (optional, if non-null must match ^https://[a-z0-9-]+\\.googleusercontent\\.com/.* and length <= 512) - Google profile avatar URL
+//   - totalMinutes: int (required, 0..10000000; create <= 1440; monotonic update delta 0..1440) - Total focus minutes
+//   - sessionsCount: int (required, 0..1000000; create <= 5; monotonic update delta 0..5) - Total sessions
+//   - weeklyMinutes: int (required, 0..10000000; create <= 1440; same-week delta 0..1440, new-week <= 1440) - Weekly cohort focus minutes
+//   - weeklySessions: int (required, 0..1000000; create <= 5; same-week delta 0..5, new-week <= 5) - Weekly cohort session count
+//   - weekKey: string (required, matches ^[0-9]{4}-W[0-9]{2}$) - ISO week cohort identifier (e.g. 2026-W50)
+//   - streakDays: int (required, 0..3650) - Current consecutive study day streak
+//   - lastSessionMinutes: int (required, 1..1440) - Most recent session duration in minutes
+//   - lastSubject: string (required, length 1..64, no URLs) - Most recent study subject label
+//   - lastMode: string (required, enum ['marathon', 'pomodoro', 'flowtime', 'stopwatch']) - Timer mode used
+//   - updatedAt: timestamp (required, equals request.time; >= prev + 10s on update) - Server-assigned update timestamp
+//
+// Collection: studio_metrics
+// Document ID: shard_0 | shard_1 | shard_2 | shard_3
+// Fields:
+//   - uniqueUsers: int (required, >= 0; create <= 1; monotonic update delta 0..1) - Sharded unique user counter
+//   - totalSessions: int (required, >= 0; create <= 1; monotonic update delta 0..1) - Sharded session counter
+//   - totalMinutes: int (required, >= 0; create <= 1440; monotonic update delta 0..1440) - Sharded minutes counter
+//   - updatedAt: timestamp (required, equals request.time) - Server-assigned update timestamp
 //
 // ===============================================================
 
 /**
  * Firestore rules for parthkhansali.tech.
  *
- * The community lounge wall (lounge_messages) is open to read so visitors can
- * view pinned notes and whiteboard sketches, and tightly constrained on create:
- * authenticated callers only, verified UID, fixed field allowlist (no PII like
- * userEmail), length bounds, URL spam filtering, safe sketch image validation,
- * and a server timestamp the client cannot forge. Nothing is editable or
- * deletable from the client, so posted messages cannot be rewritten afterwards.
+ * Hardened against impersonation, external tracking avatars, unbounded list
+ * scraping, oversized sketch payloads, and spam bursts via atomic WriteBatch
+ * cooldown verification against lounge_rate_limits/{uid}.
  *
  * Deploy with:  firebase deploy --only firestore:rules
  */
@@ -49,6 +87,18 @@ service cloud.firestore {
     // Verify the authenticated caller matches the claimed user ID.
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Ensure a newly written uid matches the authenticated caller.
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Ensure an existing document's uid cannot be modified on update.
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
     }
 
     // Ensure all required schema keys exist on the incoming document.
@@ -71,28 +121,84 @@ service cloud.firestore {
       return !value.matches('(?is).*(https?://|www\\.).*');
     }
 
-    // Allow omitted or null avatars; otherwise enforce bounded HTTPS URLs.
+    // Allow omitted or null avatars; otherwise restrict to Google profile CDN URLs only.
     function isValidAvatar(data) {
       return !('avatar' in data) ||
         data.avatar == null ||
         (data.avatar is string &&
           data.avatar.size() <= 512 &&
-          data.avatar.matches('^https://.*'));
+          data.avatar.matches('^https://[a-z0-9-]+\\.googleusercontent\\.com/.*'));
     }
 
     // Restrict whiteboard sketches to bounded PNG/WebP base64 data URLs (blocks SVG/HTML XSS and oversized payloads).
     function isValidDrawingDataUrl(value) {
       return value is string &&
         value.size() >= 16 &&
-        value.size() <= 350000 &&
+        value.size() <= 65000 &&
         value.matches('^data:image/(webp|png);base64,[A-Za-z0-9+/=]+$');
+    }
+
+    // Enforce display name length, URL-free text, anti-impersonation, and auth token alignment.
+    function isValidDisplayName(value) {
+      return isText(value, 1, 40) &&
+        hasNoUrl(value) &&
+        (
+          !(value.trim().lower() in [
+            'parth',
+            'parth khansali',
+            'host',
+            'admin',
+            'moderator',
+            'parth-os',
+            'system'
+          ]) ||
+          ('email' in request.auth.token &&
+           request.auth.token.email == 'parthkhansali@gmail.com' &&
+           'email_verified' in request.auth.token &&
+           request.auth.token.email_verified == true)
+        ) &&
+        (
+          !(
+            'name' in request.auth.token &&
+            request.auth.token.name is string &&
+            request.auth.token.name.size() >= 1 &&
+            request.auth.token.name.size() <= 40
+          ) ||
+          value == request.auth.token.name
+        );
+    }
+
+    // Domain validator for lounge_rate_limits/{userId} creates and updates.
+    function isValidLoungeRateLimit(data, userId) {
+      return hasRequiredFields(data, ['uid', 'lastPostAt']) &&
+        hasOnlyAllowedFields(data, ['uid', 'lastPostAt']) &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.uid == userId &&
+        data.lastPostAt is timestamp &&
+        data.lastPostAt == request.time;
+    }
+
+    // Verify atomic WriteBatch cooldown ledger update (20s server-side rate limit per UID).
+    function hasValidLoungeCooldownBatch(uid) {
+      let ratePath = /databases/$(database)/documents/lounge_rate_limits/$(uid);
+      return existsAfter(ratePath) &&
+        getAfter(ratePath).data.uid == uid &&
+        getAfter(ratePath).data.lastPostAt == request.time &&
+        (
+          !exists(ratePath) ||
+          (
+            get(ratePath).data.lastPostAt is timestamp &&
+            request.time >= get(ratePath).data.lastPostAt + duration.value(20, 's')
+          )
+        );
     }
 
     // Domain validator for lounge_messages creates.
     function isValidLoungeMessage(data) {
       return hasRequiredFields(data, ['name', 'text', 'clientId', 'uid', 'createdAt']) &&
         hasOnlyAllowedFields(data, ['name', 'text', 'clientId', 'uid', 'createdAt', 'avatar', 'drawing']) &&
-        isText(data.name, 1, 40) &&
+        isValidDisplayName(data.name) &&
         isText(data.clientId, 1, 64) &&
         data.uid is string &&
         isOwner(data.uid) &&
@@ -109,20 +215,257 @@ service cloud.firestore {
         isValidAvatar(data);
     }
 
+    // Domain validator for studio_profiles creates and updates.
+    function isValidStudioProfile(data, userId) {
+      return hasRequiredFields(data, [
+          'uid',
+          'stateJson',
+          'sessionsCount',
+          'totalFocusSeconds',
+          'shareToLeaderboard',
+          'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'uid',
+          'stateJson',
+          'sessionsCount',
+          'totalFocusSeconds',
+          'shareToLeaderboard',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.uid == userId &&
+        isText(data.stateJson, 2, 96000) &&
+        data.sessionsCount is int &&
+        data.sessionsCount >= 0 &&
+        data.sessionsCount <= 1000000 &&
+        data.totalFocusSeconds is int &&
+        data.totalFocusSeconds >= 0 &&
+        data.totalFocusSeconds <= 100000000 &&
+        data.shareToLeaderboard is bool &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // Domain validator for studio_leaderboard creates and updates.
+    function isValidStudioLeaderboardEntry(data, userId) {
+      return hasRequiredFields(data, [
+          'uid',
+          'displayName',
+          'totalMinutes',
+          'sessionsCount',
+          'weeklyMinutes',
+          'weeklySessions',
+          'weekKey',
+          'streakDays',
+          'lastSessionMinutes',
+          'lastSubject',
+          'lastMode',
+          'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'uid',
+          'displayName',
+          'avatar',
+          'totalMinutes',
+          'sessionsCount',
+          'weeklyMinutes',
+          'weeklySessions',
+          'weekKey',
+          'streakDays',
+          'lastSessionMinutes',
+          'lastSubject',
+          'lastMode',
+          'updatedAt'
+        ]) &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.uid == userId &&
+        isValidDisplayName(data.displayName) &&
+        isValidAvatar(data) &&
+        data.weekKey is string &&
+        data.weekKey.matches('^[0-9]{4}-W[0-9]{2}$') &&
+        data.weeklyMinutes is int &&
+        data.weeklyMinutes >= 0 &&
+        data.weeklyMinutes <= 10000000 &&
+        data.weeklySessions is int &&
+        data.weeklySessions >= 0 &&
+        data.weeklySessions <= 1000000 &&
+        data.streakDays is int &&
+        data.streakDays >= 0 &&
+        data.streakDays <= 3650 &&
+        isText(data.lastSubject, 1, 64) &&
+        hasNoUrl(data.lastSubject) &&
+        data.lastMode is string &&
+        data.lastMode in ['marathon', 'pomodoro', 'flowtime', 'stopwatch'] &&
+        data.totalMinutes is int &&
+        data.totalMinutes >= 0 &&
+        data.totalMinutes <= 10000000 &&
+        data.sessionsCount is int &&
+        data.sessionsCount >= 0 &&
+        data.sessionsCount <= 1000000 &&
+        data.lastSessionMinutes is int &&
+        data.lastSessionMinutes >= 1 &&
+        data.lastSessionMinutes <= 1440 &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // Check monotonic anti-cheat bounds on studio_leaderboard creates.
+    function isValidStudioLeaderboardCreate(data) {
+      return data.totalMinutes <= 1440 &&
+        data.sessionsCount <= 5 &&
+        data.weeklyMinutes <= 1440 &&
+        data.weeklySessions <= 5;
+    }
+
+    // Check cooldown and monotonic anti-cheat delta bounds on studio_leaderboard updates.
+    function isValidStudioLeaderboardUpdate(newData, oldData) {
+      return oldData.updatedAt is timestamp &&
+        request.time >= oldData.updatedAt + duration.value(10, 's') &&
+        newData.totalMinutes >= oldData.totalMinutes &&
+        newData.totalMinutes <= oldData.totalMinutes + 1440 &&
+        newData.sessionsCount >= oldData.sessionsCount &&
+        newData.sessionsCount <= oldData.sessionsCount + 5 &&
+        (
+          (
+            'weekKey' in oldData &&
+            'weeklyMinutes' in oldData &&
+            'weeklySessions' in oldData &&
+            newData.weekKey == oldData.weekKey &&
+            newData.weeklyMinutes >= oldData.weeklyMinutes &&
+            newData.weeklyMinutes <= oldData.weeklyMinutes + 1440 &&
+            newData.weeklySessions >= oldData.weeklySessions &&
+            newData.weeklySessions <= oldData.weeklySessions + 5
+          ) ||
+          (
+            (!('weekKey' in oldData) || newData.weekKey != oldData.weekKey) &&
+            newData.weeklyMinutes <= 1440 &&
+            newData.weeklySessions <= 5
+          )
+        );
+    }
+
+    // Domain validator for studio_metrics sharded counter creates and updates.
+    function isValidStudioMetricsShard(data, shardId) {
+      return shardId in ['shard_0', 'shard_1', 'shard_2', 'shard_3'] &&
+        hasRequiredFields(data, [
+          'uniqueUsers',
+          'totalSessions',
+          'totalMinutes',
+          'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'uniqueUsers',
+          'totalSessions',
+          'totalMinutes',
+          'updatedAt'
+        ]) &&
+        data.uniqueUsers is int &&
+        data.uniqueUsers >= 0 &&
+        data.totalSessions is int &&
+        data.totalSessions >= 0 &&
+        data.totalMinutes is int &&
+        data.totalMinutes >= 0 &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
     // ===============================================================
     // Collection Rules
     // ===============================================================
 
-    match /lounge_messages/{messageId} {
-      // Public visitor wall: supports document gets and ordered wall queries.
-      allow read: if true;
+    match /lounge_rate_limits/{userId} {
+      // Server-side cooldown ledger: owner-readable by document ID only, no listing or deleting.
+      allow get: if isOwner(userId);
+      allow list: if false;
 
-      // Authenticated create only, bound to the caller's verified Firebase Auth UID.
-      allow create: if isAuthenticated() && isValidLoungeMessage(request.resource.data);
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidLoungeRateLimit(request.resource.data, userId);
+
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        isValidLoungeRateLimit(request.resource.data, userId) &&
+        resource.data.lastPostAt is timestamp &&
+        request.time >= resource.data.lastPostAt + duration.value(20, 's');
+
+      allow delete: if false;
+    }
+
+    match /lounge_messages/{messageId} {
+      // Public visitor wall: supports document gets and bounded wall queries (max 30 docs).
+      allow get: if true;
+      allow list: if request.query.limit != null && request.query.limit <= 30;
+
+      // Authenticated create only, bound to caller's UID and atomic 20s cooldown batch.
+      allow create: if isAuthenticated() &&
+        isValidLoungeMessage(request.resource.data) &&
+        hasValidLoungeCooldownBatch(request.auth.uid);
 
       // No edits and no deletes from the client. Moderation happens in the
       // Firebase console, where it is deliberate and logged.
       allow update, delete: if false;
+    }
+
+    match /studio_profiles/{userId} {
+      // Private per-user Study Studio configuration and logs.
+      allow get: if isOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidStudioProfile(request.resource.data, userId);
+
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        isValidStudioProfile(request.resource.data, userId);
+
+      allow delete: if isOwner(userId);
+    }
+
+    match /studio_leaderboard/{userId} {
+      // Leaderboard entries for signed-in users only (no PII stored); list bounded to 30 docs.
+      allow get: if isAuthenticated();
+      allow list: if isAuthenticated() &&
+        request.query.limit != null &&
+        request.query.limit <= 30;
+
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidStudioLeaderboardEntry(request.resource.data, userId) &&
+        isValidStudioLeaderboardCreate(request.resource.data);
+
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        isValidStudioLeaderboardEntry(request.resource.data, userId) &&
+        isValidStudioLeaderboardUpdate(request.resource.data, resource.data);
+
+      allow delete: if isOwner(userId);
+    }
+
+    match /studio_metrics/{shardId} {
+      // Public aggregate counters across 4 bounded shards.
+      allow get: if shardId in ['shard_0', 'shard_1', 'shard_2', 'shard_3'];
+      allow list: if request.query.limit != null && request.query.limit <= 4;
+
+      allow create: if isAuthenticated() &&
+        isValidStudioMetricsShard(request.resource.data, shardId) &&
+        request.resource.data.uniqueUsers <= 1 &&
+        request.resource.data.totalSessions <= 1 &&
+        request.resource.data.totalMinutes <= 1440;
+
+      allow update: if isAuthenticated() &&
+        isValidStudioMetricsShard(request.resource.data, shardId) &&
+        request.resource.data.uniqueUsers >= resource.data.uniqueUsers &&
+        request.resource.data.uniqueUsers <= resource.data.uniqueUsers + 1 &&
+        request.resource.data.totalSessions >= resource.data.totalSessions &&
+        request.resource.data.totalSessions <= resource.data.totalSessions + 1 &&
+        request.resource.data.totalMinutes >= resource.data.totalMinutes &&
+        request.resource.data.totalMinutes <= resource.data.totalMinutes + 1440;
+
+      allow delete: if false;
     }
 
     // Default deny: everything else is closed.

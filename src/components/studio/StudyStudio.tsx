@@ -1,0 +1,842 @@
+"use client";
+
+import "@/components/studio/studio.css";
+import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { AccountLeaderboardDialog } from "@/components/studio/AccountLeaderboardDialog";
+import { ActiveRecallModal } from "@/components/studio/ActiveRecallModal";
+import { BackgroundLayer } from "@/components/studio/BackgroundLayer";
+import { CanvasStage } from "@/components/studio/CanvasStage";
+import { CompanionScene } from "@/components/studio/companions/CompanionScene";
+import { RoamingCompanions } from "@/components/studio/companions/RoamingCompanions";
+import { StudioPipController } from "@/components/studio/PipController";
+import { ScienceAnalyticsDialog } from "@/components/studio/ScienceAnalyticsDialog";
+import { StudioCustomizerDialog } from "@/components/studio/StudioCustomizerDialog";
+import { StudioDialog } from "@/components/studio/StudioDialog";
+import { StudioDock } from "@/components/studio/StudioDock";
+import {
+  StudioErrorScreen,
+  StudioLoadingScreen,
+} from "@/components/studio/StudioStates";
+import { GPaySupportCard } from "@/components/ui/GPaySupportModal";
+import {
+  BatteryWidget,
+  useBatteryTelemetry,
+} from "@/components/studio/widgets/BatteryWidget";
+import { ClockWidget } from "@/components/studio/widgets/ClockWidget";
+import { CompanionWidget } from "@/components/studio/widgets/CompanionWidget";
+import { NotesWidget } from "@/components/studio/widgets/NotesWidget";
+import { QuoteWidget } from "@/components/studio/widgets/QuoteWidget";
+import { SoundWidget } from "@/components/studio/widgets/SoundWidget";
+import { StatsMiniWidget } from "@/components/studio/widgets/StatsMiniWidget";
+import { StudyAnchorWidget } from "@/components/studio/widgets/StudyAnchorWidget";
+import { TasksWidget } from "@/components/studio/widgets/TasksWidget";
+import { TimerWidget } from "@/components/studio/widgets/TimerWidget";
+import type {
+  PetStatusSummary,
+  SimStoryEntry,
+  WorldPropId,
+} from "@/lib/studio/companionSimEngine";
+import { FONT_CHOICES, STUDIO_THEMES } from "@/lib/studio/presets";
+import { soundEngine } from "@/lib/studio/soundEngine";
+import { getLocalDateKey } from "@/lib/studio/studyScience";
+import { useStudioStore } from "@/lib/studio/useStudioStore";
+import type { WidgetLayoutItem } from "@/types/studio";
+
+const subscribeNoop = () => () => {};
+
+export function StudyStudio() {
+  const isClient = useSyncExternalStore(subscribeNoop, () => true, () => false);
+  const store = useStudioStore();
+  const [customizerOpen, setCustomizerOpen] = useState(false);
+  const [scienceOpen, setScienceOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [foodOpen, setFoodOpen] = useState(false);
+  const [arrangeMode, setArrangeMode] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [pipActive, setPipActive] = useState(false);
+  const batteryTelemetry = useBatteryTelemetry();
+  const [tossSignal, setTossSignal] = useState(0);
+  const [easterEggSignal, setEasterEggSignal] = useState(0);
+  const [dropPropRequest, setDropPropRequest] = useState<{
+    id: number;
+    prop: WorldPropId;
+  } | null>(null);
+  const [petStories, setPetStories] = useState<SimStoryEntry[]>([]);
+  const [petStatuses, setPetStatuses] = useState<PetStatusSummary[]>([]);
+
+  const handleEcosystemUpdate = useCallback(
+    (stories: SimStoryEntry[], statuses: PetStatusSummary[]) => {
+      setPetStories(stories);
+      setPetStatuses(statuses);
+    },
+    []
+  );
+
+  const handleDropProp = useCallback((prop: WorldPropId) => {
+    setDropPropRequest((curr) => ({ id: (curr?.id ?? 0) + 1, prop }));
+  }, []);
+
+  const pipRef = useRef<StudioPipController | null>(null);
+
+  const theme = STUDIO_THEMES[store.state.themeId] ?? STUDIO_THEMES["kyoto-dusk"];
+  const fontDef = FONT_CHOICES[store.state.fontChoice] ?? FONT_CHOICES["flocus-modern"];
+
+  const todayTotalSeconds = useMemo(() => {
+    if (!isClient) return 0;
+    const today = getLocalDateKey();
+    const logged = store.state.logs
+      .filter((l) => l.dateKey === today)
+      .reduce((acc, l) => acc + l.durationSeconds, 0);
+    const activeSec =
+      store.state.runtime.phase === "focus"
+        ? Math.floor(store.timerMetrics.liveElapsedMs / 1000)
+        : 0;
+    return logged + activeSec;
+  }, [isClient, store.state.logs, store.state.runtime.phase, store.timerMetrics.liveElapsedMs]);
+
+  const todayHoursLabel = useMemo(() => {
+    const h = Math.floor(todayTotalSeconds / 3600);
+    const m = Math.floor((todayTotalSeconds % 3600) / 60);
+    return `${h}h ${String(m).padStart(2, "0")}m`;
+  }, [todayTotalSeconds]);
+
+  useEffect(() => {
+    if (!pipRef.current || !pipActive) return;
+    pipRef.current.draw({
+      displaySeconds: store.timerMetrics.displaySeconds,
+      progress: store.timerMetrics.progress,
+      phase: store.state.runtime.phase,
+      subject: store.state.science.currentSubject,
+      companionId: store.state.companionId,
+      accentColor: theme.vars.accent,
+      groundColor: theme.vars.ground,
+      inkColor: theme.vars.ink,
+    });
+  }, [
+    pipActive,
+    store.timerMetrics.displaySeconds,
+    store.timerMetrics.progress,
+    store.state.runtime.phase,
+    store.state.science.currentSubject,
+    store.state.companionId,
+    theme.vars.accent,
+    theme.vars.ground,
+    theme.vars.ink,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      pipRef.current?.dispose();
+    };
+  }, []);
+
+  const handleTogglePip = async () => {
+    try {
+      if (!pipRef.current) {
+        pipRef.current = new StudioPipController();
+      }
+      const next = await pipRef.current.toggle({
+        displaySeconds: store.timerMetrics.displaySeconds,
+        progress: store.timerMetrics.progress,
+        phase: store.state.runtime.phase,
+        subject: store.state.science.currentSubject,
+        companionId: store.state.companionId,
+        accentColor: theme.vars.accent,
+        groundColor: theme.vars.ground,
+        inkColor: theme.vars.ink,
+      });
+      setPipActive(next);
+    } catch (err) {
+      store.pushToast(
+        "Picture-in-Picture",
+        err instanceof Error ? err.message : "Could not launch floating timer.",
+        "warning"
+      );
+      setPipActive(false);
+    }
+  };
+
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      const doc = document as Document & {
+        webkitFullscreenElement?: Element | null;
+        webkitExitFullscreen?: () => Promise<void> | void;
+      };
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      const activeEl = document.fullscreenElement || doc.webkitFullscreenElement;
+      if (activeEl) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+      } else {
+        if (el.requestFullscreen) await el.requestFullscreen();
+        else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
+      }
+    } catch {
+      store.setFilmMode((f) => !f);
+      store.pushToast(
+        "Borderless Canvas",
+        "Browser blocked OS fullscreen, toggled clean borderless view instead.",
+        "info"
+      );
+    }
+  }, [store]);
+
+  useEffect(() => {
+    const syncFs = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement));
+    };
+    document.addEventListener("fullscreenchange", syncFs);
+    document.addEventListener("webkitfullscreenchange", syncFs);
+    return () => {
+      document.removeEventListener("fullscreenchange", syncFs);
+      document.removeEventListener("webkitfullscreenchange", syncFs);
+    };
+  }, []);
+
+  useEffect(() => {
+    const rootEl = document.documentElement;
+    rootEl.dataset.studioRoute = "true";
+    return () => {
+      delete rootEl.dataset.studioRoute;
+      delete rootEl.dataset.studioFilm;
+      soundEngine.dispose();
+    };
+  }, []);
+
+  useEffect(() => {
+    const rootEl = document.documentElement;
+    if (store.filmMode || isFullscreen) {
+      rootEl.dataset.studioFilm = "true";
+    } else {
+      delete rootEl.dataset.studioFilm;
+    }
+  }, [store.filmMode, isFullscreen]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditing =
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.tagName === "SELECT" ||
+        target?.isContentEditable;
+      const externalDialogOpen = Boolean(
+        document.querySelector("dialog[open], .awrs-modal-overlay, [role='dialog'][aria-modal='true']")
+      );
+      if (
+        isEditing ||
+        customizerOpen ||
+        scienceOpen ||
+        shortcutsOpen ||
+        accountOpen ||
+        foodOpen ||
+        store.showRecallModal ||
+        externalDialogOpen
+      ) {
+        return;
+      }
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        store.toggleRunning();
+      } else if (e.key === "h" || e.key === "H") {
+        store.setFilmMode((f) => !f);
+      } else if ((e.key === "f" || e.key === "F") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          store.setFilmMode(true);
+        }
+        void toggleFullscreen();
+      } else if (e.key === "e" || e.key === "E") {
+        setArrangeMode((a) => !a);
+      } else if (e.key === "r" || e.key === "R") {
+        store.resetTimer();
+      } else if (e.key === "m" || e.key === "M") {
+        store.updateSound({ muted: !store.state.sound.muted });
+      } else if (e.key === "9") {
+        store.setState((prev) => ({
+          ...prev,
+          showReelsGuide: !prev.showReelsGuide,
+        }));
+      } else if (e.key === "t" || e.key === "T") {
+        setTossSignal((s) => s + 1);
+      } else if (e.key === "?") {
+        setShortcutsOpen((o) => !o);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [customizerOpen, scienceOpen, shortcutsOpen, accountOpen, foodOpen, store, toggleFullscreen]);
+
+  if (store.booting) {
+    return (
+      <StudioLoadingScreen
+        companionId={store.state.companionId}
+        customUrl={store.activeCompanionUrl}
+      />
+    );
+  }
+
+  if (store.bootError) {
+    return (
+      <StudioErrorScreen
+        companionId={store.state.companionId}
+        customUrl={store.activeCompanionUrl}
+        detail={store.bootError}
+        onRetry={() => window.location.reload()}
+        onResetVault={() => {
+          store.resetCanvasLayout();
+          store.setBootError(null);
+        }}
+      />
+    );
+  }
+
+  const themeVars: React.CSSProperties & Record<string, string> = {
+    "--st-ground": theme.vars.ground,
+    "--st-surface": theme.vars.surface,
+    "--st-surface-strong": theme.vars.surfaceStrong,
+    "--st-ink": theme.vars.ink,
+    "--st-ink-muted": theme.vars.inkMuted,
+    "--st-accent": theme.vars.accent,
+    "--st-on-accent": theme.vars.onAccent,
+    "--st-secondary": theme.vars.secondary,
+    "--st-ring-track": theme.vars.ringTrack,
+    "--st-border": theme.vars.border,
+    "--st-font-display": fontDef.displayStack,
+    "--st-font-script": fontDef.scriptStack,
+    "--st-font-ui": fontDef.uiStack,
+    "--st-font-digit": fontDef.digitStack,
+  };
+
+  const audioAssets = store.mediaAssets.filter((a) => a.kind === "audio");
+
+  const renderWidget = (widget: WidgetLayoutItem) => {
+    if (widget.kind === "timer") {
+      return (
+        <TimerWidget
+          width={widget.width}
+          height={widget.height}
+          filmMode={store.filmMode}
+          timerSettings={store.state.timerSettings}
+          phase={store.state.runtime.phase}
+          running={store.state.runtime.running}
+          pomodoroCycle={store.state.runtime.pomodoroCycle}
+          displaySeconds={store.timerMetrics.displaySeconds}
+          progress={store.timerMetrics.progress}
+          isCountUp={store.timerMetrics.isCountUp}
+          earnedBreakSeconds={store.timerMetrics.earnedBreakSeconds}
+          companionId={store.state.companionId}
+          customCompanionUrl={store.activeCompanionUrl}
+          subject={store.state.science.currentSubject}
+          onChangeSubject={(subject) => store.updateScience({ currentSubject: subject })}
+          onToggleRunning={() => {
+            soundEngine.playUiTap(
+              store.state.sound.masterVolume,
+              store.state.sound.muted,
+              store.state.runtime.running ? "pause" : "start"
+            );
+            store.toggleRunning();
+          }}
+          onReset={store.resetTimer}
+          onTogglePip={() => void handleTogglePip()}
+          onSetMode={(nextMode) => {
+            soundEngine.playUiTap(
+              store.state.sound.masterVolume,
+              store.state.sound.muted,
+              "mode"
+            );
+            store.setTimerMode(nextMode);
+          }}
+          onSetMarathonDuration={store.setMarathonDuration}
+          onUpdateSettings={store.updateTimerSettings}
+          onSwitchPhase={store.switchPhase}
+          onStartEarnedBreak={store.startEarnedFlowBreak}
+          onFinishStopwatch={store.finishStopwatchAndLog}
+        />
+      );
+    }
+
+    if (widget.kind === "clock") {
+      const clockCfg =
+        store.state.clockConfigs.find((c) => c.id === widget.id) ??
+        store.state.clockConfigs[0];
+      if (!clockCfg) return null;
+      return (
+        <ClockWidget
+          config={clockCfg}
+          nowMs={store.nowMs}
+          width={widget.width}
+          height={widget.height}
+          filmMode={store.filmMode}
+          canRemove={clockCfg.id !== "clock-primary"}
+          onUpdate={store.updateClockConfig}
+          onRemove={store.removeExtraClock}
+          onEasterEgg={() => {
+            setEasterEggSignal((s) => s + 1);
+            store.pushToast(
+              "Espresso Break Dropped!",
+              "You tapped the clock 5 times cleanly. Pets got caffeine zoomies.",
+              "celebrate"
+            );
+          }}
+        />
+      );
+    }
+
+    if (widget.kind === "battery") {
+      return (
+        <BatteryWidget
+          config={store.state.batterySettings}
+          telemetry={batteryTelemetry}
+          width={widget.width}
+          height={widget.height}
+          filmMode={store.filmMode}
+          onUpdate={store.updateBatterySettings}
+        />
+      );
+    }
+
+    if (widget.kind === "study-anchor") {
+      return (
+        <StudyAnchorWidget
+          science={store.state.science}
+          width={widget.width}
+          height={widget.height}
+          filmMode={store.filmMode}
+          onUpdate={store.updateScience}
+          onOpenScienceModal={() => setScienceOpen(true)}
+        />
+      );
+    }
+
+    if (widget.kind === "tasks") {
+      return (
+        <TasksWidget
+          tasks={store.state.tasks}
+          activeTaskId={store.state.activeTaskId}
+          companionId={store.state.companionId}
+          customCompanionUrl={store.activeCompanionUrl}
+          filmMode={store.filmMode}
+          onAddTask={store.addTask}
+          onToggleDone={store.toggleTaskDone}
+          onDeleteTask={store.deleteTask}
+          onPinTask={store.pinTaskToAnchor}
+          onAddSubtask={store.addSubtask}
+          onToggleSubtask={store.toggleSubtask}
+        />
+      );
+    }
+
+    if (widget.kind === "sound") {
+      return (
+        <SoundWidget
+          sound={store.state.sound}
+          audioAssets={audioAssets}
+          onUpdateSound={store.updateSound}
+          onUploadAudio={(f) => void store.uploadAudioFile(f)}
+        />
+      );
+    }
+
+    if (widget.kind === "companion") {
+      return (
+        <CompanionWidget
+          companionId={store.state.companionId}
+          customCompanionUrl={store.activeCompanionUrl}
+          phase={store.state.runtime.phase}
+          running={store.state.runtime.running}
+          filmMode={store.filmMode}
+          onSelectCompanion={store.setCompanion}
+        />
+      );
+    }
+
+    if (widget.kind === "stats") {
+      return (
+        <StatsMiniWidget
+          logs={store.state.logs}
+          liveActiveSeconds={
+            store.state.runtime.phase === "focus"
+              ? Math.floor(store.timerMetrics.liveElapsedMs / 1000)
+              : 0
+          }
+          dailyGoalMinutes={store.state.dailyGoalMinutes}
+          width={widget.width}
+          height={widget.height}
+          filmMode={store.filmMode}
+          onOpenAnalytics={() => setScienceOpen(true)}
+        />
+      );
+    }
+
+    if (widget.kind === "notes") {
+      return (
+        <NotesWidget
+          notesText={store.state.notesText}
+          onChange={(val) =>
+            store.setState((prev) => ({ ...prev, notesText: val }))
+          }
+        />
+      );
+    }
+
+    return (
+      <QuoteWidget
+        quotes={store.state.quotes}
+        activeIndex={store.state.activeQuoteIndex}
+        width={widget.width}
+        height={widget.height}
+        filmMode={store.filmMode}
+        onNext={() =>
+          store.setState((prev) => ({
+            ...prev,
+            activeQuoteIndex:
+              (prev.activeQuoteIndex + 1) % Math.max(1, prev.quotes.length),
+          }))
+        }
+        onSaveCustom={(quote) =>
+          store.setState((prev) => ({
+            ...prev,
+            quotes: [quote, ...prev.quotes],
+            activeQuoteIndex: 0,
+          }))
+        }
+      />
+    );
+  };
+
+  const soundActiveCount =
+    Object.values(store.state.sound.channels).filter((v) => v > 0).length +
+    (store.state.sound.customAudioPlaying ? 1 : 0);
+
+  return (
+    <div
+      style={themeVars}
+      data-film-mode={store.filmMode ? "true" : "false"}
+      data-fullscreen={isFullscreen ? "true" : "false"}
+      className="studio-root relative w-full overflow-x-clip"
+    >
+      <a href="#studio-canvas" className="visually-hidden">
+        Skip to study studio canvas
+      </a>
+
+      <div className="visually-hidden" aria-live="polite">
+        {store.liveAnnouncement}
+      </div>
+
+      <div className="studio-stage-shell">
+        {!(store.filmMode || isFullscreen) && (
+          <Link
+            href="/"
+            aria-label="Back to portfolio"
+            title="Back to portfolio"
+            className="studio-pill-bar absolute top-4 left-4 z-50 inline-flex h-9 w-9 items-center justify-center rounded-full text-white/85 transition-colors hover:text-white"
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M19 12H5" />
+              <path d="m12 19-7-7 7-7" />
+            </svg>
+          </Link>
+        )}
+
+        <BackgroundLayer
+          background={store.state.background}
+          activeBgUrl={store.activeBgUrl}
+          activeBgMime={store.activeBgMime}
+          companionId={store.state.companionId}
+          customCompanionUrl={store.activeCompanionUrl}
+        />
+
+        {/* Companion Toast Notifications */}
+        <div
+          aria-live="polite"
+          className="pointer-events-none fixed right-4 top-4 z-50 flex flex-col gap-2"
+        >
+          {store.toasts.map((toast) => (
+            <div
+              key={toast.id}
+              className="studio-panel pointer-events-auto flex max-w-xs items-center gap-3 rounded-2xl px-3.5 py-2.5 shadow-xl"
+            >
+              <CompanionScene
+                companionId={store.state.companionId}
+                state={
+                  toast.kind === "warning"
+                    ? "error"
+                    : toast.kind === "celebrate"
+                    ? "celebrate"
+                    : "focus"
+                }
+                size={38}
+                customUrl={store.activeCompanionUrl}
+              />
+              <div className="min-w-0">
+                <p className="text-xs font-semibold">{toast.title}</p>
+                <p className="text-[11px] leading-snug opacity-80">
+                  {toast.message}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <CanvasStage
+          widgets={store.state.widgets}
+          filmMode={store.filmMode}
+          arrangeMode={arrangeMode}
+          snapToGrid={store.state.snapToGrid}
+          showReelsGuide={store.state.showReelsGuide}
+          onUpdateWidget={store.updateWidget}
+          onUpdateWidgetAppearance={store.updateWidgetAppearance}
+          onApplyAppearanceToAll={store.applyWidgetAppearanceToAll}
+          onBringToFront={store.bringWidgetToFront}
+          onSetPreset={store.setWidgetSizePreset}
+          onDockWidget={store.dockWidget}
+          onToggleSnap={() =>
+            store.setState((prev) => ({ ...prev, snapToGrid: !prev.snapToGrid }))
+          }
+          renderWidget={renderWidget}
+        />
+
+        <RoamingCompanions
+          activeCompanions={
+            store.state.timerSettings.visualStyle === "companion-ring"
+              ? store.state.activeCompanions.filter((id) => id !== store.state.companionId)
+              : Array.from(new Set([store.state.companionId, ...store.state.activeCompanions]))
+          }
+          companionState={
+            store.state.runtime.phase !== "focus"
+              ? "break"
+              : store.state.runtime.running
+              ? "focus"
+              : store.timerMetrics.displaySeconds === 0 &&
+                !store.timerMetrics.isCountUp
+              ? "celebrate"
+              : "paused"
+          }
+          customCompanionUrl={store.activeCompanionUrl}
+          followCursor={store.state.followCursor}
+          showBiomes={store.state.showCompanionBiomes}
+          allowWidgetNudging={store.state.allowWidgetNudging}
+          dialogueOpacity={store.state.companionDialogueOpacity}
+          tossSignal={tossSignal}
+          easterEggSignal={easterEggSignal}
+          dropPropRequest={dropPropRequest}
+          onNudgeWidget={store.nudgeWidget}
+          onEcosystemUpdate={handleEcosystemUpdate}
+          onUnlockEasterEgg={(title, message) =>
+            store.pushToast(title, message, "celebrate")
+          }
+          disabled={customizerOpen || scienceOpen || accountOpen || foodOpen || store.showRecallModal}
+        />
+
+        <StudioDock
+          filmMode={store.filmMode}
+          isFullscreen={isFullscreen}
+          arrangeMode={arrangeMode}
+          muted={store.state.sound.muted}
+          soundActiveCount={soundActiveCount}
+          batteryTelemetry={batteryTelemetry}
+          showReelsGuide={store.state.showReelsGuide}
+          followCursor={store.state.followCursor}
+          todayHoursLabel={todayHoursLabel}
+          user={store.user}
+          companionId={store.state.companionId}
+          activeCompanions={store.state.activeCompanions}
+          customCompanionUrl={store.activeCompanionUrl}
+          widgets={store.state.widgets}
+          petStories={petStories}
+          petStatuses={petStatuses}
+          onDropProp={handleDropProp}
+          onToggleFilmMode={() => store.setFilmMode((f) => !f)}
+          onToggleFullscreen={() => void toggleFullscreen()}
+          onToggleArrangeMode={() => setArrangeMode((a) => !a)}
+          onToggleReelsGuide={() =>
+            store.setState((prev) => ({
+              ...prev,
+              showReelsGuide: !prev.showReelsGuide,
+            }))
+          }
+          onTossToy={() => setTossSignal((s) => s + 1)}
+          onToggleFollowCursor={store.toggleFollowCursor}
+          onToggleWidget={(id) => {
+            const curr = store.state.widgets.find((w) => w.id === id);
+            if (curr) store.updateWidget(id, { visible: !curr.visible });
+          }}
+          onOpenCustomizer={() => setCustomizerOpen(true)}
+          onOpenScience={() => setScienceOpen(true)}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          onOpenAccount={() => setAccountOpen(true)}
+          onOpenFoodSupport={() => setFoodOpen(true)}
+        />
+      </div>
+
+      <StudioCustomizerDialog
+        open={customizerOpen}
+        onClose={() => setCustomizerOpen(false)}
+        state={store.state}
+        mediaAssets={store.mediaAssets}
+        customFont={store.customFont}
+        activeCompanionUrl={store.activeCompanionUrl}
+        mediaBusy={store.mediaBusy}
+        onUpdateWidget={store.updateWidget}
+        onUpdateWidgetAppearance={store.updateWidgetAppearance}
+        onApplyAppearanceToAll={store.applyWidgetAppearanceToAll}
+        onAddExtraClock={store.addExtraClock}
+        onToggleSnap={() =>
+          store.setState((prev) => ({ ...prev, snapToGrid: !prev.snapToGrid }))
+        }
+        onToggleReelsGuide={() =>
+          store.setState((prev) => ({
+            ...prev,
+            showReelsGuide: !prev.showReelsGuide,
+          }))
+        }
+        onResetLayout={store.resetCanvasLayout}
+        onApplyScenePreset={store.applyScenePreset}
+        onExportJson={store.exportSceneJson}
+        onImportJson={store.importSceneJson}
+        onSetTheme={store.setTheme}
+        onSetFont={store.setFontChoice}
+        onSetCompanion={store.setCompanion}
+        onToggleActiveCompanion={store.toggleActiveCompanion}
+        onToggleFollowCursor={store.toggleFollowCursor}
+        onToggleBiomes={store.toggleCompanionBiomes}
+        onToggleWidgetNudging={store.toggleWidgetNudging}
+        onSetDialogueOpacity={store.setDialogueOpacity}
+        onDropProp={handleDropProp}
+        onTossToy={() => setTossSignal((s) => s + 1)}
+        onUpdateBackground={store.updateBackground}
+        onUpdateBatterySettings={store.updateBatterySettings}
+        onUpdateTimerSettings={store.updateTimerSettings}
+        onUpdateSciencePrompt={(enabled) =>
+          store.updateScience({ promptRecallOnComplete: enabled })
+        }
+        onUploadBg={(f) => void store.uploadBackgroundFile(f)}
+        onUploadCompanion={(f) => void store.uploadCompanionFile(f)}
+        onUploadFont={(f) => void store.uploadCustomFontFile(f)}
+        onRemoveCustomFont={() => void store.removeCustomFont()}
+        onRemoveAsset={(id) => void store.removeMediaAsset(id)}
+      />
+
+      <ScienceAnalyticsDialog
+        open={scienceOpen}
+        onClose={() => setScienceOpen(false)}
+        logs={store.state.logs}
+        dailyGoalMinutes={store.state.dailyGoalMinutes}
+        companionId={store.state.companionId}
+        customCompanionUrl={store.activeCompanionUrl}
+        onSetDailyGoal={(mins) =>
+          store.setState((prev) => ({ ...prev, dailyGoalMinutes: mins }))
+        }
+        onApplyMethodMode={store.setTimerMode}
+      />
+
+      <ActiveRecallModal
+        open={store.showRecallModal}
+        companionId={store.state.companionId}
+        customCompanionUrl={store.activeCompanionUrl}
+        subject={
+          store.pendingRecallLog?.subject ?? store.state.science.currentSubject
+        }
+        durationSeconds={store.pendingRecallLog?.durationSeconds ?? 1500}
+        initialHook={store.state.science.zeigarnikHook}
+        onSubmit={store.submitRecallModal}
+        onSkip={store.skipRecallModal}
+        onOpenFoodSupport={() => {
+          store.skipRecallModal();
+          setFoodOpen(true);
+        }}
+      />
+
+      <AccountLeaderboardDialog
+        open={accountOpen}
+        onClose={() => setAccountOpen(false)}
+        user={store.user}
+        authBusy={store.authBusy}
+        syncStatus={store.syncStatus}
+        lastSyncedAtMs={store.lastSyncedAtMs}
+        shareToLeaderboard={store.shareToLeaderboard}
+        logs={store.state.logs}
+        onSignIn={store.signInWithGoogle}
+        onSignOut={store.signOutUser}
+        onSyncNow={async () => {
+          const ok = await store.syncNow();
+          store.pushToast(
+            ok ? "Cloud Synced" : "Sync Unavailable",
+            ok
+              ? "Your latest studio workspace has been saved."
+              : "Kept locally in your browser; retry when online.",
+            ok ? "info" : "warning"
+          );
+        }}
+        onToggleShareToLeaderboard={store.toggleShareToLeaderboard}
+        onPostLatestSession={store.postLatestToLeaderboard}
+      />
+
+      <StudioDialog
+        open={foodOpen}
+        onClose={() => setFoodOpen(false)}
+        title="Buy me some food"
+        subtitle="GPay / UPI support directly for Parth Khansali (zero third-party platform fees)."
+      >
+        <GPaySupportCard variant="studio" />
+      </StudioDialog>
+
+      <StudioDialog
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+        title="Studio Controls & Keyboard Shortcuts"
+        subtitle="Designed for clean camera recording and fast keyboard control."
+      >
+        <div className="grid gap-2 text-xs sm:grid-cols-2">
+          {[
+            ["Space", "Start or Pause active timer"],
+            ["F", "Enter or leave Fullscreen"],
+            ["Shift + F", "Borderless Fullscreen (no UI)"],
+            ["H", "Hide UI chrome cleanly"],
+            ["E", "Toggle Arrange Mode (drag & resize anything)"],
+            ["9", "Toggle 9:16 Instagram Reels safe-zone guide"],
+            ["T", "Toss a ball for your study companions"],
+            ["R", "Reset current timer block"],
+            ["M", "Mute / Unmute ambient soundscapes"],
+            ["Arrow Keys", "Move focused widget in Arrange Mode"],
+            ["?", "Open or close this shortcuts guide"],
+          ].map(([key, desc]) => (
+            <div
+              key={key}
+              className="flex items-center justify-between rounded-xl border border-[var(--st-border)] bg-black/20 px-3 py-2"
+            >
+              <span className="opacity-85">{desc}</span>
+              <kbd className="rounded-lg border border-[var(--st-border)] bg-black/40 px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--st-accent)]">
+                {key}
+              </kbd>
+            </div>
+          ))}
+        </div>
+      </StudioDialog>
+    </div>
+  );
+}

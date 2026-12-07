@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import JsonLd from "@/components/seo/JsonLd";
 import { articleNode, breadcrumbNode, pageMetadata, pageNode } from "@/lib/seo";
+import { GPaySupportTrigger } from "@/components/ui/GPaySupportModal";
 import { getNote, notes } from "@/data/notes";
 import { projectUrl } from "@/data/projects";
 
@@ -121,6 +122,7 @@ export default async function NoteDetailPage({ params }: PageProps) {
               <Link className="btn" href="/notes/">
                 All engineering notes
               </Link>
+              <GPaySupportTrigger label="Buy me ₹30 chai (UPI)" className="btn" />
             </div>
           </div>
         </div>

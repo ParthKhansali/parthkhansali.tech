@@ -24,6 +24,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     ...notes.map((note) => `/notes/${note.slug}/`),
     "/resume/",
     "/lounge/",
+    "/pomodoro/",
     "/privacy/",
     "/terms/",
   ];

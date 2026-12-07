@@ -6,7 +6,16 @@ export default function ProjectCursorBadge() {
   const badgeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let animId: number;
+    const badge = badgeRef.current;
+    if (!badge) return;
+
+    const isFinePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!isFinePointer || reducedMotion || document.documentElement.dataset.perf === "lite") {
+      return;
+    }
+
+    let animId = 0;
     let targetX = -200;
     let targetY = -200;
     let currentX = -200;
@@ -14,8 +23,27 @@ export default function ProjectCursorBadge() {
     let isVisible = false;
     let hasMoved = false;
 
-    const badge = badgeRef.current;
-    if (!badge) return;
+    const updatePosition = () => {
+      animId = 0;
+      const dx = targetX - currentX;
+      const dy = targetY - currentY;
+      currentX += dx * 0.22;
+      currentY += dy * 0.22;
+
+      badge.style.transform = `translate3d(${currentX.toFixed(1)}px, ${currentY.toFixed(1)}px, 0) translate(-50%, -50%) scale(${
+        isVisible ? 1 : 0.5
+      })`;
+
+      if (Math.abs(dx) > 0.3 || Math.abs(dy) > 0.3) {
+        animId = requestAnimationFrame(updatePosition);
+      }
+    };
+
+    const scheduleFrame = () => {
+      if (!animId && document.documentElement.dataset.perf !== "lite") {
+        animId = requestAnimationFrame(updatePosition);
+      }
+    };
 
     const onMove = (e: MouseEvent | PointerEvent) => {
       targetX = e.clientX;
@@ -28,55 +56,36 @@ export default function ProjectCursorBadge() {
       }
 
       const target = e.target as HTMLElement | null;
-      if (!target) {
-        isVisible = false;
-        badge.classList.remove("is-visible");
-        return;
-      }
-
       const isProjectTarget = Boolean(
-        target.closest(
+        target?.closest(
           ".project-card, [data-project-tile], .showcase-item, .showcase__tile, .work-card, .showcase-gehu, .showcase-orvess, .showcase-meghavyuha"
         )
       );
 
       if (isProjectTarget !== isVisible) {
         isVisible = isProjectTarget;
-        if (isVisible) {
-          badge.classList.add("is-visible");
-        } else {
-          badge.classList.remove("is-visible");
-        }
+        badge.classList.toggle("is-visible", isVisible);
+      }
+
+      if (isVisible) {
+        scheduleFrame();
       }
     };
 
     const onLeave = () => {
+      if (!isVisible) return;
       isVisible = false;
       badge.classList.remove("is-visible");
-    };
-
-    const updatePosition = () => {
-      // Smooth lerp (0.2 damping for fluid, latency-free gliding)
-      currentX += (targetX - currentX) * 0.2;
-      currentY += (targetY - currentY) * 0.2;
-
-      badge.style.transform = `translate3d(${currentX}px, ${currentY}px, 0) translate(-50%, -50%) scale(${
-        isVisible ? 1 : 0.5
-      })`;
-
-      animId = requestAnimationFrame(updatePosition);
+      scheduleFrame();
     };
 
     window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("mousemove", onMove, { passive: true });
     document.addEventListener("pointerleave", onLeave);
     document.addEventListener("mouseleave", onLeave);
-    animId = requestAnimationFrame(updatePosition);
 
     return () => {
-      cancelAnimationFrame(animId);
+      if (animId) cancelAnimationFrame(animId);
       window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("mousemove", onMove);
       document.removeEventListener("pointerleave", onLeave);
       document.removeEventListener("mouseleave", onLeave);
     };

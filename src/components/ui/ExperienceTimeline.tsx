@@ -21,70 +21,128 @@ export default function ExperienceTimeline({ items }: ExperienceTimelineProps) {
   const progressHeadRef = useRef<HTMLSpanElement>(null);
   const [activeDots, setActiveDots] = useState<boolean[]>(() => items.map(() => false));
   const dotRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const activeDotsRef = useRef<boolean[]>(items.map(() => false));
 
   useEffect(() => {
-    let animId: number;
+    const container = containerRef.current;
+    if (!container) return;
+
+    let animId = 0;
+    let isVisible = true;
     let targetProgress = 0;
     let currentProgress = 0;
+    let cachedHeight = container.offsetHeight || 1;
+    let cachedDotTops = items.map((_, idx) => dotRefs.current[idx]?.offsetTop ?? 0);
+
+    const isLowPower = () =>
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      document.documentElement.dataset.perf === "lite";
+
+    const measureLayout = () => {
+      cachedHeight = container.offsetHeight || 1;
+      cachedDotTops = items.map((_, idx) => dotRefs.current[idx]?.offsetTop ?? 0);
+    };
+
+    const applyProgress = (value: number) => {
+      if (progressLineRef.current) {
+        progressLineRef.current.style.transform = `scaleY(${value})`;
+      }
+      if (progressHeadRef.current) {
+        progressHeadRef.current.style.top = `${(value * 100).toFixed(2)}%`;
+        progressHeadRef.current.style.opacity = value > 0.015 ? "1" : "0";
+      }
+
+      const currentY = value * cachedHeight;
+      let changed = false;
+      const next = cachedDotTops.map((dotTop, idx) => {
+        const reached = currentY >= dotTop - 12;
+        if (reached !== activeDotsRef.current[idx]) changed = true;
+        return reached;
+      });
+
+      if (changed) {
+        activeDotsRef.current = next;
+        setActiveDots(next);
+      }
+    };
 
     const calculateTarget = () => {
-      if (!containerRef.current) return;
-      const rect = containerRef.current.getBoundingClientRect();
-      const windowHeight = window.innerHeight;
-
-      // Start progressing when container top enters 65% of viewport
-      const startPoint = windowHeight * 0.65;
-      const totalHeight = rect.height;
-
+      const rect = container.getBoundingClientRect();
+      const startPoint = window.innerHeight * 0.65;
       const scrolledDistance = startPoint - rect.top;
-      targetProgress = Math.min(1, Math.max(0, scrolledDistance / totalHeight));
+      targetProgress = Math.min(1, Math.max(0, scrolledDistance / cachedHeight));
     };
 
-    const updateFrame = () => {
-      // Butter-smooth lerp (damping factor 0.12)
-      currentProgress += (targetProgress - currentProgress) * 0.12;
-
-      if (progressLineRef.current) {
-        progressLineRef.current.style.transform = `scaleY(${currentProgress})`;
+    const tick = () => {
+      animId = 0;
+      if (isLowPower()) {
+        currentProgress = targetProgress;
+        applyProgress(currentProgress);
+        return;
       }
 
-      if (progressHeadRef.current) {
-        progressHeadRef.current.style.top = `${(currentProgress * 100).toFixed(2)}%`;
-        progressHeadRef.current.style.opacity = currentProgress > 0.015 ? "1" : "0";
+      const delta = targetProgress - currentProgress;
+      if (Math.abs(delta) < 0.001) {
+        currentProgress = targetProgress;
+        applyProgress(currentProgress);
+        return;
       }
 
-      // Check which dots are reached
-      if (containerRef.current) {
-        const totalHeight = containerRef.current.offsetHeight;
-        const currentY = currentProgress * totalHeight;
+      currentProgress += delta * 0.14;
+      applyProgress(currentProgress);
 
-        setActiveDots(
-          items.map((_, idx) => {
-            const dotEl = dotRefs.current[idx];
-            if (!dotEl || !containerRef.current) return false;
-            const dotTop = dotEl.offsetTop;
-            return currentY >= dotTop - 12;
-          })
-        );
+      if (isVisible && !document.hidden) {
+        animId = requestAnimationFrame(tick);
       }
-
-      animId = requestAnimationFrame(updateFrame);
     };
 
-    const onScrollOrResize = () => {
+    const scheduleTick = () => {
+      if (!animId && isVisible && !document.hidden) {
+        animId = requestAnimationFrame(tick);
+      }
+    };
+
+    const onScroll = () => {
       calculateTarget();
+      scheduleTick();
     };
 
-    calculateTarget();
-    animId = requestAnimationFrame(updateFrame);
+    const onResize = () => {
+      measureLayout();
+      calculateTarget();
+      scheduleTick();
+    };
 
-    window.addEventListener("scroll", onScrollOrResize, { passive: true });
-    window.addEventListener("resize", onScrollOrResize);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        isVisible = Boolean(entries[0]?.isIntersecting);
+        if (isVisible) {
+          calculateTarget();
+          scheduleTick();
+        } else if (animId) {
+          cancelAnimationFrame(animId);
+          animId = 0;
+        }
+      },
+      { rootMargin: "160px 0px" }
+    );
+    observer.observe(container);
+
+    measureLayout();
+    calculateTarget();
+    applyProgress(isLowPower() ? targetProgress : 0);
+    if (targetProgress > 0) scheduleTick();
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
+    window.addEventListener("pk-perf-change", onScroll);
 
     return () => {
-      cancelAnimationFrame(animId);
-      window.removeEventListener("scroll", onScrollOrResize);
-      window.removeEventListener("resize", onScrollOrResize);
+      if (animId) cancelAnimationFrame(animId);
+      observer.disconnect();
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("pk-perf-change", onScroll);
     };
   }, [items]);
 

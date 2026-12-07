@@ -8,6 +8,8 @@ import ScrollProgress from "@/components/ui/ScrollProgress";
 import ParticleBackground from "@/components/ui/ParticleBackground";
 import SpotlightCardListener from "@/components/ui/SpotlightCardListener";
 import ProjectCursorBadge from "@/components/ui/ProjectCursorBadge";
+import BootScreen from "@/components/ui/BootScreen";
+import PerformanceBoot, { PERF_BOOTSTRAP_SCRIPT } from "@/components/ui/PerformanceBoot";
 import { identityGraph } from "@/lib/seo";
 import { siteConfig, withBasePath } from "@/data/site";
 
@@ -112,6 +114,8 @@ export const metadata: Metadata = {
 
 const themeInitScript = `(function(){try{var s=localStorage.getItem("theme");var d=s?s==="dark":true;document.documentElement.classList.toggle("dark",d);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute("content",d?"#141416":"#f6f8f7");}catch(e){}})();`;
 
+const bootSafetyCss = `html:not([data-booting="true"]):not([data-boot-closing="true"]) .pk-boot{display:none}`;
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
@@ -122,10 +126,14 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
+        <style dangerouslySetInnerHTML={{ __html: bootSafetyCss }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script dangerouslySetInnerHTML={{ __html: PERF_BOOTSTRAP_SCRIPT }} />
       </head>
       <body>
         <JsonLd data={identityGraph()} />
+        <PerformanceBoot />
+        <BootScreen />
         <ParticleBackground />
         <ScrollProgress />
         <SpotlightCardListener />

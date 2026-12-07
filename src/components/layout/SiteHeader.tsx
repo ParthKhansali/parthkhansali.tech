@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useMemo } from "react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { siteConfig, withBasePath } from "@/data/site";
@@ -15,18 +15,32 @@ const navigation = [
   { href: "/projects/", label: "Work" },
   { href: "/resume/", label: "Resume" },
   { href: "/lounge/", label: "Lounge" },
+  { href: "/pomodoro/", label: "Pomodoro" },
   { href: "/#contact", label: "Contact" },
 ];
+
+function LinkPendingDot() {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      className={`nav-link-pending ${pending ? "is-pending" : ""}`}
+      aria-hidden="true"
+    />
+  );
+}
 
 function isCurrent(pathname: string, href: string) {
   if (href.startsWith("/#")) return false;
   if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(`${href}/`);
+  const normPath = pathname === "/" ? "/" : `${pathname.replace(/\/+$/, "")}/`;
+  const normHref = href === "/" ? "/" : `${href.replace(/\/+$/, "")}/`;
+  return normPath === normHref || normPath.startsWith(normHref);
 }
 
 export default function SiteHeader() {
   const pathname = usePathname();
   const router = useRouter();
+  const isPomodoroRoute = pathname.startsWith("/pomodoro");
   const [modalOpen, setModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -42,24 +56,33 @@ export default function SiteHeader() {
     setSearchQuery("");
   };
 
-  // Update sliding pill indicator position on desktop
+  // Update sliding pill indicator position on desktop (including viewport resize)
   useEffect(() => {
-    const activeIndex = navigation.findIndex((item) => isCurrent(pathname, item.href));
-    const targetIdx = hoveredIdx !== null ? hoveredIdx : activeIndex >= 0 ? activeIndex : 0;
-    const targetEl = linkRefs.current[targetIdx];
-    const navEl = navRef.current;
+    const updateIndicator = () => {
+      const activeIndex = navigation.findIndex((item) => isCurrent(pathname, item.href));
+      const targetIdx = hoveredIdx !== null ? hoveredIdx : activeIndex >= 0 ? activeIndex : 0;
+      const targetEl = linkRefs.current[targetIdx];
+      const navEl = navRef.current;
 
-    if (targetEl && navEl) {
-      const navRect = navEl.getBoundingClientRect();
-      const targetRect = targetEl.getBoundingClientRect();
-      setIndicatorStyle({
-        left: targetRect.left - navRect.left,
-        width: targetRect.width,
-        opacity: 1,
-      });
-    } else {
-      setIndicatorStyle((prev) => ({ ...prev, opacity: 0 }));
-    }
+      if (targetEl && navEl) {
+        const navRect = navEl.getBoundingClientRect();
+        const targetRect = targetEl.getBoundingClientRect();
+        setIndicatorStyle({
+          left: targetRect.left - navRect.left,
+          width: targetRect.width,
+          opacity: 1,
+        });
+      } else {
+        setIndicatorStyle((prev) => ({ ...prev, opacity: 0 }));
+      }
+    };
+
+    updateIndicator();
+    window.addEventListener("resize", updateIndicator);
+    document.fonts?.ready.then(updateIndicator).catch(() => undefined);
+    return () => {
+      window.removeEventListener("resize", updateIndicator);
+    };
   }, [pathname, hoveredIdx]);
 
   // Lock body scroll when modal is open
@@ -126,7 +149,22 @@ export default function SiteHeader() {
         name: n.title,
         kind: `Note · ${n.projectName}`,
       }));
-    return [...matchedProjects, ...matchedNotes];
+    const matchedStudio =
+      "pomodoro timer study studio marathon flowtime focus ambient sound".includes(q) ||
+      q.includes("pomodoro") ||
+      q.includes("timer") ||
+      q.includes("study") ||
+      q.includes("focus")
+        ? [
+            {
+              key: "page-pomodoro",
+              href: "/pomodoro/",
+              name: "Study Studio (Pomodoro & 24h Marathon)",
+              kind: "Interactive Workspace",
+            },
+          ]
+        : [];
+    return [...matchedStudio, ...matchedProjects, ...matchedNotes];
   }, [searchQuery]);
 
   // Robust Say Hi / Reach Out action
@@ -156,6 +194,11 @@ export default function SiteHeader() {
       } catch {}
     }, 150);
   };
+
+  // Hide portfolio top bar on /pomodoro/ so the studio feels native; back arrow returns here
+  if (isPomodoroRoute) {
+    return null;
+  }
 
   return (
     <header className="site-header">
@@ -220,6 +263,7 @@ export default function SiteHeader() {
                 onFocus={() => setHoveredIdx(idx)}
               >
                 {item.label}
+                <LinkPendingDot />
               </Link>
             );
           })}
@@ -433,8 +477,22 @@ export default function SiteHeader() {
                 </Link>
 
                 <Link
+                  href="/pomodoro/"
+                  className={`awrs-page-tile ${pathname.startsWith("/pomodoro") ? "is-active" : ""}`}
+                  onClick={closeModal}
+                >
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="13" r="8" />
+                    <path d="M12 9v4l2.5 1.5" />
+                    <path d="M9 2h6" />
+                  </svg>
+                  <span className="awrs-tile-label">Pomodoro</span>
+                </Link>
+
+                <Link
                   href="/#contact"
                   className="awrs-page-tile"
+                  style={{ gridColumn: "1 / -1" }}
                   onClick={(e) => {
                     closeModal();
                     handleSayHi(e);

@@ -23,5 +23,6 @@ export const firebaseConfig = {
     "1:198688956491:web:612a343f875ba46d97edce",
   measurementId:
     process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || "G-FSBSB33V30",
+  appCheckSiteKey: process.env.NEXT_PUBLIC_FIREBASE_APP_CHECK_SITE_KEY || "",
 };
 

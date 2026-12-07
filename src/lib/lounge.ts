@@ -26,14 +26,48 @@ export interface LoungeUser {
 }
 
 export const MAX_MESSAGE_LENGTH = 280;
-export const MAX_NAME_LENGTH = 28;
-const MIN_INTERVAL_MS = 3000;
-const MAX_PER_HOUR = 25;
+export const MAX_NAME_LENGTH = 40;
+export const MAX_DRAWING_DATA_URL_LENGTH = 65_000;
+const MIN_INTERVAL_MS = 20_000;
+const MAX_PER_HOUR = 20;
+const WALL_CACHE_TTL_MS = 5 * 60 * 1000;
 
 const RATE_KEY = "pk_lounge_sends";
 const USER_KEY = "pk_lounge_user";
 const ID_KEY = "pk_lounge_id";
 const REDIRECT_FLAG = "pk_lounge_google_redirect";
+const WALL_CACHE_KEY = "pk_lounge_wall_cache_v1";
+
+const GOOGLE_AVATAR_RE = /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\/.+$/i;
+const RESERVED_DISPLAY_NAMES = new Set([
+  "parth",
+  "parth khansali",
+  "host",
+  "admin",
+  "moderator",
+  "parth-os",
+  "system",
+]);
+const HOST_EMAIL = "parthkhansali@gmail.com";
+
+/** Allow only verified Google-hosted avatar URLs to block third-party pixel tracking. */
+export function sanitizeAvatarUrl(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 512) return undefined;
+  return GOOGLE_AVATAR_RE.test(trimmed) ? trimmed : undefined;
+}
+
+/** Reject reserved host names unless signed in with the verified host email. */
+export function resolveVerifiedDisplayName(user: LoungeUser | null | undefined, fallbackName: string): string {
+  const candidate = cleanText(user?.displayName || fallbackName, MAX_NAME_LENGTH);
+  const lower = candidate.toLowerCase();
+  const isVerifiedHost = (user?.email || "").toLowerCase() === HOST_EMAIL;
+  if (!candidate || (!isVerifiedHost && RESERVED_DISPLAY_NAMES.has(lower))) {
+    return defaultName();
+  }
+  return candidate;
+}
 
 /** True when the build actually has a Firebase project configured. */
 export const firebaseConfigured = Boolean(
@@ -95,9 +129,9 @@ function userFromFirebase(u: {
 }): LoungeUser {
   return {
     uid: u.uid,
-    displayName: u.displayName || "Google User",
+    displayName: cleanText(u.displayName || "Google User", MAX_NAME_LENGTH) || "Google User",
     email: u.email,
-    photoURL: u.photoURL,
+    photoURL: sanitizeAvatarUrl(u.photoURL) ?? null,
   };
 }
 
@@ -278,7 +312,38 @@ async function collections() {
   return { db, fs };
 }
 
-/** Subscribe to the newest messages. Returns an unsubscribe function. */
+function mapDocToWallMessage(
+  id: string,
+  data: {
+    name?: unknown;
+    text?: unknown;
+    createdAt?: unknown;
+    drawing?: unknown;
+    avatar?: unknown;
+  },
+): WallMessage {
+  const stamp = data.createdAt as { toMillis?: () => number } | null;
+  const rawDrawing = typeof data.drawing === "string" ? data.drawing : undefined;
+  const safeDrawing =
+    rawDrawing &&
+    rawDrawing.length <= MAX_DRAWING_DATA_URL_LENGTH &&
+    /^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(rawDrawing)
+      ? rawDrawing
+      : undefined;
+  return {
+    id,
+    name: cleanText(data.name, MAX_NAME_LENGTH) || "Visitor",
+    text: cleanText(data.text, MAX_MESSAGE_LENGTH),
+    drawing: safeDrawing,
+    avatar: sanitizeAvatarUrl(data.avatar),
+    createdAt: typeof stamp?.toMillis === "function" ? stamp.toMillis() : Date.now(),
+  };
+}
+
+/**
+ * Load newest wall messages via bounded cached getDocs (limit 24, 5-min cache)
+ * instead of an open realtime onSnapshot stream to keep Spark reads minimal.
+ */
 export async function subscribeToWall(
   onData: (messages: WallMessage[]) => void,
   onError: (message: string) => void,
@@ -288,44 +353,52 @@ export async function subscribeToWall(
     return () => {};
   }
 
+  let cancelled = false;
+
+  try {
+    const cachedRaw = sessionStorage.getItem(WALL_CACHE_KEY);
+    if (cachedRaw) {
+      const parsed = JSON.parse(cachedRaw) as { at?: number; messages?: WallMessage[] };
+      if (
+        typeof parsed.at === "number" &&
+        Date.now() - parsed.at < WALL_CACHE_TTL_MS &&
+        Array.isArray(parsed.messages)
+      ) {
+        onData(parsed.messages);
+        return () => {
+          cancelled = true;
+        };
+      }
+    }
+  } catch {}
+
   try {
     const { db, fs } = await collections();
     const fsMod = fs as FirestoreModule;
     const q = fsMod.query(
       fsMod.collection(db, "lounge_messages"),
       fsMod.orderBy("createdAt", "desc"),
-      fsMod.limit(50),
+      fsMod.limit(24),
     );
-
-    return fsMod.onSnapshot(
-      q,
-      (snapshot) => {
-        const messages: WallMessage[] = snapshot.docs.map((doc) => {
-          const data = doc.data() as {
-            name?: unknown;
-            text?: unknown;
-            createdAt?: unknown;
-            drawing?: unknown;
-            avatar?: unknown;
-          };
-          const stamp = data.createdAt as { toMillis?: () => number } | null;
-          return {
-            id: doc.id,
-            name: cleanText(data.name, MAX_NAME_LENGTH) || "Visitor",
-            text: cleanText(data.text, MAX_MESSAGE_LENGTH),
-            drawing: typeof data.drawing === "string" ? data.drawing : undefined,
-            avatar: typeof data.avatar === "string" ? data.avatar : undefined,
-            createdAt: typeof stamp?.toMillis === "function" ? stamp.toMillis() : Date.now(),
-          };
-        });
-        onData(messages.reverse());
-      },
-      () => onError("Could not reach the wall live feed."),
-    );
+    const snapshot = await fsMod.getDocs(q);
+    if (cancelled) return () => {};
+    const messages = snapshot.docs
+      .map((d) => mapDocToWallMessage(d.id, d.data()))
+      .reverse();
+    try {
+      sessionStorage.setItem(
+        WALL_CACHE_KEY,
+        JSON.stringify({ at: Date.now(), messages }),
+      );
+    } catch {}
+    onData(messages);
   } catch {
-    onError("Could not reach the wall live feed.");
-    return () => {};
+    if (!cancelled) onError("Could not reach the wall feed.");
   }
+
+  return () => {
+    cancelled = true;
+  };
 }
 
 export function loadLocalDrawings(): WallMessage[] {
@@ -343,60 +416,109 @@ function saveLocalPin(entry: WallMessage): void {
     const existing = loadLocalDrawings();
     const filtered = existing.filter((item) => item.id !== entry.id);
     filtered.unshift(entry);
-    localStorage.setItem("pk_lounge_local_drawings", JSON.stringify(filtered.slice(0, 40)));
+    localStorage.setItem("pk_lounge_local_drawings", JSON.stringify(filtered.slice(0, 24)));
+    sessionStorage.removeItem(WALL_CACHE_KEY);
     window.dispatchEvent(new CustomEvent("pk_lounge_drawing_posted", { detail: entry }));
   } catch {}
 }
 
-/** Post one text message. */
+function formatWallWriteError(err: unknown): string {
+  const code = (err as { code?: string })?.code || "";
+  if (code === "permission-denied") {
+    return "Please wait 20 seconds between pins, avoid external links, and make sure you are signed in with Google.";
+  }
+  if (code === "resource-exhausted") {
+    return "The wall is resting for today after reaching free database capacity. Try again later.";
+  }
+  if (code === "unavailable") {
+    return "Network unavailable. Check your connection and try pinning again.";
+  }
+  return "Could not save your pin to the database. Please try again.";
+}
+
+/**
+ * Commit a lounge pin atomically with `lounge_rate_limits/{uid}` so Firestore
+ * enforces the 20s per-UID cooldown on the server and never fakes failed writes.
+ */
+async function commitLoungePinBatch({
+  user,
+  authorName,
+  text,
+  drawing,
+}: {
+  user?: LoungeUser | null;
+  authorName: string;
+  text: string;
+  drawing?: string;
+}): Promise<string> {
+  if (!firebaseConfigured) {
+    return `local-${Date.now()}-${randomSuffix(4)}`;
+  }
+  if (!user?.uid) {
+    throw new Error("Sign in with Google before pinning to The Wall.");
+  }
+  if (/\b(?:https?:\/\/|www\.)\S+/i.test(text)) {
+    throw new Error("External links are not allowed on The Wall.");
+  }
+  if (
+    drawing &&
+    (drawing.length > MAX_DRAWING_DATA_URL_LENGTH ||
+      !/^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(drawing))
+  ) {
+    throw new Error("Sketch file exceeded size limit. Clear a little ink and retry.");
+  }
+
+  const avatar = sanitizeAvatarUrl(user.photoURL);
+  const { db, fs } = await collections();
+  const fsMod = fs as FirestoreModule;
+  const batch = fsMod.writeBatch(db);
+  const stamp = fsMod.serverTimestamp();
+  const rateRef = fsMod.doc(db, "lounge_rate_limits", user.uid);
+  const msgRef = fsMod.doc(fsMod.collection(db, "lounge_messages"));
+
+  batch.set(rateRef, {
+    uid: user.uid,
+    lastPostAt: stamp,
+  });
+
+  batch.set(msgRef, {
+    name: authorName,
+    text,
+    clientId: getClientId(),
+    uid: user.uid,
+    createdAt: stamp,
+    ...(avatar ? { avatar } : {}),
+    ...(drawing ? { drawing } : {}),
+  });
+
+  try {
+    await batch.commit();
+    return msgRef.id;
+  } catch (err) {
+    throw new Error(formatWallWriteError(err));
+  }
+}
+
+/** Post one verified text message to Firestore. Throws if rejected by rules or network. */
 export async function postMessage(
   name: string,
   text: string,
   user?: LoungeUser | null,
 ): Promise<WallMessage> {
-  const authorName =
-    cleanText(user?.displayName || name, MAX_NAME_LENGTH) || defaultName();
-  const rawAvatar = user?.photoURL || "";
-  const avatar =
-    rawAvatar.startsWith("https://") ? rawAvatar.slice(0, 512) : undefined;
-  let remoteId: string | null = null;
+  const authorName = resolveVerifiedDisplayName(user, name);
+  const cleanMsg = cleanText(text, MAX_MESSAGE_LENGTH);
+  const avatar = sanitizeAvatarUrl(user?.photoURL);
 
-  if (firebaseConfigured) {
-    try {
-      const { db, fs } = await collections();
-      const fsMod = fs as FirestoreModule;
-      const clientId = getClientId();
-      try {
-        const ref = await fsMod.addDoc(fsMod.collection(db, "lounge_messages"), {
-          name: authorName,
-          text,
-          clientId,
-          createdAt: fsMod.serverTimestamp(),
-          ...(user?.uid ? { uid: user.uid } : {}),
-          ...(avatar ? { avatar } : {}),
-        });
-        remoteId = ref.id;
-      } catch {
-        const fallbackRef = await fsMod.addDoc(
-          fsMod.collection(db, "lounge_messages"),
-          {
-            name: cleanText(authorName, 24) || "Visitor",
-            text: cleanText(text, MAX_MESSAGE_LENGTH),
-            clientId,
-            createdAt: fsMod.serverTimestamp(),
-          },
-        );
-        remoteId = fallbackRef.id;
-      }
-    } catch (err) {
-      console.warn("Firestore message write skipped:", err);
-    }
-  }
+  const remoteId = await commitLoungePinBatch({
+    user,
+    authorName,
+    text: cleanMsg,
+  });
 
   const newEntry: WallMessage = {
-    id: remoteId || `msg-${Date.now()}-${randomSuffix(4)}`,
+    id: remoteId,
     name: authorName,
-    text,
+    text: cleanMsg,
     avatar,
     createdAt: Date.now(),
   };
@@ -405,42 +527,26 @@ export async function postMessage(
   return newEntry;
 }
 
-/** Post a whiteboard drawing to The Wall. */
+/** Post a compressed whiteboard sketch to Firestore. Throws if rejected by rules or network. */
 export async function postDrawing(
   name: string,
   drawingDataUrl: string,
   caption = "",
   user?: LoungeUser | null,
 ): Promise<WallMessage> {
-  const authorName =
-    cleanText(user?.displayName || name, MAX_NAME_LENGTH) || defaultName();
+  const authorName = resolveVerifiedDisplayName(user, name);
   const cleanCaption = cleanText(caption, MAX_MESSAGE_LENGTH);
-  const rawAvatar = user?.photoURL || "";
-  const avatar =
-    rawAvatar.startsWith("https://") ? rawAvatar.slice(0, 512) : undefined;
-  let remoteId: string | null = null;
+  const avatar = sanitizeAvatarUrl(user?.photoURL);
 
-  if (firebaseConfigured) {
-    try {
-      const { db, fs } = await collections();
-      const fsMod = fs as FirestoreModule;
-      const ref = await fsMod.addDoc(fsMod.collection(db, "lounge_messages"), {
-        name: authorName,
-        text: cleanCaption,
-        drawing: drawingDataUrl,
-        clientId: getClientId(),
-        createdAt: fsMod.serverTimestamp(),
-        ...(user?.uid ? { uid: user.uid } : {}),
-        ...(avatar ? { avatar } : {}),
-      });
-      remoteId = ref.id;
-    } catch (err) {
-      console.warn("Firestore drawing write skipped:", err);
-    }
-  }
+  const remoteId = await commitLoungePinBatch({
+    user,
+    authorName,
+    text: cleanCaption,
+    drawing: drawingDataUrl,
+  });
 
   const newEntry: WallMessage = {
-    id: remoteId || `drawing-${Date.now()}-${randomSuffix(4)}`,
+    id: remoteId,
     name: authorName,
     text: cleanCaption,
     drawing: drawingDataUrl,

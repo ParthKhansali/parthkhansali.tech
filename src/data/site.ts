@@ -32,7 +32,6 @@ export const siteConfig = {
   },
   role: "Computer Science student and software developer",
   email: "parthkhansali@gmail.com",
-  resumePath: withBasePath("/parth_resume.pdf"),
   links: {
     github: "https://github.com/ParthKhansali",
     linkedin: "https://www.linkedin.com/in/parth-khansali/",
@@ -83,8 +82,9 @@ export const ROUTE_UPDATED: Record<string, string> = {
   "/projects/aranya/": "2026-11-10T22:01:50+05:30",
   "/projects/orvess-pat/": "2026-11-10T22:01:50+05:30",
   "/projects/meghavyuha/": "2026-11-10T23:47:01+05:30",
-  "/resume/": "2026-11-10T22:01:50+05:30",
+  "/resume/": "2026-12-07T17:10:00+05:30",
   "/lounge/": "2026-11-10T22:01:50+05:30",
+  "/pomodoro/": "2026-12-07T16:30:45+05:30",
   "/notes/": "2026-11-10T23:47:01+05:30",
   "/notes/netwich-socket-pitfalls/": "2026-11-10T22:01:50+05:30",
   "/notes/gehu-connect-r2-and-layered-cache/": "2026-11-10T22:01:50+05:30",

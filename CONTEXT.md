@@ -26,11 +26,17 @@ A technical portfolio and interactive visitor lounge built with Next.js App Rout
   - Connect section with magnetic reach-out actions.
 - `/projects` (`src/app/projects/page.tsx`): Index of all 5 builds.
 - `/projects/[slug]` (`src/app/projects/[slug]/page.tsx`): Dedicated deep-dive folio for each project (GEHU Connect, Netwich, ARANYA, ORVESS-PAT, Meghavyuha).
-- `/resume` (`src/app/resume/page.tsx`): Crawlable engineering CV with unified PDF preview, print, and download modal (`ResumeModalTrigger` + `/parth_resume.pdf`).
+- `/resume` (`src/app/resume/page.tsx`): Crawlable engineering CV showing live experience/projects with a CV PDF updating-soon notice (old PDF export removed).
 - `/lounge` (`src/app/lounge/page.tsx`):
   - **The Visitor Board**: 3-column corkboard masonry gallery of visitor notes and whiteboard sketches, with scotch tape accents, organic tilts, and heart counters.
   - **Pin Modal**: Tabbed drawer for writing notes and drawing on an interactive canvas, integrated with Google Sign-in.
   - **Retro CRT Cyber Workstation**: Beveled CRT monitor with scanlines, curvature, and physical controls (power toggle with green LED, VHF dial knob, degauss button) housing 4 interactive apps: `arcade.exe` (Snake, Pong, Reflex), `live_chat.net`, `jam_beats.wav`, and `cinema_feed.mp4`.
+- `/pomodoro` (`src/app/pomodoro/page.tsx`):
+  - **Study Studio**: Interactive browser workspace integrated with Tailwind v4 utilities (no Preflight) and OFL fonts scoped to `src/app/pomodoro/layout.tsx`.
+  - **Focus Engine**: 24-hour Marathon, Pomodoro, Flowtime with earned breaks, and Stopwatch backed by drift-free timestamps (`localStorage`).
+  - **Privacy Vault (`study-studio-vault-v1`)**: IndexedDB storage for custom uploaded backgrounds, audio files, companion sprites, and user fonts (zero server uploads).
+  - **Low-Load Cloud Sync & Community**: Optional Google Sign-in persists per-UID settings (`studio_profiles`) with 1 read on login and 30s dirty-hash debounced writes, tracks usage across 4-shard counters (`studio_metrics`), unlocks an opt-in Top-25 leaderboard (`studio_leaderboard`), and offers below-the-fold GPay/UPI support (`parthkhansali@okaxis`).
+  - **Audio, Science & Companions**: Synthesized Web Audio noise/chimes (`soundEngine`), Active Recall post-session prompts, 16-week focus heatmap, Film Mode (`H`), Fullscreen (`F` / `Shift+F`), 9:16 Reels framing guide (`9`), and interactive roaming companions.
 - `/wall`: Automatically redirects to `/lounge`.
 - `/privacy` & `/terms`: Accessible legal policies matching modern web standards.
 

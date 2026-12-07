@@ -15,8 +15,9 @@
 - [Home](https://www.parthkhansali.tech/): Portfolio overview, projects, engineering workbench, leadership, and contact
 - [Projects](https://www.parthkhansali.tech/projects/): Index of GEHU Connect, Netwich, and in-progress prototypes
 - [Engineering Notes](https://www.parthkhansali.tech/notes/): Bug postmortems and systems notes from Netwich and GEHU Connect
-- [Resume](https://www.parthkhansali.tech/resume/): Crawlable engineering resume and printable CV
+- [Resume](https://www.parthkhansali.tech/resume/): Crawlable engineering record (PDF export updating soon)
 - [Lounge](https://www.parthkhansali.tech/lounge/): Interactive visitor wall (Google Sign-in via Firebase) and retro CRT workstation
+- [Pomodoro](https://www.parthkhansali.tech/pomodoro/): Interactive Study Studio with 24h Marathon, Pomodoro, Flowtime, custom IndexedDB media/fonts, Web Audio ambient mixer, and roaming companions
 
 ## Main Projects
 - [GEHU Connect](https://www.parthkhansali.tech/projects/gehu-connect/): Campus community mobile app (React Native, Expo, Java 21, Spring Boot, Redis, Cloudflare R2) used by roughly 1,000 students at GEHU.

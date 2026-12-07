@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import JsonLd from "@/components/seo/JsonLd";
-import ResumeModalTrigger from "@/components/ui/ResumeModalTrigger";
 import { breadcrumbNode, pageMetadata, pageNode } from "@/lib/seo";
 import { siteConfig } from "@/data/site";
 import { flagship, otherProjects } from "@/data/projects";
@@ -85,18 +84,26 @@ export default function ResumePage() {
           </p>
 
           <div
-            className="no-print"
+            className="no-print card"
             style={{
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "0.75rem",
               marginTop: "1.5rem",
+              padding: "1rem 1.25rem",
+              maxWidth: "40rem",
+              display: "grid",
+              gap: "0.45rem",
             }}
           >
-            <ResumeModalTrigger pdfUrl={siteConfig.resumePath} />
-            <a className="btn" href={`mailto:${siteConfig.email}`}>
-              {siteConfig.email}
-            </a>
+            <p className="pill" style={{ justifySelf: "start" }}>
+              <span className="pulse" aria-hidden="true" />
+              CV PDF updating soon
+            </p>
+            <p className="body-copy" style={{ marginTop: 0, fontSize: "0.94rem" }}>
+              Removed the old PDF for now because I keep shipping and adding new builds almost every day. I will upload a fresh export once things sit still long enough (or whenever I feel like it). Meanwhile, the live record right below has everything current, or reach me at{" "}
+              <a className="link" href={`mailto:${siteConfig.email}`}>
+                {siteConfig.email}
+              </a>
+              .
+            </p>
           </div>
         </div>
       </div>
