@@ -903,8 +903,12 @@ export function useStudioStore() {
       ? 0
       : Math.max(0, targetDurationMs - liveElapsedMs);
 
+    // Stopwatch orbits once every 60 seconds (classical seconds-hand sweep) so the ring
+    // companion visibly walks continuously instead of appearing parked for an hour.
+    const countUpLapMs = mode === "stopwatch" ? 60 * 1000 : 10 * 60 * 1000;
+
     const progress = isCountUp
-      ? (liveElapsedMs % (60 * 60 * 1000)) / (60 * 60 * 1000)
+      ? (liveElapsedMs % countUpLapMs) / countUpLapMs
       : targetDurationMs > 0
       ? Math.max(0, Math.min(1, remainingMs / targetDurationMs))
       : 0;

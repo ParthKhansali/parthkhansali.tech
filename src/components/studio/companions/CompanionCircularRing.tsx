@@ -114,9 +114,6 @@ export function CompanionCircularRing({
               ? `rotate(-90 ${center} ${center})`
               : `translate(${viewSize}, 0) scale(-1, 1) rotate(-90 ${center} ${center})`
           }
-          style={{
-            transition: "stroke-dashoffset 60ms linear",
-          }}
         />
 
         {visualStyle === "precision-arc" && clamped > 0.005 && (
