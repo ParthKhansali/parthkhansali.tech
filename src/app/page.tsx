@@ -201,8 +201,8 @@ export default function HomePage() {
             </article>
 
             <article className="card vision-card reveal">
-              <p className="card-kicker">Engineering record</p>
-              <h3 className="vision-card__title">Experience, projects &amp; CV.</h3>
+              <p className="card-kicker">Status &amp; contact</p>
+              <h3 className="vision-card__title">Projects, notes &amp; reach out.</h3>
               <Magnetic strength={6}>
                 <Link className="btn btn--dark" href="/resume/">
                   Resume <span aria-hidden="true">↗</span>
@@ -253,7 +253,7 @@ export default function HomePage() {
           <div className="section-head">
             <div>
               <p className="section-label">Selected Projects</p>
-              <h2>Five builds, from campus users to socket relays.</h2>
+              <h2>Six builds, from campus users to browser tools.</h2>
             </div>
             <Link className="link section-head__link" href="/projects/">
               View all project details <span aria-hidden="true">→</span>

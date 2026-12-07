@@ -14,6 +14,7 @@ export interface EngineeringNote {
     paragraphs: string[];
     codeNote?: string;
   }[];
+  faqs?: { q: string; a: string }[];
   takeaway: string;
 }
 
@@ -109,6 +110,109 @@ export const notes: EngineeringNote[] = [
     ],
     takeaway:
       "Campus software lives or dies on bad networks: bound concurrency, keep media out of API threads, and guard shared lookups.",
+  },
+  {
+    slug: "study-studio-zero-server-architecture",
+    title: "Building a zero-server Pomodoro & 24h Focus Studio on Firebase Spark",
+    seoTitle: "Zero-Server Pomodoro Study Studio Architecture",
+    summary:
+      "How Study Studio at /pomodoro/ runs drift-free timers, stores gigabytes of user videos/audio/fonts in browser IndexedDB, and syncs ~1,500 daily users inside Firestore's free Spark tier.",
+    published: "2026-12-07T18:25:00+05:30",
+    updated: "2026-12-07T18:25:00+05:30",
+    readingTime: "5 min read",
+    projectSlug: "study-studio",
+    projectName: "Study Studio",
+    tags: ["Next.js 16", "IndexedDB", "Web Audio", "Firebase Spark", "AEO"],
+    sections: [
+      {
+        heading: "1. Why setInterval alone ruins 24-hour study timers",
+        paragraphs: [
+          "Modern browsers throttle background tab intervals down to once per second or pause them during sleep. If a countdown timer simply decrements a React counter on each tick, switching tabs during a 50-minute block or 24-hour marathon causes real wall-clock drift.",
+          "Study Studio computes elapsed focus time strictly from Unix epoch deltas (`startedAtMs` + `accumulatedElapsedMs`) compared against `Date.now()`, persisted cleanly in `localStorage`. Closing or reloading a browser tab never loses active block progress.",
+        ],
+      },
+      {
+        heading: "2. Keeping user media and fonts off any backend (IndexedDB Vault)",
+        paragraphs: [
+          "Video wallpapers, custom `.mp3` playlists, `.woff2` typography, and animated pixel sprites quickly burn cloud object-storage bandwidth if uploaded to a server. Storing those binary blobs on a paid backend would turn a free student focus tool into an unexpected monthly bill.",
+          "Instead, `mediaDb.ts` persists every uploaded image, MP4 video, audio track, sprite, and custom `@font-face` buffer inside browser `IndexedDB` (`study-studio-vault-v1`), rendering them via local Object URLs with zero server uploads and zero network egress.",
+        ],
+      },
+      {
+        heading: "3. Procedural ambient soundscapes via Web Audio API",
+        paragraphs: [
+          "Looping long audio files on load wastes megabytes before a student even starts studying. Alongside optional uploaded audio, `soundEngine.ts` synthesizes filtered brown noise, rain texture, cafe ambience, warm fireplace crackle, wind, and bell chimes directly through Web Audio nodes (`AudioContext`, `BiquadFilterNode`, gain envelopes) cleanly in memory.",
+        ],
+      },
+      {
+        heading: "4. Keeping multi-user sync & leaderboards free on Firebase Spark",
+        paragraphs: [
+          "Signed-in Google accounts can sync settings, tasks, quotes, and session logs across devices without opening expensive realtime `onSnapshot` listeners. `cloudSync.ts` performs a single `getDoc` read on sign-in, debounces writes by 30 seconds gated by a JSON fingerprint hash, caps workspace docs cleanly under 96 KB, and aggregates community totals across 4 cached shards (`studio_metrics`).",
+          "Server-side `firestore.rules` enforce monotonic anti-cheat bounds on weekly leaderboard deltas (`<= 1440` minutes and `<= 5` sessions per update), verify Google token display names against impersonation, restrict avatar URLs strictly to `googleusercontent.com`, and reject list scraping via `request.query.limit <= 30`.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        q: "How does Study Studio avoid server bills when users upload custom videos and music?",
+        a: "Custom background videos, wallpapers, MP3 audio tracks, sprites, and fonts are saved directly inside the user's browser IndexedDB (study-studio-vault-v1) rather than uploaded to cloud storage.",
+      },
+      {
+        q: "Does the Pomodoro timer drift if I switch tabs while studying?",
+        a: "No. Study Studio stores startedAtMs and accumulatedElapsedMs timestamps and calculates remaining time against Date.now(), so background tab throttling never slows the clock.",
+      },
+      {
+        q: "What gets synced when I sign in with Google?",
+        a: "Only compact JSON studio settings, tasks, quotes, and study logs (under 96 KB) sync to Firestore studio_profiles on a 30-second dirty-hash debounce, plus optional weekly and all-time study totals on studio_leaderboard.",
+      },
+    ],
+    takeaway:
+      "By pushing heavy media into IndexedDB and replacing live Firestore listeners with dirty-hash single reads, a full multi-user study workspace runs comfortably inside Firebase Spark's free daily quotas.",
+  },
+  {
+    slug: "pomodoro-vs-flowtime-vs-24h-marathon",
+    title: "Pomodoro vs. Flowtime vs. 24-Hour Marathon: choosing a focus protocol",
+    seoTitle: "Pomodoro vs Flowtime vs 24h Marathon Guide",
+    summary:
+      "A clear, practical comparison of classic 25/5 & 50/10 Pomodoro cycles, earned-break Flowtime, and 24-hour endurance marathons paired with Active Recall and Zeigarnik bookmarks.",
+    published: "2026-12-07T18:25:00+05:30",
+    updated: "2026-12-07T18:25:00+05:30",
+    readingTime: "4 min read",
+    projectSlug: "study-studio",
+    projectName: "Study Studio",
+    tags: ["Pomodoro", "Flowtime", "Active Recall", "Study Science", "Productivity"],
+    sections: [
+      {
+        heading: "1. Direct answer: which focus timer mode fits what kind of work?",
+        paragraphs: [
+          "Use Pomodoro (25/5 or 50/10) when procrastination is high and you need an easy start line. Use Flowtime when deep coding or proof writing makes a hard 25-minute alarm disruptive, turning total continuous focus into an earned proportional break. Use a 24-Hour Marathon countdown when tracking multi-block exam prep or study-with-me accountability with gentle hourly hydration checkpoints.",
+        ],
+      },
+      {
+        heading: "2. Why earned-break Flowtime beats rigid bells during debugging",
+        paragraphs: [
+          "Breaking out of working memory right when you hold five stack frames in your head costs ten minutes of context rebuilding. In Study Studio's Flowtime mode, the clock counts up smoothly while computing a real-time earned break (`duration / breakRatio`). Whenever natural concentration dips, one click transitions straight into your earned rest.",
+        ],
+      },
+      {
+        heading: "3. Active Recall and Zeigarnik break bookmarks",
+        paragraphs: [
+          "Finishing a 50-minute block feels productive even when nothing stuck. Study Studio prompts a lightweight 60-second retrieval dump (`ActiveRecallModal`) asking for three takeaways from memory without looking at notes, plus an optional Zeigarnik bookmark ('where did I pause mid-thought?') so restarting after a break takes zero friction.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        q: "What is the difference between Pomodoro and Flowtime?",
+        a: "Pomodoro uses fixed work and break intervals (such as 25/5 or 50/10), while Flowtime counts up until your concentration naturally dips and rewards you with a proportional earned break.",
+      },
+      {
+        q: "How does a Zeigarnik break bookmark help studying?",
+        a: "Writing down the exact mid-step or problem line where you paused keeps open context lightweight in your notes rather than your working memory, making it much faster to resume after a break.",
+      },
+    ],
+    takeaway:
+      "Treat timing modes as friction tools: Pomodoro lowers activation energy, Flowtime protects deep flow, and a 60-second recall dump turns hours logged into retained concepts.",
   },
 ];
 

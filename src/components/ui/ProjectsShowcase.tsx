@@ -103,9 +103,91 @@ function SimulatedFocalPlane() {
   );
 }
 
+/** Frosted Study Studio preview card for Pomodoro / 24h Marathon */
+function StudyStudioMockup() {
+  return (
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        overflow: "hidden",
+        borderRadius: "inherit",
+        backgroundImage: "url(/scenes/kyoto-dusk-river.jpg)",
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        display: "grid",
+        placeItems: "center",
+        padding: "1.15rem",
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background:
+            "linear-gradient(180deg, rgba(14,12,11,0.34) 0%, rgba(14,12,11,0.68) 100%)",
+        }}
+      />
+      <div
+        style={{
+          position: "relative",
+          zIndex: 1,
+          width: "min(92%, 340px)",
+          borderRadius: "18px",
+          padding: "1rem 1.15rem",
+          background: "rgba(18, 15, 14, 0.72)",
+          border: "1px solid rgba(255, 255, 255, 0.18)",
+          backdropFilter: "blur(14px)",
+          WebkitBackdropFilter: "blur(14px)",
+          color: "#ffffff",
+          textAlign: "center",
+          boxShadow: "0 16px 36px rgba(0, 0, 0, 0.4)",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            gap: "0.45rem",
+            fontSize: "0.62rem",
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            opacity: 0.8,
+          }}
+        >
+          <span>24h Timer</span>
+          <span>·</span>
+          <span style={{ color: "#00ef4e", fontWeight: 700 }}>Pomodoro</span>
+          <span>·</span>
+          <span>Flowtime</span>
+        </div>
+        <p
+          style={{
+            marginTop: "0.45rem",
+            fontSize: "2.1rem",
+            fontWeight: 800,
+            letterSpacing: "-0.03em",
+            fontVariantNumeric: "tabular-nums",
+            lineHeight: 1.05,
+          }}
+        >
+          50:00
+        </p>
+        <p style={{ marginTop: "0.35rem", fontSize: "0.7rem", opacity: 0.78 }}>
+          IndexedDB Media Vault · Web Audio Synth · Weekly Board
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function ProjectVisual({ project }: { project: Project }) {
   if (project.slug === "gehu-connect") {
     return <GehuConnectMockup />;
+  }
+  if (project.slug === "study-studio") {
+    return <StudyStudioMockup />;
   }
   if (project.slug === "orvess-pat") {
     return <SimulatedFocalPlane />;

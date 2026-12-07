@@ -235,6 +235,88 @@ export const projects: Project[] = [
     applicationCategory: "UtilitiesApplication",
   },
   {
+    slug: "study-studio",
+    name: "Study Studio",
+    tier: "completed",
+    kind: "Focus & Pomodoro web workspace",
+    seoTitle: "Study Studio: Pomodoro, Flowtime & 24h Focus Timer",
+    status: "Live on site",
+    summary:
+      "A browser-based Pomodoro, Flowtime, and 24-hour focus studio with drift-free timing, IndexedDB local media/font vaults, synthesized ambient audio, and Spark-tier Firestore sync.",
+    body: [
+      "Most online focus timers lock dark themes, custom wallpapers, soundscapes, and session history behind subscriptions or heavy accounts. Study Studio puts a distraction-free workspace directly inside parthkhansali.tech with zero login wall for core timing and zero backend uploads for heavy media.",
+      "The engine runs four study protocols (24h Marathon with hourly posture/hydration pings, classic Pomodoro cycles, Flowtime with earned proportional breaks, and open Stopwatch) using drift-free Unix timestamp deltas (`Date.now()`) so background browser throttling never skews clocks.",
+      "Signed-in Google accounts sync lightweight JSON preferences (`studio_profiles`) on 30-second dirty-hash debounces, increment 4-shard counters (`studio_metrics`), and unlock an opt-in weekly reset study league (`studio_leaderboard`), while videos, wallpapers, MP3s, and `.woff2` fonts stay private inside IndexedDB.",
+    ],
+    details: [
+      {
+        label: "Timing Engine",
+        text: "Drift-free millisecond deltas over React 19 state (`localStorage` runtime persistence) covering 24h Marathon, Pomodoro, Flowtime, and Stopwatch.",
+      },
+      {
+        label: "Privacy Vault",
+        text: "IndexedDB (`study-studio-vault-v1`) stores custom video/image wallpapers, audio tracks, sprite companions, and custom fonts strictly on-device.",
+      },
+      {
+        label: "Ambient Synth",
+        text: "Procedural Web Audio API soundscape generator (`soundEngine.ts`) mixing filtered brown/rain noise, café murmur, fireplace, wind, and singing-bowl chimes.",
+      },
+      {
+        label: "Low-Load Sync & Board",
+        text: "Optional Firebase Auth Google Sign-In syncing per-UID workspaces (`<= 96 KB` JSON), 4-shard usage counters, and monotonic anti-cheat weekly leagues.",
+      },
+    ],
+    caseStudy: {
+      problem:
+        "Serious study-with-me workspaces either demand paid plans for custom themes/wallpapers/ambient sound, or hammer backend storage and server bills when hundreds of students upload looping backgrounds.",
+      role:
+        "Designed and engineered the workspace UI, drift-free timer runtime, IndexedDB binary asset store, procedural Web Audio soundscapes, adaptive low-power mode, and zero-surprise-bill Spark Firestore sync.",
+      architecture: [
+        "Isolated client workspace mounted at `/pomodoro/` with Tailwind v4 utilities (`no preflight`), scoped OFL typography, and a clean Film Mode (`H`) / Fullscreen (`F`) / 9:16 Reels framing guide (`9`).",
+        "Client-side `IndexedDB` (`mediaDb.ts`) stores arbitrary background videos, images, audio files, sprites, and `@font-face` fonts locally via Object URLs with zero server egress.",
+        "Firebase Spark Firestore architecture separating private settings (`studio_profiles`), monotonic weekly leaderboard entries (`studio_leaderboard`), and 4-shard usage counters (`studio_metrics`) enforced server-side in `firestore.rules`.",
+      ],
+      decisions: [
+        "Timestamp math over raw `setInterval` ticks: browsers throttle inactive tabs to 1 Hz or slower; deriving elapsed time from `startedAtMs` keeps 24-hour marathons accurate.",
+        "Local IndexedDB vault over cloud object storage: avoids S3/R2 egress bills when users attach multi-megabyte studio videos or lossless study playlists.",
+        "Dirty-hash 30s debounce + single `getDoc` hydration over live listeners: eliminates read/write storms and lets a single free Spark tier comfortably handle ~1,500 daily active study sessions.",
+      ],
+      whatBroke: [
+        "Scoped `:where(.studio-btn-primary)` rules initially lost text-color specificity to unlayered global `button { color: inherit; }`, leaving dark-theme white CTA pills unreadable until fixed cleanly in `studio.css`.",
+        "Early cloud hydration treated transient network read errors as missing user profiles; splitting lookup status into `found | missing | error` eliminated accidental overwrite risk.",
+      ],
+      results:
+        "Live and free to use at `/pomodoro/` across desktop and mobile browsers, complete with Active Recall post-session logs, 16-week focus heatmaps, roaming pixel companions, and weekly cohort rankings.",
+      whatNext: [
+        "Expand shared cohort study rooms only if achievable within strict Spark read/write envelopes.",
+        "Continue refining keyboard-first ergonomics and picture-in-picture floating timer behavior across mobile browsers.",
+      ],
+      honestLimits:
+        "Cloud sync and weekly leaderboard require signed-in Google Auth and Firestore rules enforcement; Battery Telemetry relies on the Chromium Battery Status API where supported (falling back gracefully in Brave/Safari).",
+    },
+    relatedNote: {
+      label: "Read architecture note: Zero-Server Study Studio on Firebase Spark",
+      href: "/notes/study-studio-zero-server-architecture/",
+    },
+    stack: [
+      "Next.js 16",
+      "React 19",
+      "TypeScript",
+      "IndexedDB",
+      "Web Audio API",
+      "Firebase Spark",
+    ],
+    links: [{ label: "Launch Study Studio", href: "/pomodoro/" }],
+    schemaType: "SoftwareApplication",
+    operatingSystem: "Any (Web Browser)",
+    applicationCategory: "ProductivityApplication",
+    reading: {
+      value: "4",
+      unit: "modes",
+      note: "24h Marathon, Pomodoro, Flowtime & Stopwatch",
+    },
+  },
+  {
     slug: "aranya",
     name: "ARANYA",
     tier: "ongoing",

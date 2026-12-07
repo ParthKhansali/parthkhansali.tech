@@ -5,7 +5,7 @@ import { breadcrumbNode, pageMetadata, pageNode, projectNode } from "@/lib/seo";
 import { flagship, otherProjects } from "@/data/projects";
 
 const description =
-  "Engineering portfolio of Parth Khansali: GEHU Connect (~1,000 campus users), Netwich (macOS Swift 6 link aggregator), and three in-progress prototypes.";
+  "Engineering portfolio of Parth Khansali: GEHU Connect (~1,000 campus users), Netwich (macOS Swift 6 link aggregator), Study Studio (/pomodoro focus workspace), and three in-progress prototypes.";
 
 export const metadata: Metadata = pageMetadata({
   title: "Projects & Engineering Work",
@@ -50,13 +50,14 @@ export default function ProjectsPage() {
             <span aria-current="page">Work</span>
           </nav>
 
-          <p className="tag tag--dim">Index: five projects</p>
+          <p className="tag tag--dim">Index: six projects</p>
           <h1 className="display display--page" style={{ marginTop: "0.6rem" }}>
             Work<span style={{ color: "var(--accent)" }}>.</span>
           </h1>
           <p className="lede" style={{ marginTop: "1rem" }}>
-            One shipped product with real users, one finished macOS app, three builds
-            still moving. Each entry says what stage it is actually at.
+            One shipped mobile product with real users, two finished utilities
+            (macOS + web), three builds still moving. Each entry says what stage it is
+            actually at.
           </p>
         </div>
       </div>
@@ -111,14 +112,16 @@ export default function ProjectsPage() {
           </div>
 
           <div className="work">
-            {completed.map((project) => (
+            {completed.map((project, index) => (
               <Link
                 key={project.slug}
                 href={`/projects/${project.slug}`}
                 className="work-card work-card--full"
               >
                 <div className="work-card__meta">
-                  <span className="work-card__index">02</span>
+                  <span className="work-card__index">
+                    {String(index + 2).padStart(2, "0")}
+                  </span>
                   <span>{project.kind}</span>
                 </div>
 

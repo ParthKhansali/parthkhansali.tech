@@ -109,7 +109,7 @@ export function personNode() {
       },
     },
     description:
-      "Parth Khansali is a computer science student at Graphic Era Hill University in Dehradun, India, and the developer of GEHU Connect and Netwich.",
+      "Parth Khansali is a computer science student at Graphic Era Hill University in Dehradun, India, and the developer of GEHU Connect, Netwich, and Study Studio.",
     email: `mailto:${siteConfig.email}`,
     nationality: {
       "@type": "Country",
@@ -141,6 +141,9 @@ export function personNode() {
       "Swift",
       "Distributed systems",
       "Geospatial data",
+      "IndexedDB",
+      "Web Audio API",
+      "Focus productivity tools",
     ],
     sameAs: [
       siteConfig.links.github,
@@ -292,6 +295,26 @@ export function articleNode({
   };
 }
 
+export function faqPageNode(
+  path: string,
+  faqs: { q: string; a: string }[]
+) {
+  const url = absoluteUrl(canonicalPath(path));
+  return {
+    "@type": "FAQPage",
+    "@id": `${url}#faq`,
+    url,
+    mainEntity: faqs.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.a,
+      },
+    })),
+  };
+}
+
 export function pomodoroAppNode() {
   const url = absoluteUrl("/pomodoro/");
   return {
@@ -356,7 +379,7 @@ export function homeGraph() {
   };
 }
 
-export function pomodoroGraph() {
+export function pomodoroGraph(faqs?: { q: string; a: string }[]) {
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -372,6 +395,7 @@ export function pomodoroGraph() {
         { name: "Pomodoro", path: "/pomodoro/" },
       ]),
       pomodoroAppNode(),
+      ...(faqs && faqs.length ? [faqPageNode("/pomodoro/", faqs)] : []),
     ],
   };
 }

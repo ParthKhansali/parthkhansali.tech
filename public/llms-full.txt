@@ -17,9 +17,9 @@
 
 ## Primary Site Routes
 - `/` (`https://www.parthkhansali.tech/`): Main portfolio overview, projects showcase, engineering journey, practical domain skills, workbench, bug museum, consolidated leadership & recognition, and contact.
-- `/projects/` (`https://www.parthkhansali.tech/projects/`): Project index split by deployed flagship, completed build, and in-progress prototypes.
-- `/notes/` (`https://www.parthkhansali.tech/notes/`): Grounded engineering postmortems covering Netwich socket bugs and GEHU Connect R2/cache internals.
-- `/resume/` (`https://www.parthkhansali.tech/resume/`): Live engineering CV and experience record (PDF export temporarily offline while updates continue).
+- `/projects/` (`https://www.parthkhansali.tech/projects/`): Project index split by deployed flagship (GEHU Connect), completed builds (Netwich, Study Studio), and in-progress prototypes.
+- `/notes/` (`https://www.parthkhansali.tech/notes/`): Grounded engineering articles covering Netwich socket bugs, GEHU Connect R2/cache internals, zero-server Study Studio architecture (`/notes/study-studio-zero-server-architecture/`), and Pomodoro vs Flowtime protocols (`/notes/pomodoro-vs-flowtime-vs-24h-marathon/`).
+- `/resume/` (`https://www.parthkhansali.tech/resume/`): Status notice explaining the resume is temporarily offline while daily project milestones are updated.
 - `/lounge/` (`https://www.parthkhansali.tech/lounge/`): Interactive visitor board (Google Auth via Firebase) and CRT workstation.
 - `/pomodoro/` (`https://www.parthkhansali.tech/pomodoro/`): Interactive browser Study Studio with 24-hour Marathon, Pomodoro, Flowtime, Stopwatch, local IndexedDB media/fonts vault, Web Audio soundscapes, study heatmaps, Active Recall prompts, and animated companions.
 
@@ -43,18 +43,28 @@
 - Stack: Swift 6 toolchain, SwiftUI, Darwin SOCKS5 proxy, `IP_BOUND_IF`, Browser Bridge extension
 - Highlights: Local SOCKS5 relay (`127.0.0.1:1080`), weighted least-connections scheduler, EWMA RTT/throughput scoring, parallel byte-range download engine, proxy state snapshotting, and sanitized filename handling. Honest scope: single TCP stream speed does not exceed one interface; multi-link gains apply to multi-flow and chunked workloads.
 
-### 3. ARANYA (In-Progress Prototype)
+### 3. Study Studio (Live Focus & Pomodoro Web Workspace)
+- Case Study: https://www.parthkhansali.tech/projects/study-studio/
+- Live Web App: https://www.parthkhansali.tech/pomodoro/
+- Type: WebApplication (Desktop & Mobile Browser)
+- Stack: Next.js 16, React 19, TypeScript, IndexedDB (`study-studio-vault-v1`), Web Audio API, Firebase Spark Firestore
+- Architecture Highlights: Drift-free epoch timing (`Date.now()` deltas) across 24h Marathon, Pomodoro, Flowtime with earned breaks, and Stopwatch; strictly on-device IndexedDB storage for custom videos/images/audio/fonts; procedural Web Audio ambient synthesizer; dirty-hash 30s cloud profile sync + 4-shard counters + monotonic anti-cheat weekly leaderboard.
+- Related Articles:
+  - https://www.parthkhansali.tech/notes/study-studio-zero-server-architecture/
+  - https://www.parthkhansali.tech/notes/pomodoro-vs-flowtime-vs-24h-marathon/
+
+### 4. ARANYA (In-Progress Prototype)
 - Detail Page: https://www.parthkhansali.tech/projects/aranya/
 - Source Repository: https://github.com/ParthKhansali/Project-Aranya
 - Prototype: https://project-aranya.vercel.app
 - Stack: CesiumJS 1.124, Vite, JavaScript, Mapbox Vector Tiles, NASA GIBS MODIS NDVI overlay
 - Pilot: Rajaji and Corbett National Park corridors in Uttarakhand, India
 
-### 4. ORVESS-PAT (In-Progress Simulation Workbench)
+### 5. ORVESS-PAT (In-Progress Simulation Workbench)
 - Detail Page: https://www.parthkhansali.tech/projects/orvess-pat/
 - Focus: Python 3.10+ and PySide6 simulation workbench for SIH26169 FSOC coarse pointing, acquisition, and tracking (640x480 FPA optics model, sub-pixel centroiding, observation quality `q_t`, Adaptive-R EKF).
 
-### 5. Meghavyuha (In-Progress SIH 2026 Prototype)
+### 6. Meghavyuha (In-Progress SIH 2026 Prototype)
 - Detail Page: https://www.parthkhansali.tech/projects/meghavyuha/
 - Deployment: https://meghavyuha.vercel.app
 - Stack: Next.js 15, React 19, TypeScript, deck.gl, MapLibre GL, Recharts

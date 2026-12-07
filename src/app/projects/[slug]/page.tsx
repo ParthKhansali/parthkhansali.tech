@@ -148,19 +148,36 @@ export default async function ProjectPage({ params }: PageProps) {
                     marginTop: "1.5rem",
                   }}
                 >
-                  {project.links.map((link) => (
-                    <a
-                      key={link.href}
-                      className="btn"
-                      href={link.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {link.label} ↗
-                    </a>
-                  ))}
+                  {project.links.map((link) =>
+                    link.href.startsWith("/") ? (
+                      <Link
+                        key={link.href}
+                        className="btn btn--primary"
+                        href={link.href}
+                      >
+                        {link.label} →
+                      </Link>
+                    ) : (
+                      <a
+                        key={link.href}
+                        className="btn"
+                        href={link.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {link.label} ↗
+                      </a>
+                    )
+                  )}
                   {project.relatedNote ? (
-                    <Link className="btn btn--primary" href={project.relatedNote.href}>
+                    <Link
+                      className={
+                        project.links.some((l) => l.href.startsWith("/"))
+                          ? "btn"
+                          : "btn btn--primary"
+                      }
+                      href={project.relatedNote.href}
+                    >
                       {project.relatedNote.label}
                     </Link>
                   ) : null}

@@ -49,7 +49,7 @@ const FAQS = [
 export default function PomodoroPage() {
   return (
     <>
-      <JsonLd data={pomodoroGraph()} />
+      <JsonLd data={pomodoroGraph(FAQS)} />
 
       <StudyStudio />
 

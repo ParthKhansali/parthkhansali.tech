@@ -13,15 +13,16 @@
 
 ## Main Pages
 - [Home](https://www.parthkhansali.tech/): Portfolio overview, projects, engineering workbench, leadership, and contact
-- [Projects](https://www.parthkhansali.tech/projects/): Index of GEHU Connect, Netwich, and in-progress prototypes
-- [Engineering Notes](https://www.parthkhansali.tech/notes/): Bug postmortems and systems notes from Netwich and GEHU Connect
-- [Resume](https://www.parthkhansali.tech/resume/): Crawlable engineering record (PDF export updating soon)
+- [Projects](https://www.parthkhansali.tech/projects/): Index of GEHU Connect, Netwich, Study Studio, and in-progress prototypes
+- [Engineering Notes](https://www.parthkhansali.tech/notes/): Systems notes from Netwich, GEHU Connect, and Study Studio (Pomodoro / Flowtime architecture)
+- [Resume](https://www.parthkhansali.tech/resume/): Status page (resume temporarily pulled down while updates are in progress)
 - [Lounge](https://www.parthkhansali.tech/lounge/): Interactive visitor wall (Google Sign-in via Firebase) and retro CRT workstation
-- [Pomodoro](https://www.parthkhansali.tech/pomodoro/): Interactive Study Studio with 24h Marathon, Pomodoro, Flowtime, custom IndexedDB media/fonts, Web Audio ambient mixer, and roaming companions
+- [Pomodoro](https://www.parthkhansali.tech/pomodoro/): Interactive Study Studio with 24h Marathon, Pomodoro, Flowtime, custom IndexedDB media/fonts, Web Audio ambient mixer, weekly leaderboard, and roaming companions
 
 ## Main Projects
 - [GEHU Connect](https://www.parthkhansali.tech/projects/gehu-connect/): Campus community mobile app (React Native, Expo, Java 21, Spring Boot, Redis, Cloudflare R2) used by roughly 1,000 students at GEHU.
 - [Netwich](https://www.parthkhansali.tech/projects/netwich/): Native macOS 14+ link aggregator in Swift 6 and SwiftUI using a local SOCKS5 proxy and `IP_BOUND_IF` ([GitHub](https://github.com/ParthKhansali/Netwich)).
+- [Study Studio](https://www.parthkhansali.tech/projects/study-studio/): Zero-server browser study timer and focus workspace ([launch at /pomodoro/](https://www.parthkhansali.tech/pomodoro/)) with IndexedDB media/font vault, Web Audio sound synthesizer, Active Recall prompts, and Firebase Spark weekly leagues.
 - [ARANYA](https://www.parthkhansali.tech/projects/aranya/): In-progress 3D CesiumJS geospatial wildlife conflict prototype piloted around Rajaji and Corbett in Uttarakhand ([GitHub](https://github.com/ParthKhansali/Project-Aranya)).
 - [ORVESS-PAT](https://www.parthkhansali.tech/projects/orvess-pat/): In-progress optical tracking and FSOC simulation workbench in Python/PySide6 with a 640x480 FPA model and Adaptive-R EKF.
 - [Meghavyuha](https://www.parthkhansali.tech/projects/meghavyuha/): In-progress SIH 2026 (SIH26080) probabilistic monsoon rainfall post-processing prototype built with Next.js and deck.gl ([meghavyuha.vercel.app](https://meghavyuha.vercel.app)).

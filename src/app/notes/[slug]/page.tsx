@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import JsonLd from "@/components/seo/JsonLd";
-import { articleNode, breadcrumbNode, pageMetadata, pageNode } from "@/lib/seo";
+import { articleNode, breadcrumbNode, faqPageNode, pageMetadata, pageNode } from "@/lib/seo";
 import { GPaySupportTrigger } from "@/components/ui/GPaySupportModal";
 import { getNote, notes } from "@/data/notes";
 import { projectUrl } from "@/data/projects";
@@ -60,6 +60,7 @@ export default async function NoteDetailPage({ params }: PageProps) {
               about: [{ "@id": `${projectUrl(note.projectSlug)}#project` }],
             }),
             breadcrumbNode(trail),
+            ...(note.faqs && note.faqs.length ? [faqPageNode(notePath, note.faqs)] : []),
           ],
         }}
       />
@@ -115,8 +116,27 @@ export default async function NoteDetailPage({ params }: PageProps) {
               <p style={{ marginTop: "0.4rem", color: "var(--ink)" }}>{note.takeaway}</p>
             </aside>
 
+            {note.faqs && note.faqs.length ? (
+              <div className="pomodoro-faq" style={{ marginTop: "1.5rem" }} aria-label="Quick answers">
+                {note.faqs.map((item) => (
+                  <details key={item.q} className="pomodoro-faq__item">
+                    <summary>{item.q}</summary>
+                    <p>{item.a}</p>
+                  </details>
+                ))}
+              </div>
+            ) : null}
+
             <div className="btn-row" style={{ marginTop: "1.5rem" }}>
-              <Link className="btn btn--primary" href={`/projects/${note.projectSlug}/`}>
+              {note.projectSlug === "study-studio" ? (
+                <Link className="btn btn--primary" href="/pomodoro/">
+                  Open Study Studio →
+                </Link>
+              ) : null}
+              <Link
+                className={note.projectSlug === "study-studio" ? "btn" : "btn btn--primary"}
+                href={`/projects/${note.projectSlug}/`}
+              >
                 View {note.projectName} case study →
               </Link>
               <Link className="btn" href="/notes/">
