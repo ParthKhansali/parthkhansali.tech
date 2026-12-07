@@ -200,8 +200,9 @@ export function useStudioStore() {
           ? safeParseState(uidLocalRaw)
           : stateRef.current;
 
-        const cloud = await fetchCloudStudioProfile(targetUser.uid);
-        if (cloud) {
+        const lookup = await fetchCloudStudioProfile(targetUser.uid);
+        if (lookup.status === "found") {
+          const cloud = lookup.profile;
           const mergedLogs =
             cloud.state.logs.length >= baselineState.logs.length
               ? cloud.state.logs
@@ -219,7 +220,7 @@ export function useStudioStore() {
           try {
             window.localStorage.setItem(uidKey, JSON.stringify(nextState));
           } catch {}
-        } else {
+        } else if (lookup.status === "missing") {
           // Brand new account: seed cloud state from current workspace (1 write) + record unique user
           const seededOk = await saveCloudStudioProfile(
             targetUser.uid,
@@ -237,6 +238,9 @@ export function useStudioStore() {
             : "";
           setSyncStatus(seededOk ? "synced" : "error");
           if (seededOk) setLastSyncedAtMs(Date.now());
+        } else {
+          // Transient error or offline: never overwrite cloud data or inflate unique user counters.
+          setSyncStatus("error");
         }
       } catch {
         setSyncStatus("error");
@@ -619,6 +623,15 @@ export function useStudioStore() {
             fallbackTotalMinutes: totalMins,
             fallbackSessionsCount: nextState.logs.length,
             streakDays: computeFocusStreakDays(nextState.logs),
+          }).then((posted) => {
+            if (posted) {
+              try {
+                window.localStorage.setItem(
+                  `pk_studio_last_posted_${activeUser.uid}`,
+                  entry.id
+                );
+              } catch {}
+            }
           });
         }
       }
@@ -683,6 +696,17 @@ export function useStudioStore() {
       pushToast("No Session Yet", "Complete at least 1 minute of focus first.", "warning");
       return false;
     }
+    const postedKey = `pk_studio_last_posted_${activeUser.uid}`;
+    try {
+      if (window.localStorage.getItem(postedKey) === eligible.id) {
+        pushToast(
+          "Already Shared",
+          "Your latest focus block is already posted to the board.",
+          "info"
+        );
+        return false;
+      }
+    } catch {}
     const mins = Math.max(1, Math.round(eligible.durationSeconds / 60));
     const totalMins = Math.round(
       stateRef.current.logs.reduce((acc, l) => acc + (l.durationSeconds || 0), 0) / 60
@@ -697,6 +721,9 @@ export function useStudioStore() {
       streakDays: computeFocusStreakDays(stateRef.current.logs),
     });
     if (ok) {
+      try {
+        window.localStorage.setItem(postedKey, eligible.id);
+      } catch {}
       pushToast("Posted to Leaderboard", `Shared ${mins}m (${eligible.subject}).`, "celebrate");
     } else {
       pushToast(

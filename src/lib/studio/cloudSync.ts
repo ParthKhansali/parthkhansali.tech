@@ -183,18 +183,23 @@ export function buildSyncStateSnapshot(state: StudioPersistedState): {
   };
 }
 
+export type StudioProfileLookup =
+  | { status: "found"; profile: StudioCloudProfile }
+  | { status: "missing" }
+  | { status: "error" };
+
 /** Single getDoc read on sign-in / mount for per-user cloud workspace restore. */
 export async function fetchCloudStudioProfile(
   uid: string
-): Promise<StudioCloudProfile | null> {
-  if (!isOnlineBrowser() || !uid) return null;
+): Promise<StudioProfileLookup> {
+  if (!isOnlineBrowser() || !uid) return { status: "error" };
   try {
     const [{ db }, { doc, getDoc }] = await Promise.all([
       import("@/lib/firebase"),
       import("firebase/firestore"),
     ]);
     const snap = await getDoc(doc(db, "studio_profiles", uid));
-    if (!snap.exists()) return null;
+    if (!snap.exists()) return { status: "missing" };
     const data = snap.data() as {
       stateJson?: unknown;
       sessionsCount?: unknown;
@@ -206,22 +211,25 @@ export async function fetchCloudStudioProfile(
       typeof data.stateJson === "string" ? data.stateJson : null
     );
     return {
-      state: parsed,
-      sessionsCount:
-        typeof data.sessionsCount === "number" ? Math.max(0, data.sessionsCount) : 0,
-      totalFocusSeconds:
-        typeof data.totalFocusSeconds === "number"
-          ? Math.max(0, data.totalFocusSeconds)
-          : 0,
-      shareToLeaderboard:
-        typeof data.shareToLeaderboard === "boolean"
-          ? data.shareToLeaderboard
-          : true,
-      updatedAtMs: data.updatedAt?.toMillis?.() ?? 0,
+      status: "found",
+      profile: {
+        state: parsed,
+        sessionsCount:
+          typeof data.sessionsCount === "number" ? Math.max(0, data.sessionsCount) : 0,
+        totalFocusSeconds:
+          typeof data.totalFocusSeconds === "number"
+            ? Math.max(0, data.totalFocusSeconds)
+            : 0,
+        shareToLeaderboard:
+          typeof data.shareToLeaderboard === "boolean"
+            ? data.shareToLeaderboard
+            : true,
+        updatedAtMs: data.updatedAt?.toMillis?.() ?? 0,
+      },
     };
   } catch (err) {
     console.warn("Studio profile fetch skipped:", err);
-    return null;
+    return { status: "error" };
   }
 }
 
