@@ -11,9 +11,10 @@ rules_version = '2';
 // Fields:
 //   - uid: string (required, immutable, equals request.auth.uid) - Owner Firebase Auth UID
 //   - lastPostAt: timestamp (required, equals request.time; >= prev + 20s on update) - Server-enforced post cooldown
+//   - lastMessageId: string (required, length 1..128, no '/') - Mutually bound lounge_messages doc ID created in the same batch
 //
 // Collection: lounge_messages
-// Document ID: auto-generated (or client-chosen messageId)
+// Document ID: {messageId} (auto-generated or client-chosen messageId)
 // Fields:
 //   - name: string (required, length 1..40, no URLs, anti-impersonation, matches token.name when present) - Author display name
 //   - text: string (required, length 0..280; >= 2 when drawing is absent; no URLs) - Note text or sketch caption
@@ -26,6 +27,40 @@ rules_version = '2';
 // Disallowed fields:
 //   - userEmail and all other undeclared keys are rejected to prevent PII leaks on a public wall.
 //
+// Collection: studio_registrations
+// Document ID: {userId} (must match request.auth.uid)
+// Fields:
+//   - uid: string (required, immutable, equals request.auth.uid) - Registered Firebase Auth UID
+//   - shardId: string (required, enum ['shard_0', 'shard_1', 'shard_2', 'shard_3']) - Target metrics shard incremented in same batch
+//   - createdAt: timestamp (required, immutable, equals request.time) - Server-assigned registration timestamp
+//
+// Collection: studio_sessions
+// Document ID: {sessionDocId} (must equal request.auth.uid + '_' + sessionId)
+// Fields:
+//   - uid: string (required, immutable, equals request.auth.uid) - Owner Firebase Auth UID
+//   - sessionId: string (required, matches ^[A-Za-z0-9_-]{8,64}$) - Client-generated idempotent session identifier
+//   - shardId: string (required, enum ['shard_0', 'shard_1', 'shard_2', 'shard_3']) - Metrics shard credited in same batch
+//   - startedAtMs: int (required, < endedAtMs) - Session start time in epoch milliseconds
+//   - endedAtMs: int (required, > startedAtMs, within [request.time - 7d, request.time + 2m]) - Session end time in epoch milliseconds
+//   - durationSeconds: int (required, 60..86400, consistent with endedAtMs - startedAtMs) - Elapsed focus duration in seconds
+//   - creditedMinutes: int (required, 1..1440, rounded from durationSeconds within +/- 30s) - Credited focus minutes
+//   - mode: string (required, enum ['marathon', 'pomodoro', 'flowtime', 'stopwatch']) - Timer mode used
+//   - subject: string (required, length 1..64, no URLs) - Study subject label
+//   - weekKey: string (required, matches ^[0-9]{4}-W[0-9]{2}$) - ISO week cohort identifier
+//   - dateKey: string (required, matches ^[0-9]{4}-[0-9]{2}-[0-9]{2}$) - Calendar date key
+//   - createdAt: timestamp (required, immutable, equals request.time) - Server-assigned creation timestamp
+//
+// Collection: studio_metrics
+// Document ID: shard_0 | shard_1 | shard_2 | shard_3
+// Fields:
+//   - uniqueUsers: int (required, >= 0; +1 only on registration event) - Sharded unique user counter
+//   - totalSessions: int (required, >= 0; +1 only on session event) - Sharded session counter
+//   - totalMinutes: int (required, >= 0; +creditedMinutes only on session event) - Sharded minutes counter
+//   - lastEventKind: string (required, enum ['registration', 'session']) - Kind of event bound to this shard mutation
+//   - lastEventUid: string (required, equals request.auth.uid) - Caller UID for the bound event
+//   - lastSessionDocId: string | null (required, null on registration; valid studio_sessions doc ID on session) - Bound session doc ID
+//   - updatedAt: timestamp (required, equals request.time) - Server-assigned update timestamp
+//
 // Collection: studio_profiles
 // Document ID: {userId} (must match request.auth.uid)
 // Fields:
@@ -34,7 +69,8 @@ rules_version = '2';
 //   - sessionsCount: int (required, 0..1000000) - Completed session count
 //   - totalFocusSeconds: int (required, 0..100000000) - Accumulated focus seconds
 //   - shareToLeaderboard: bool (required) - Whether the user opts in to the public leaderboard
-//   - updatedAt: timestamp (required, equals request.time) - Server-assigned update timestamp
+//   - revision: int (required, 1..100000000; 1 on create, prev + 1 on update) - Optimistic concurrency revision
+//   - updatedAt: timestamp (required, equals request.time; >= prev + 10s on update) - Server-assigned update timestamp
 //
 // Collection: studio_leaderboard
 // Document ID: {userId} (must match request.auth.uid)
@@ -42,24 +78,20 @@ rules_version = '2';
 //   - uid: string (required, immutable, equals request.auth.uid) - Owner Firebase Auth UID
 //   - displayName: string (required, length 1..40, no URLs, anti-impersonation, matches token.name when present) - Leaderboard display name
 //   - avatar: string | null (optional, if non-null must match ^https://[a-z0-9-]+\\.googleusercontent\\.com/.* and length <= 512) - Google profile avatar URL
-//   - totalMinutes: int (required, 0..10000000; create <= 1440; monotonic update delta 0..1440) - Total focus minutes
-//   - sessionsCount: int (required, 0..1000000; create <= 5; monotonic update delta 0..5) - Total sessions
-//   - weeklyMinutes: int (required, 0..10000000; create <= 1440; same-week delta 0..1440, new-week <= 1440) - Weekly cohort focus minutes
-//   - weeklySessions: int (required, 0..1000000; create <= 5; same-week delta 0..5, new-week <= 5) - Weekly cohort session count
+//   - totalMinutes: int (required, 0..10000000; == lastSessionMinutes on create; == prev + lastSessionMinutes on update) - Total focus minutes
+//   - sessionsCount: int (required, 0..1000000; == 1 on create; == prev + 1 on update) - Total sessions
+//   - weeklyMinutes: int (required, 0..10000000; same-week prev + lastSessionMinutes, new-week == lastSessionMinutes) - Weekly cohort focus minutes
+//   - weeklySessions: int (required, 0..1000000; same-week prev + 1, new-week == 1) - Weekly cohort session count
 //   - weekKey: string (required, matches ^[0-9]{4}-W[0-9]{2}$) - ISO week cohort identifier (e.g. 2026-W50)
+//   - dailyDateKey: string (required, matches ^[0-9]{4}-[0-9]{2}-[0-9]{2}$) - Daily cap cohort date key
+//   - dailyMinutes: int (required, 1..1440; same-day prev + lastSessionMinutes <= 1440, new-day == lastSessionMinutes) - Daily focus minutes
+//   - dailySessions: int (required, 1..48; same-day prev + 1 <= 48, new-day == 1) - Daily session count
 //   - streakDays: int (required, 0..3650) - Current consecutive study day streak
-//   - lastSessionMinutes: int (required, 1..1440) - Most recent session duration in minutes
+//   - lastSessionDocId: string (required, length 9..256, no '/') - Newly created studio_sessions doc ID bound in same batch
+//   - lastSessionMinutes: int (required, 1..1440; matches bound session creditedMinutes) - Most recent session duration in minutes
 //   - lastSubject: string (required, length 1..64, no URLs) - Most recent study subject label
 //   - lastMode: string (required, enum ['marathon', 'pomodoro', 'flowtime', 'stopwatch']) - Timer mode used
 //   - updatedAt: timestamp (required, equals request.time; >= prev + 10s on update) - Server-assigned update timestamp
-//
-// Collection: studio_metrics
-// Document ID: shard_0 | shard_1 | shard_2 | shard_3
-// Fields:
-//   - uniqueUsers: int (required, >= 0; create <= 1; monotonic update delta 0..1) - Sharded unique user counter
-//   - totalSessions: int (required, >= 0; create <= 1; monotonic update delta 0..1) - Sharded session counter
-//   - totalMinutes: int (required, >= 0; create <= 1440; monotonic update delta 0..1440) - Sharded minutes counter
-//   - updatedAt: timestamp (required, equals request.time) - Server-assigned update timestamp
 //
 // ===============================================================
 
@@ -67,8 +99,10 @@ rules_version = '2';
  * Firestore rules for parthkhansali.tech.
  *
  * Hardened against impersonation, external tracking avatars, unbounded list
- * scraping, oversized sketch payloads, and spam bursts via atomic WriteBatch
- * cooldown verification against lounge_rate_limits/{uid}.
+ * scraping, oversized sketch payloads, spam bursts via 1:1 mutually bound
+ * lounge_rate_limits/{uid} <-> lounge_messages/{messageId} batches,
+ * arbitrary metric inflation via studio_registrations + studio_sessions
+ * event-bound shards, and replay/overflow cheats on studio_leaderboard.
  *
  * Deploy with:  firebase deploy --only firestore:rules
  */
@@ -121,6 +155,11 @@ service cloud.firestore {
       return !value.matches('(?is).*(https?://|www\\.).*');
     }
 
+    // Validate a single-segment Firestore document ID (non-empty, bounded, no '/').
+    function isValidDocIdSegment(value, minLen, maxLen) {
+      return isText(value, minLen, maxLen) && !value.matches('.*/.*');
+    }
+
     // Allow omitted or null avatars; otherwise restrict to Google profile CDN URLs only.
     function isValidAvatar(data) {
       return !('avatar' in data) ||
@@ -168,29 +207,64 @@ service cloud.firestore {
         );
     }
 
+    // Check whether a shard ID is one of the 4 allowed aggregate shards.
+    function isValidShardId(shardId) {
+      return shardId is string &&
+        shardId in ['shard_0', 'shard_1', 'shard_2', 'shard_3'];
+    }
+
+    // ===============================================================
+    // Domain Validators: Lounge (1:1 Mutual Batch Binding)
+    // ===============================================================
+
+    // Verify the post-batch lounge_messages/{lastMessageId} doc belongs to this user and request.
+    function isValidLoungeRateLimitMessageAfter(msgAfter, userId) {
+      return msgAfter.uid == userId &&
+        msgAfter.createdAt == request.time;
+    }
+
     // Domain validator for lounge_rate_limits/{userId} creates and updates.
     function isValidLoungeRateLimit(data, userId) {
-      return hasRequiredFields(data, ['uid', 'lastPostAt']) &&
-        hasOnlyAllowedFields(data, ['uid', 'lastPostAt']) &&
+      return hasRequiredFields(data, ['uid', 'lastPostAt', 'lastMessageId']) &&
+        hasOnlyAllowedFields(data, ['uid', 'lastPostAt', 'lastMessageId']) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
         data.uid == userId &&
         data.lastPostAt is timestamp &&
-        data.lastPostAt == request.time;
+        data.lastPostAt == request.time &&
+        isValidDocIdSegment(data.lastMessageId, 1, 128) &&
+        hasValidLoungeRateLimitMessageBinding(data.lastMessageId, userId);
     }
 
-    // Verify atomic WriteBatch cooldown ledger update (20s server-side rate limit per UID).
-    function hasValidLoungeCooldownBatch(uid) {
+    // Bind lounge_rate_limits/{userId} 1:1 to a newly created lounge_messages/{lastMessageId}.
+    function hasValidLoungeRateLimitMessageBinding(messageId, userId) {
+      let msgPath = /databases/$(database)/documents/lounge_messages/$(messageId);
+      return !exists(msgPath) &&
+        existsAfter(msgPath) &&
+        isValidLoungeRateLimitMessageAfter(getAfter(msgPath).data, userId);
+    }
+
+    // Verify post-batch rate limit doc matches this UID, request time, and exact messageId.
+    function isValidLoungeCooldownRateAfter(rateAfter, uid, messageId) {
+      return rateAfter.uid == uid &&
+        rateAfter.lastPostAt == request.time &&
+        rateAfter.lastMessageId == messageId;
+    }
+
+    // Verify prior rate limit cooldown (20s) has elapsed.
+    function isLoungeCooldownElapsed(rateBefore) {
+      return rateBefore.lastPostAt is timestamp &&
+        request.time >= rateBefore.lastPostAt + duration.value(20, 's');
+    }
+
+    // Verify atomic 1:1 WriteBatch cooldown ledger update (20s server-side rate limit per UID).
+    function hasValidLoungeCooldownBatch(uid, messageId) {
       let ratePath = /databases/$(database)/documents/lounge_rate_limits/$(uid);
       return existsAfter(ratePath) &&
-        getAfter(ratePath).data.uid == uid &&
-        getAfter(ratePath).data.lastPostAt == request.time &&
+        isValidLoungeCooldownRateAfter(getAfter(ratePath).data, uid, messageId) &&
         (
           !exists(ratePath) ||
-          (
-            get(ratePath).data.lastPostAt is timestamp &&
-            request.time >= get(ratePath).data.lastPostAt + duration.value(20, 's')
-          )
+          isLoungeCooldownElapsed(get(ratePath).data)
         );
     }
 
@@ -215,7 +289,214 @@ service cloud.firestore {
         isValidAvatar(data);
     }
 
-    // Domain validator for studio_profiles creates and updates.
+    // ===============================================================
+    // Domain Validators: Studio Registrations, Sessions & Metrics
+    // ===============================================================
+
+    // Verify post-batch studio_metrics/{shardId} reflects this user's registration event.
+    function isValidRegistrationShardAfter(shardAfter, userId) {
+      return shardAfter.lastEventKind == 'registration' &&
+        shardAfter.lastEventUid == userId &&
+        shardAfter.updatedAt == request.time;
+    }
+
+    // Bind studio_registrations/{userId} to an atomic studio_metrics/{shardId} update.
+    function hasValidRegistrationShardBinding(shardId, userId) {
+      let shardPath = /databases/$(database)/documents/studio_metrics/$(shardId);
+      return existsAfter(shardPath) &&
+        isValidRegistrationShardAfter(getAfter(shardPath).data, userId);
+    }
+
+    // Domain validator for studio_registrations/{userId} creates.
+    function isValidStudioRegistration(data, userId) {
+      return hasRequiredFields(data, ['uid', 'shardId', 'createdAt']) &&
+        hasOnlyAllowedFields(data, ['uid', 'shardId', 'createdAt']) &&
+        data.uid is string &&
+        data.uid == request.auth.uid &&
+        data.uid == userId &&
+        isValidShardId(data.shardId) &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time &&
+        hasValidRegistrationShardBinding(data.shardId, userId);
+    }
+
+    // Verify post-batch studio_metrics/{shardId} reflects this specific session doc.
+    function isValidSessionShardAfter(shardAfter, sessionDocId) {
+      return shardAfter.lastEventKind == 'session' &&
+        shardAfter.lastEventUid == request.auth.uid &&
+        shardAfter.lastSessionDocId == sessionDocId &&
+        shardAfter.updatedAt == request.time;
+    }
+
+    // Bind studio_sessions/{sessionDocId} to an atomic studio_metrics/{shardId} update.
+    function hasValidSessionShardBinding(shardId, sessionDocId) {
+      let shardPath = /databases/$(database)/documents/studio_metrics/$(shardId);
+      return existsAfter(shardPath) &&
+        isValidSessionShardAfter(getAfter(shardPath).data, sessionDocId);
+    }
+
+    // Domain validator for studio_sessions/{sessionDocId} creates.
+    function isValidStudioSession(data, sessionDocId) {
+      return hasRequiredFields(data, [
+          'uid',
+          'sessionId',
+          'shardId',
+          'startedAtMs',
+          'endedAtMs',
+          'durationSeconds',
+          'creditedMinutes',
+          'mode',
+          'subject',
+          'weekKey',
+          'dateKey',
+          'createdAt'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'uid',
+          'sessionId',
+          'shardId',
+          'startedAtMs',
+          'endedAtMs',
+          'durationSeconds',
+          'creditedMinutes',
+          'mode',
+          'subject',
+          'weekKey',
+          'dateKey',
+          'createdAt'
+        ]) &&
+        data.uid is string &&
+        isOwner(data.uid) &&
+        data.sessionId is string &&
+        data.sessionId.matches('^[A-Za-z0-9_-]{8,64}$') &&
+        sessionDocId == request.auth.uid + '_' + data.sessionId &&
+        isValidShardId(data.shardId) &&
+        data.startedAtMs is int &&
+        data.endedAtMs is int &&
+        data.endedAtMs > data.startedAtMs &&
+        data.durationSeconds is int &&
+        data.durationSeconds >= 60 &&
+        data.durationSeconds <= 86400 &&
+        data.endedAtMs - data.startedAtMs >= data.durationSeconds * 950 &&
+        data.endedAtMs - data.startedAtMs <= data.durationSeconds * 1050 + 10000 &&
+        data.endedAtMs <= request.time.toMillis() + 120000 &&
+        data.endedAtMs >= request.time.toMillis() - 7 * 86400000 &&
+        data.creditedMinutes is int &&
+        data.creditedMinutes >= 1 &&
+        data.creditedMinutes <= 1440 &&
+        data.creditedMinutes * 60 >= data.durationSeconds - 30 &&
+        data.creditedMinutes * 60 <= data.durationSeconds + 30 &&
+        data.mode is string &&
+        data.mode in ['marathon', 'pomodoro', 'flowtime', 'stopwatch'] &&
+        isText(data.subject, 1, 64) &&
+        hasNoUrl(data.subject) &&
+        data.weekKey is string &&
+        data.weekKey.matches('^[0-9]{4}-W[0-9]{2}$') &&
+        data.dateKey is string &&
+        data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time &&
+        hasValidSessionShardBinding(data.shardId, sessionDocId);
+    }
+
+    // Verify post-batch studio_registrations/{uid} doc for a registration metrics event.
+    function isValidMetricsRegistrationAfter(regAfter, shardId) {
+      return regAfter.uid == request.auth.uid &&
+        regAfter.shardId == shardId &&
+        regAfter.createdAt == request.time;
+    }
+
+    // Verify registration event deltas and mutual binding to studio_registrations/{uid}.
+    function isValidMetricsRegistrationEvent(data, shardId, prevUnique, prevSessions, prevMinutes) {
+      let regPath = /databases/$(database)/documents/studio_registrations/$(request.auth.uid);
+      return data.lastEventKind == 'registration' &&
+        data.lastEventUid == request.auth.uid &&
+        data.lastSessionDocId == null &&
+        data.uniqueUsers == prevUnique + 1 &&
+        data.totalSessions == prevSessions &&
+        data.totalMinutes == prevMinutes &&
+        !exists(regPath) &&
+        existsAfter(regPath) &&
+        isValidMetricsRegistrationAfter(getAfter(regPath).data, shardId);
+    }
+
+    // Verify post-batch studio_sessions/{lastSessionDocId} doc for a session metrics event.
+    function isValidMetricsSessionAfter(sessAfter, shardId, deltaMinutes) {
+      return sessAfter.uid == request.auth.uid &&
+        sessAfter.shardId == shardId &&
+        sessAfter.createdAt == request.time &&
+        sessAfter.creditedMinutes == deltaMinutes;
+    }
+
+    // Bind session metrics event to a newly created studio_sessions/{lastSessionDocId}.
+    function hasValidMetricsSessionBinding(lastSessionDocId, shardId, deltaMinutes) {
+      let sessPath = /databases/$(database)/documents/studio_sessions/$(lastSessionDocId);
+      return !exists(sessPath) &&
+        existsAfter(sessPath) &&
+        isValidMetricsSessionAfter(getAfter(sessPath).data, shardId, deltaMinutes);
+    }
+
+    // Verify session event deltas and mutual binding to studio_sessions/{lastSessionDocId}.
+    function isValidMetricsSessionEvent(data, shardId, prevUnique, prevSessions, prevMinutes) {
+      let deltaMinutes = data.totalMinutes - prevMinutes;
+      return data.lastEventKind == 'session' &&
+        data.lastEventUid == request.auth.uid &&
+        isValidDocIdSegment(data.lastSessionDocId, 9, 256) &&
+        data.uniqueUsers == prevUnique &&
+        data.totalSessions == prevSessions + 1 &&
+        deltaMinutes >= 1 &&
+        deltaMinutes <= 1440 &&
+        hasValidMetricsSessionBinding(data.lastSessionDocId, shardId, deltaMinutes);
+    }
+
+    // Domain validator for studio_metrics/{shardId} creates and updates.
+    function isValidStudioMetricsShard(data, shardId, prevUnique, prevSessions, prevMinutes) {
+      return isValidShardId(shardId) &&
+        hasRequiredFields(data, [
+          'uniqueUsers',
+          'totalSessions',
+          'totalMinutes',
+          'lastEventKind',
+          'lastEventUid',
+          'lastSessionDocId',
+          'updatedAt'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'uniqueUsers',
+          'totalSessions',
+          'totalMinutes',
+          'lastEventKind',
+          'lastEventUid',
+          'lastSessionDocId',
+          'updatedAt'
+        ]) &&
+        data.uniqueUsers is int &&
+        data.uniqueUsers >= 0 &&
+        data.totalSessions is int &&
+        data.totalSessions >= 0 &&
+        data.totalMinutes is int &&
+        data.totalMinutes >= 0 &&
+        data.lastEventKind is string &&
+        data.lastEventKind in ['registration', 'session'] &&
+        data.lastEventUid is string &&
+        data.lastEventUid == request.auth.uid &&
+        (
+          data.lastSessionDocId == null ||
+          isValidDocIdSegment(data.lastSessionDocId, 9, 256)
+        ) &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time &&
+        (
+          isValidMetricsRegistrationEvent(data, shardId, prevUnique, prevSessions, prevMinutes) ||
+          isValidMetricsSessionEvent(data, shardId, prevUnique, prevSessions, prevMinutes)
+        );
+    }
+
+    // ===============================================================
+    // Domain Validators: Studio Profiles & Leaderboard
+    // ===============================================================
+
+    // Domain validator for studio_profiles/{userId} creates and updates.
     function isValidStudioProfile(data, userId) {
       return hasRequiredFields(data, [
           'uid',
@@ -223,6 +504,7 @@ service cloud.firestore {
           'sessionsCount',
           'totalFocusSeconds',
           'shareToLeaderboard',
+          'revision',
           'updatedAt'
         ]) &&
         hasOnlyAllowedFields(data, [
@@ -231,6 +513,7 @@ service cloud.firestore {
           'sessionsCount',
           'totalFocusSeconds',
           'shareToLeaderboard',
+          'revision',
           'updatedAt'
         ]) &&
         data.uid is string &&
@@ -244,11 +527,43 @@ service cloud.firestore {
         data.totalFocusSeconds >= 0 &&
         data.totalFocusSeconds <= 100000000 &&
         data.shareToLeaderboard is bool &&
+        data.revision is int &&
+        data.revision >= 1 &&
+        data.revision <= 100000000 &&
         data.updatedAt is timestamp &&
         data.updatedAt == request.time;
     }
 
-    // Domain validator for studio_leaderboard creates and updates.
+    // Enforce optimistic revision increment (with legacy pre-revision upgrade to 1) and 10s write cooldown.
+    function isValidStudioProfileUpdate(newData, oldData) {
+      return (
+          (!('revision' in oldData) && newData.revision == 1) ||
+          (oldData.revision is int && newData.revision == oldData.revision + 1)
+        ) &&
+        oldData.updatedAt is timestamp &&
+        request.time >= oldData.updatedAt + duration.value(10, 's');
+    }
+
+    // Verify post-batch studio_sessions/{lastSessionDocId} doc matches leaderboard claim.
+    function isValidLeaderboardSessionAfter(sessAfter, userId, lastSessionMinutes) {
+      return sessAfter.uid == userId &&
+        sessAfter.createdAt == request.time &&
+        sessAfter.creditedMinutes == lastSessionMinutes;
+    }
+
+    // Bind studio_leaderboard/{userId} strictly to a newly created studio_sessions doc.
+    function hasValidLeaderboardSessionBinding(lastSessionDocId, userId, lastSessionMinutes) {
+      let sessPath = /databases/$(database)/documents/studio_sessions/$(lastSessionDocId);
+      return !exists(sessPath) &&
+        existsAfter(sessPath) &&
+        isValidLeaderboardSessionAfter(
+          getAfter(sessPath).data,
+          userId,
+          lastSessionMinutes
+        );
+    }
+
+    // Domain validator for studio_leaderboard/{userId} creates and updates.
     function isValidStudioLeaderboardEntry(data, userId) {
       return hasRequiredFields(data, [
           'uid',
@@ -258,7 +573,11 @@ service cloud.firestore {
           'weeklyMinutes',
           'weeklySessions',
           'weekKey',
+          'dailyDateKey',
+          'dailyMinutes',
+          'dailySessions',
           'streakDays',
+          'lastSessionDocId',
           'lastSessionMinutes',
           'lastSubject',
           'lastMode',
@@ -273,7 +592,11 @@ service cloud.firestore {
           'weeklyMinutes',
           'weeklySessions',
           'weekKey',
+          'dailyDateKey',
+          'dailyMinutes',
+          'dailySessions',
           'streakDays',
+          'lastSessionDocId',
           'lastSessionMinutes',
           'lastSubject',
           'lastMode',
@@ -284,92 +607,99 @@ service cloud.firestore {
         data.uid == userId &&
         isValidDisplayName(data.displayName) &&
         isValidAvatar(data) &&
-        data.weekKey is string &&
-        data.weekKey.matches('^[0-9]{4}-W[0-9]{2}$') &&
-        data.weeklyMinutes is int &&
-        data.weeklyMinutes >= 0 &&
-        data.weeklyMinutes <= 10000000 &&
-        data.weeklySessions is int &&
-        data.weeklySessions >= 0 &&
-        data.weeklySessions <= 1000000 &&
-        data.streakDays is int &&
-        data.streakDays >= 0 &&
-        data.streakDays <= 3650 &&
-        isText(data.lastSubject, 1, 64) &&
-        hasNoUrl(data.lastSubject) &&
-        data.lastMode is string &&
-        data.lastMode in ['marathon', 'pomodoro', 'flowtime', 'stopwatch'] &&
         data.totalMinutes is int &&
         data.totalMinutes >= 0 &&
         data.totalMinutes <= 10000000 &&
         data.sessionsCount is int &&
         data.sessionsCount >= 0 &&
         data.sessionsCount <= 1000000 &&
+        data.weeklyMinutes is int &&
+        data.weeklyMinutes >= 0 &&
+        data.weeklyMinutes <= 10000000 &&
+        data.weeklySessions is int &&
+        data.weeklySessions >= 0 &&
+        data.weeklySessions <= 1000000 &&
+        data.weekKey is string &&
+        data.weekKey.matches('^[0-9]{4}-W[0-9]{2}$') &&
+        data.dailyDateKey is string &&
+        data.dailyDateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.dailyMinutes is int &&
+        data.dailyMinutes >= 1 &&
+        data.dailyMinutes <= 1440 &&
+        data.dailySessions is int &&
+        data.dailySessions >= 1 &&
+        data.dailySessions <= 48 &&
+        data.streakDays is int &&
+        data.streakDays >= 0 &&
+        data.streakDays <= 3650 &&
+        isValidDocIdSegment(data.lastSessionDocId, 9, 256) &&
         data.lastSessionMinutes is int &&
         data.lastSessionMinutes >= 1 &&
         data.lastSessionMinutes <= 1440 &&
+        isText(data.lastSubject, 1, 64) &&
+        hasNoUrl(data.lastSubject) &&
+        data.lastMode is string &&
+        data.lastMode in ['marathon', 'pomodoro', 'flowtime', 'stopwatch'] &&
         data.updatedAt is timestamp &&
-        data.updatedAt == request.time;
+        data.updatedAt == request.time &&
+        hasValidLeaderboardSessionBinding(data.lastSessionDocId, userId, data.lastSessionMinutes);
     }
 
-    // Check monotonic anti-cheat bounds on studio_leaderboard creates.
+    // Check exact initial counters on studio_leaderboard creates.
     function isValidStudioLeaderboardCreate(data) {
-      return data.totalMinutes <= 1440 &&
-        data.sessionsCount <= 5 &&
-        data.weeklyMinutes <= 1440 &&
-        data.weeklySessions <= 5;
+      return data.totalMinutes == data.lastSessionMinutes &&
+        data.sessionsCount == 1 &&
+        data.weeklyMinutes == data.lastSessionMinutes &&
+        data.weeklySessions == 1 &&
+        data.dailyMinutes == data.lastSessionMinutes &&
+        data.dailySessions == 1;
     }
 
-    // Check cooldown and monotonic anti-cheat delta bounds on studio_leaderboard updates.
+    // Check cooldown, exact session-bound deltas, and daily caps on studio_leaderboard updates.
     function isValidStudioLeaderboardUpdate(newData, oldData) {
       return oldData.updatedAt is timestamp &&
         request.time >= oldData.updatedAt + duration.value(10, 's') &&
-        newData.totalMinutes >= oldData.totalMinutes &&
-        newData.totalMinutes <= oldData.totalMinutes + 1440 &&
-        newData.sessionsCount >= oldData.sessionsCount &&
-        newData.sessionsCount <= oldData.sessionsCount + 5 &&
+        oldData.totalMinutes is int &&
+        oldData.sessionsCount is int &&
+        newData.totalMinutes == oldData.totalMinutes + newData.lastSessionMinutes &&
+        newData.sessionsCount == oldData.sessionsCount + 1 &&
         (
           (
             'weekKey' in oldData &&
             'weeklyMinutes' in oldData &&
             'weeklySessions' in oldData &&
+            oldData.weeklyMinutes is int &&
+            oldData.weeklySessions is int &&
             newData.weekKey == oldData.weekKey &&
-            newData.weeklyMinutes >= oldData.weeklyMinutes &&
-            newData.weeklyMinutes <= oldData.weeklyMinutes + 1440 &&
-            newData.weeklySessions >= oldData.weeklySessions &&
-            newData.weeklySessions <= oldData.weeklySessions + 5
+            newData.weeklyMinutes == oldData.weeklyMinutes + newData.lastSessionMinutes &&
+            newData.weeklySessions == oldData.weeklySessions + 1
           ) ||
           (
             (!('weekKey' in oldData) || newData.weekKey != oldData.weekKey) &&
-            newData.weeklyMinutes <= 1440 &&
-            newData.weeklySessions <= 5
+            newData.weeklyMinutes == newData.lastSessionMinutes &&
+            newData.weeklySessions == 1
+          )
+        ) &&
+        (
+          (
+            'dailyDateKey' in oldData &&
+            'dailyMinutes' in oldData &&
+            'dailySessions' in oldData &&
+            oldData.dailyMinutes is int &&
+            oldData.dailySessions is int &&
+            newData.dailyDateKey == oldData.dailyDateKey &&
+            newData.dailyMinutes == oldData.dailyMinutes + newData.lastSessionMinutes &&
+            newData.dailyMinutes <= 1440 &&
+            newData.dailySessions == oldData.dailySessions + 1 &&
+            newData.dailySessions <= 48
+          ) ||
+          (
+            (!('dailyDateKey' in oldData) || newData.dailyDateKey != oldData.dailyDateKey) &&
+            newData.dailyMinutes == newData.lastSessionMinutes &&
+            newData.dailyMinutes <= 1440 &&
+            newData.dailySessions == 1
           )
         );
-    }
-
-    // Domain validator for studio_metrics sharded counter creates and updates.
-    function isValidStudioMetricsShard(data, shardId) {
-      return shardId in ['shard_0', 'shard_1', 'shard_2', 'shard_3'] &&
-        hasRequiredFields(data, [
-          'uniqueUsers',
-          'totalSessions',
-          'totalMinutes',
-          'updatedAt'
-        ]) &&
-        hasOnlyAllowedFields(data, [
-          'uniqueUsers',
-          'totalSessions',
-          'totalMinutes',
-          'updatedAt'
-        ]) &&
-        data.uniqueUsers is int &&
-        data.uniqueUsers >= 0 &&
-        data.totalSessions is int &&
-        data.totalSessions >= 0 &&
-        data.totalMinutes is int &&
-        data.totalMinutes >= 0 &&
-        data.updatedAt is timestamp &&
-        data.updatedAt == request.time;
     }
 
     // ===============================================================
@@ -399,28 +729,81 @@ service cloud.firestore {
       allow get: if true;
       allow list: if request.query.limit != null && request.query.limit <= 30;
 
-      // Authenticated create only, bound to caller's UID and atomic 20s cooldown batch.
+      // Authenticated create only, bound 1:1 to caller's UID and atomic 20s cooldown batch.
       allow create: if isAuthenticated() &&
         isValidLoungeMessage(request.resource.data) &&
-        hasValidLoungeCooldownBatch(request.auth.uid);
+        hasValidLoungeCooldownBatch(request.auth.uid, messageId);
 
       // No edits and no deletes from the client. Moderation happens in the
       // Firebase console, where it is deliberate and logged.
       allow update, delete: if false;
     }
 
-    match /studio_profiles/{userId} {
-      // Private per-user Study Studio configuration and logs.
+    match /studio_registrations/{userId} {
+      // Persistent UID deduplication ledger for community uniqueUsers count.
       allow get: if isOwner(userId);
       allow list: if false;
 
       allow create: if isOwner(userId) &&
         uidUnchanged() &&
-        isValidStudioProfile(request.resource.data, userId);
+        isValidStudioRegistration(request.resource.data, userId);
+
+      allow update, delete: if false;
+    }
+
+    match /studio_sessions/{sessionDocId} {
+      // Idempotent verified session ledger; owner-readable and owner-deletable, immutable once written.
+      allow get: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      allow list: if isAuthenticated() &&
+        resource.data.uid == request.auth.uid &&
+        request.query.limit != null &&
+        request.query.limit <= 200;
+
+      allow create: if isAuthenticated() &&
+        uidUnchanged() &&
+        isValidStudioSession(request.resource.data, sessionDocId);
+
+      allow update: if false;
+      allow delete: if isAuthenticated() && resource.data.uid == request.auth.uid;
+    }
+
+    match /studio_metrics/{shardId} {
+      // Public aggregate counters across 4 bounded shards; writes must bind to a registration or session event.
+      allow get: if isValidShardId(shardId);
+      allow list: if request.query.limit != null && request.query.limit <= 4;
+
+      allow create: if isAuthenticated() &&
+        isValidStudioMetricsShard(request.resource.data, shardId, 0, 0, 0);
+
+      allow update: if isAuthenticated() &&
+        resource.data.uniqueUsers is int &&
+        resource.data.totalSessions is int &&
+        resource.data.totalMinutes is int &&
+        isValidStudioMetricsShard(
+          request.resource.data,
+          shardId,
+          resource.data.uniqueUsers,
+          resource.data.totalSessions,
+          resource.data.totalMinutes
+        );
+
+      allow delete: if false;
+    }
+
+    match /studio_profiles/{userId} {
+      // Private per-user Study Studio configuration and logs with optimistic revisioning and 10s cooldown.
+      allow get: if isOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidStudioProfile(request.resource.data, userId) &&
+        request.resource.data.revision == 1;
 
       allow update: if isOwner(userId) &&
         uidNotModified() &&
-        isValidStudioProfile(request.resource.data, userId);
+        isValidStudioProfile(request.resource.data, userId) &&
+        isValidStudioProfileUpdate(request.resource.data, resource.data);
 
       allow delete: if isOwner(userId);
     }
@@ -443,29 +826,6 @@ service cloud.firestore {
         isValidStudioLeaderboardUpdate(request.resource.data, resource.data);
 
       allow delete: if isOwner(userId);
-    }
-
-    match /studio_metrics/{shardId} {
-      // Public aggregate counters across 4 bounded shards.
-      allow get: if shardId in ['shard_0', 'shard_1', 'shard_2', 'shard_3'];
-      allow list: if request.query.limit != null && request.query.limit <= 4;
-
-      allow create: if isAuthenticated() &&
-        isValidStudioMetricsShard(request.resource.data, shardId) &&
-        request.resource.data.uniqueUsers <= 1 &&
-        request.resource.data.totalSessions <= 1 &&
-        request.resource.data.totalMinutes <= 1440;
-
-      allow update: if isAuthenticated() &&
-        isValidStudioMetricsShard(request.resource.data, shardId) &&
-        request.resource.data.uniqueUsers >= resource.data.uniqueUsers &&
-        request.resource.data.uniqueUsers <= resource.data.uniqueUsers + 1 &&
-        request.resource.data.totalSessions >= resource.data.totalSessions &&
-        request.resource.data.totalSessions <= resource.data.totalSessions + 1 &&
-        request.resource.data.totalMinutes >= resource.data.totalMinutes &&
-        request.resource.data.totalMinutes <= resource.data.totalMinutes + 1440;
-
-      allow delete: if false;
     }
 
     // Default deny: everything else is closed.

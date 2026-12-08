@@ -279,6 +279,8 @@ export interface StudioPersistedState {
   quotes: string[];
   activeQuoteIndex: number;
   logs: StudySessionLog[];
+  /** Compact YYYY-MM-DD rollups for older logs folded out of raw logs (>300). */
+  dailyArchive?: Record<string, { seconds: number; sessions: number }>;
   dailyGoalMinutes: number;
   showReelsGuide: boolean;
   snapToGrid: boolean;

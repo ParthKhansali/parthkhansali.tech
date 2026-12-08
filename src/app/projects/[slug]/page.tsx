@@ -272,7 +272,7 @@ export default async function ProjectPage({ params }: PageProps) {
               <h2>Other work.</h2>
             </div>
             <p className="section-note">
-              Five projects in total, each with the constraints that shaped it.
+              Six projects in total, each with the constraints that shaped it.
             </p>
           </div>
 

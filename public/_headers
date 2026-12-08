@@ -1,0 +1,29 @@
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: strict-origin-when-cross-origin
+  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' https://www.google.com https://www.gstatic.com https://www.recaptcha.net https://www.googletagmanager.com https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://www.google.com; font-src 'self' data:; img-src 'self' data: blob: https://*.googleusercontent.com https://i.ytimg.com https://*.ggpht.com https:; media-src 'self' blob: data: https:; connect-src 'self' https://*.googleapis.com https://*.google.com https://www.google.com https://www.recaptcha.net https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.firebaseapp.com https://*.firebaseio.com wss://*.firebaseio.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firebaseappcheck.googleapis.com https://content-firebaseappcheck.googleapis.com https://api.github.com; frame-src 'self' https://www.google.com https://recaptcha.google.com https://www.recaptcha.net https://accounts.google.com https://*.firebaseapp.com https://www.youtube-nocookie.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests
+
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/sounds/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
+
+/pets/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
+
+/props/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
+
+/scenes/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
+
+/shots/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
+
+/media/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400

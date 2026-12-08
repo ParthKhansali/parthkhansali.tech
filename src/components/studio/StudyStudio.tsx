@@ -468,6 +468,7 @@ export function StudyStudio() {
       return (
         <StatsMiniWidget
           logs={store.state.logs}
+          dailyArchive={store.state.dailyArchive}
           liveActiveSeconds={
             store.state.runtime.phase === "focus"
               ? Math.floor(store.timerMetrics.liveElapsedMs / 1000)
@@ -745,6 +746,7 @@ export function StudyStudio() {
         open={scienceOpen}
         onClose={() => setScienceOpen(false)}
         logs={store.state.logs}
+        dailyArchive={store.state.dailyArchive}
         dailyGoalMinutes={store.state.dailyGoalMinutes}
         companionId={store.state.companionId}
         customCompanionUrl={store.activeCompanionUrl}
@@ -780,6 +782,7 @@ export function StudyStudio() {
         lastSyncedAtMs={store.lastSyncedAtMs}
         shareToLeaderboard={store.shareToLeaderboard}
         logs={store.state.logs}
+        dailyArchive={store.state.dailyArchive}
         onSignIn={store.signInWithGoogle}
         onSignOut={store.signOutUser}
         onSyncNow={async () => {
@@ -794,6 +797,7 @@ export function StudyStudio() {
         }}
         onToggleShareToLeaderboard={store.toggleShareToLeaderboard}
         onPostLatestSession={store.postLatestToLeaderboard}
+        onDeleteAccount={store.deleteAccountData}
       />
 
       <StudioDialog

@@ -91,6 +91,7 @@ export const skillGroups: SkillGroup[] = [
     items: ["React Native", "Expo", "TypeScript", "JavaScript", "Next.js", "React"],
     usedIn: [
       { label: "GEHU Connect", href: "/projects/gehu-connect/" },
+      { label: "Study Studio", href: "/projects/study-studio/" },
       { label: "Meghavyuha", href: "/projects/meghavyuha/" },
     ],
   },

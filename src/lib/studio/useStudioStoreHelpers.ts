@@ -9,6 +9,8 @@ import {
 import type {
   CompanionId,
   StudioPersistedState,
+  StudySessionLog,
+  TaskItem,
   WidgetLayoutItem,
 } from "@/types/studio";
 
@@ -122,8 +124,142 @@ export function safeParseState(raw: string | null): StudioPersistedState {
           ? parsed.quotes
           : INITIAL_STUDIO_STATE.quotes,
       logs: Array.isArray(parsed.logs) ? parsed.logs : [],
+      dailyArchive:
+        parsed.dailyArchive && typeof parsed.dailyArchive === "object"
+          ? parsed.dailyArchive
+          : {},
     };
   } catch {
     return INITIAL_STUDIO_STATE;
   }
+}
+
+export type DailyArchiveMap = Record<string, { seconds: number; sessions: number }>;
+
+/** Merge study session logs from two devices by unique `id`, keeping richer recall notes. */
+export function mergeStudyLogsById(
+  remoteLogs: StudySessionLog[],
+  localLogs: StudySessionLog[]
+): StudySessionLog[] {
+  const byId = new Map<string, StudySessionLog>();
+  for (const log of remoteLogs) {
+    if (log && typeof log.id === "string") byId.set(log.id, log);
+  }
+  for (const log of localLogs) {
+    if (!log || typeof log.id !== "string") continue;
+    const prev = byId.get(log.id);
+    if (!prev) {
+      byId.set(log.id, log);
+    } else {
+      byId.set(log.id, {
+        ...prev,
+        ...log,
+        durationSeconds: Math.max(prev.durationSeconds || 0, log.durationSeconds || 0),
+        recallNote: log.recallNote || prev.recallNote,
+        zeigarnikHook: log.zeigarnikHook || prev.zeigarnikHook,
+      });
+    }
+  }
+  return Array.from(byId.values()).sort(
+    (a, b) => (a.endedAt || a.startedAt || 0) - (b.endedAt || b.startedAt || 0)
+  );
+}
+
+/** Merge task lists by `id` cleanly across devices without losing completed pomos or subtasks. */
+export function mergeTasksById(
+  remoteTasks: TaskItem[],
+  localTasks: TaskItem[]
+): TaskItem[] {
+  const byId = new Map<string, TaskItem>();
+  for (const t of remoteTasks) {
+    if (t && typeof t.id === "string") byId.set(t.id, t);
+  }
+  for (const t of localTasks) {
+    if (!t || typeof t.id !== "string") continue;
+    const prev = byId.get(t.id);
+    if (!prev) {
+      byId.set(t.id, t);
+    } else {
+      byId.set(t.id, {
+        ...prev,
+        completed: prev.completed || t.completed,
+        completedPomos: Math.max(prev.completedPomos || 0, t.completedPomos || 0),
+        estimatedPomos: Math.max(prev.estimatedPomos || 0, t.estimatedPomos || 0),
+      });
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+}
+
+export function mergeDailyArchive(
+  a?: DailyArchiveMap,
+  b?: DailyArchiveMap
+): DailyArchiveMap {
+  const merged: DailyArchiveMap = { ...(a ?? {}) };
+  if (!b) return merged;
+  for (const [day, entry] of Object.entries(b)) {
+    if (!entry) continue;
+    const prev = merged[day];
+    if (!prev) {
+      merged[day] = { ...entry };
+    } else {
+      merged[day] = {
+        seconds: Math.max(prev.seconds || 0, entry.seconds || 0),
+        sessions: Math.max(prev.sessions || 0, entry.sessions || 0),
+      };
+    }
+  }
+  return merged;
+}
+
+/**
+ * Fold oldest logs beyond `keepRecentCount` into compact daily rollups (`YYYY-MM-DD`)
+ * so study totals and heatmap history are preserved even under cloud document byte caps.
+ */
+export function foldExcessLogsIntoArchive(
+  logs: StudySessionLog[],
+  existingArchive: DailyArchiveMap | undefined,
+  keepRecentCount: number
+): { logs: StudySessionLog[]; dailyArchive: DailyArchiveMap } {
+  if (logs.length <= keepRecentCount) {
+    return { logs, dailyArchive: { ...(existingArchive ?? {}) } };
+  }
+  const splitIdx = logs.length - keepRecentCount;
+  const archivedPart = logs.slice(0, splitIdx);
+  const keptPart = logs.slice(splitIdx);
+  const nextArchive: DailyArchiveMap = { ...(existingArchive ?? {}) };
+  for (const item of archivedPart) {
+    if (!item?.dateKey) continue;
+    const prev = nextArchive[item.dateKey] ?? { seconds: 0, sessions: 0 };
+    nextArchive[item.dateKey] = {
+      seconds: prev.seconds + (item.durationSeconds || 0),
+      sessions: prev.sessions + 1,
+    };
+  }
+  return { logs: keptPart, dailyArchive: nextArchive };
+}
+
+/** Merge remote and local workspaces without blindly clobbering multi-device logs or tasks. */
+export function mergeStudioStates(
+  baseRemote: StudioPersistedState,
+  overlayLocal: StudioPersistedState
+): StudioPersistedState {
+  const mergedLogs = mergeStudyLogsById(baseRemote.logs, overlayLocal.logs);
+  const mergedTasks = mergeTasksById(baseRemote.tasks, overlayLocal.tasks);
+  const mergedArchive = mergeDailyArchive(
+    baseRemote.dailyArchive,
+    overlayLocal.dailyArchive
+  );
+  const mergedQuotes = Array.from(
+    new Set([...(baseRemote.quotes ?? []), ...(overlayLocal.quotes ?? [])])
+  ).slice(0, 60);
+
+  return {
+    ...baseRemote,
+    ...overlayLocal,
+    quotes: mergedQuotes.length > 0 ? mergedQuotes : baseRemote.quotes,
+    tasks: mergedTasks,
+    logs: mergedLogs,
+    dailyArchive: mergedArchive,
+  };
 }

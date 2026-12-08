@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { StudioDialog } from "@/components/studio/StudioDialog";
 import { CloudSyncIcon, TrophyIcon } from "@/components/studio/StudyIcons";
 import { formatGoogleAuthError, sanitizeAvatarUrl, type LoungeUser } from "@/lib/lounge";
@@ -10,11 +11,13 @@ import {
   fetchStudioCommunityStats,
   getCurrentIsoWeekKey,
   getFocusLeagueBadge,
+  getQuotaPauseRemainingMinutes,
   getWeekResetCountdown,
   type LeaderboardEntry,
   type LeaderboardTimeframe,
   type StudioCommunityStats,
 } from "@/lib/studio/cloudSync";
+import type { DailyArchiveMap } from "@/lib/studio/useStudioStoreHelpers";
 import type { StudySessionLog } from "@/types/studio";
 
 interface AccountLeaderboardDialogProps {
@@ -26,11 +29,13 @@ interface AccountLeaderboardDialogProps {
   lastSyncedAtMs: number | null;
   shareToLeaderboard: boolean;
   logs: StudySessionLog[];
+  dailyArchive?: DailyArchiveMap;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onSyncNow: () => Promise<void>;
-  onToggleShareToLeaderboard: (next: boolean) => Promise<void>;
+  onToggleShareToLeaderboard: (next: boolean) => Promise<{ ok: boolean; error?: string }>;
   onPostLatestSession: () => Promise<boolean>;
+  onDeleteAccount: () => Promise<{ ok: boolean; requiresRecentLogin?: boolean; error?: string }>;
 }
 
 function formatFocusMinutes(totalMins: number): string {
@@ -48,11 +53,13 @@ export function AccountLeaderboardDialog({
   lastSyncedAtMs,
   shareToLeaderboard,
   logs,
+  dailyArchive,
   onSignIn,
   onSignOut,
   onSyncNow,
   onToggleShareToLeaderboard,
   onPostLatestSession,
+  onDeleteAccount,
 }: AccountLeaderboardDialogProps) {
   const [communityStats, setCommunityStats] = useState<StudioCommunityStats>({
     uniqueUsers: 0,
@@ -64,6 +71,9 @@ export function AccountLeaderboardDialog({
   const [loadingBoard, setLoadingBoard] = useState(false);
   const [postingSession, setPostingSession] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   const loadData = useCallback(
     async (force = false, nextFrame: LeaderboardTimeframe = timeframe) => {
@@ -101,10 +111,15 @@ export function AccountLeaderboardDialog({
   }, [open, loadData, timeframe]);
 
   const localStanding = useMemo(() => {
+    const archivedSeconds = dailyArchive
+      ? Object.values(dailyArchive).reduce((acc, d) => acc + (d?.seconds || 0), 0)
+      : 0;
     const totalMinutes = Math.round(
-      logs.reduce((acc, l) => acc + (l.durationSeconds || 0), 0) / 60
+      (archivedSeconds +
+        logs.reduce((acc, l) => acc + (l.durationSeconds || 0), 0)) /
+        60
     );
-    const streakDays = computeFocusStreakDays(logs);
+    const streakDays = computeFocusStreakDays(logs, dailyArchive);
     const currentWeekKey = getCurrentIsoWeekKey();
     // Derive local current-week minutes from ISO Monday boundary
     const now = new Date();
@@ -124,7 +139,7 @@ export function AccountLeaderboardDialog({
       streakDays,
       currentWeekKey,
     };
-  }, [logs]);
+  }, [logs, dailyArchive]);
 
   const standingSummary = useMemo(() => {
     if (!user) return null;
@@ -209,7 +224,7 @@ export function AccountLeaderboardDialog({
           </div>
           <div className="rounded-2xl border border-[var(--st-border)] bg-black/25 p-3">
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] opacity-65">
-              Cumulative Hours
+              Self-Reported Hours
             </p>
             <p className="studio-digit mt-1 text-2xl font-bold text-[var(--st-accent)]">
               {(communityStats.totalMinutes / 60).toFixed(1)}h
@@ -275,7 +290,9 @@ export function AccountLeaderboardDialog({
                             ? `Cloud synced (${new Date(lastSyncedAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })})`
                             : "Cloud synced"
                           : syncStatus === "error"
-                          ? "Local backup active (cloud retry ready)"
+                          ? getQuotaPauseRemainingMinutes() > 0
+                            ? `Local offline mode (database quota cooldown: ${getQuotaPauseRemainingMinutes()}m)`
+                            : "Local backup active (cloud retry ready)"
                           : "Changes buffered locally (auto-syncs calmly)"}
                       </span>
                     </p>
@@ -301,38 +318,108 @@ export function AccountLeaderboardDialog({
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--st-border)] pt-3">
-                <label className="flex cursor-pointer items-center gap-2.5 text-[11px] opacity-90">
-                  <input
-                    type="checkbox"
-                    checked={shareToLeaderboard}
-                    onChange={(e) =>
-                      void onToggleShareToLeaderboard(e.target.checked).then(() =>
-                        loadData(true)
-                      )
-                    }
-                    className="h-4 w-4 accent-[var(--st-accent)]"
-                  />
-                  <span>
-                    Auto-post completed focus blocks (&gt;= 1 min) to the public Leaderboard
-                  </span>
-                </label>
-
-                {latestEligibleLog && (
-                  <button
-                    type="button"
-                    disabled={postingSession}
-                    onClick={() => void handlePostLatest()}
-                    className="studio-btn !min-h-8 text-[11px] disabled:opacity-50"
-                  >
-                    <TrophyIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />
+              <div className="space-y-3 border-t border-[var(--st-border)] pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <label className="flex cursor-pointer items-center gap-2.5 text-[11px] opacity-90">
+                    <input
+                      type="checkbox"
+                      checked={shareToLeaderboard}
+                      onChange={(e) => {
+                        setActionError(null);
+                        void onToggleShareToLeaderboard(e.target.checked).then((res) => {
+                          if (!res.ok) {
+                            setActionError(
+                              res.error || "Could not update public leaderboard visibility."
+                            );
+                            return;
+                          }
+                          void loadData(true);
+                        });
+                      }}
+                      className="h-4 w-4 accent-[var(--st-accent)]"
+                    />
                     <span>
-                      {postingSession
-                        ? "Posting..."
-                        : `Post Latest (${Math.max(1, Math.round(latestEligibleLog.durationSeconds / 60))}m)`}
+                      Opt in to share completed focus blocks (&gt;= 1 min) on the public Leaderboard (off by default)
                     </span>
-                  </button>
+                  </label>
+
+                  {latestEligibleLog && (
+                    <button
+                      type="button"
+                      disabled={postingSession}
+                      onClick={() => void handlePostLatest()}
+                      className="studio-btn !min-h-8 text-[11px] disabled:opacity-50"
+                    >
+                      <TrophyIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />
+                      <span>
+                        {postingSession
+                          ? "Posting..."
+                          : `Post Latest (${Math.max(1, Math.round(latestEligibleLog.durationSeconds / 60))}m)`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+
+                {actionError && (
+                  <p className="rounded-xl border border-rose-400/40 bg-rose-500/15 px-3 py-1.5 text-[11px] text-rose-200">
+                    {actionError}
+                  </p>
                 )}
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--st-border)] pt-2.5 text-[11px] opacity-80">
+                  <Link href="/privacy/" className="underline hover:text-[var(--st-accent)]">
+                    Privacy &amp; Data Deletion Policy
+                  </Link>
+                  {!confirmDeleteOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionError(null);
+                        setConfirmDeleteOpen(true);
+                      }}
+                      className="text-[11px] text-rose-300 hover:underline"
+                    >
+                      Delete Account &amp; Cloud Data
+                    </button>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] text-rose-200">
+                        Remove cloud profile, sessions, and leaderboard row?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={deletingAccount}
+                        onClick={() => {
+                          setDeletingAccount(true);
+                          setActionError(null);
+                          void onDeleteAccount()
+                            .then((res) => {
+                              if (!res.ok) {
+                                setActionError(
+                                  res.error || "Could not complete account deletion."
+                                );
+                              } else {
+                                setConfirmDeleteOpen(false);
+                                void loadData(true);
+                              }
+                            })
+                            .finally(() => setDeletingAccount(false));
+                        }}
+                        className="rounded-full border border-rose-400/60 bg-rose-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-rose-100 hover:bg-rose-500/35 disabled:opacity-50"
+                      >
+                        {deletingAccount ? "Deleting..." : "Confirm Delete"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingAccount}
+                        onClick={() => setConfirmDeleteOpen(false)}
+                        className="rounded-full border border-[var(--st-border)] px-2.5 py-0.5 text-[10px]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -348,8 +435,8 @@ export function AccountLeaderboardDialog({
               </h3>
               <p className="mt-0.5 text-[10px] opacity-60">
                 {timeframe === "weekly"
-                  ? `${getWeekResetCountdown()} · Fresh Monday cohort`
-                  : "Lifetime verified hours across all learners"}
+                  ? `${getWeekResetCountdown()} · Self-reported timer blocks (daily-capped)`
+                  : "Cumulative self-reported timer minutes (not proctored proof of study)"}
               </p>
             </div>
 

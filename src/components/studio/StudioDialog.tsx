@@ -89,7 +89,7 @@ export function StudioDialog({
             noBodyPadding ? "p-0" : "px-6 py-5"
           }`}
         >
-          {children}
+          {open ? children : null}
         </div>
       </div>
     </dialog>

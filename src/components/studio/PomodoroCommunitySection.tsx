@@ -101,8 +101,11 @@ export function PomodoroCommunitySection() {
               Focus Leaderboard &amp; Live Usage
             </h2>
             <p className="body-copy" style={{ marginTop: "0.4rem", fontSize: "0.9rem" }}>
-              {stats.uniqueUsers} registered learners · {stats.totalSessions} completed sessions ·{" "}
-              {(stats.totalMinutes / 60).toFixed(1)} total hours logged.
+              {stats.uniqueUsers} registered learners · {stats.totalSessions} sessions logged ·{" "}
+              {(stats.totalMinutes / 60).toFixed(1)}h self-reported focus.
+            </p>
+            <p className="card-meta" style={{ marginTop: "0.25rem", fontSize: "0.78rem" }}>
+              Rankings are opt-in by default and reflect self-reported timer sessions (capped at 24h/day), not proctored proof of study.
             </p>
           </div>
 

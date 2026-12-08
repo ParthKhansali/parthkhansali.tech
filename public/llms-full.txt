@@ -47,8 +47,8 @@
 - Case Study: https://www.parthkhansali.tech/projects/study-studio/
 - Live Web App: https://www.parthkhansali.tech/pomodoro/
 - Type: WebApplication (Desktop & Mobile Browser)
-- Stack: Next.js 16, React 19, TypeScript, IndexedDB (`study-studio-vault-v1`), Web Audio API, Firebase Spark Firestore
-- Architecture Highlights: Drift-free epoch timing (`Date.now()` deltas) across 24h Marathon, Pomodoro, Flowtime with earned breaks, and Stopwatch; strictly on-device IndexedDB storage for custom videos/images/audio/fonts; procedural Web Audio ambient synthesizer; dirty-hash 30s cloud profile sync + 4-shard counters + monotonic anti-cheat weekly leaderboard.
+- Stack: Next.js, React, TypeScript, IndexedDB (`study-studio-vault-v1`), Web Audio API, Firebase Spark Firestore
+- Architecture Highlights: Drift-free epoch timing (`Date.now()` deltas) across 24h Marathon, Pomodoro, Flowtime with earned breaks, and Stopwatch; strictly on-device IndexedDB storage for custom videos/images/audio/fonts; lazy Web Audio ambient synthesizer; optimistic revision multi-device merging + 420-log daily rollups, UID-deduplicated registration counters (`studio_registrations`), idempotent session ledger (`studio_sessions`), opt-in-by-default weekly cohorts (`studio_leaderboard`), and offline quota circuit breaker.
 - Related Articles:
   - https://www.parthkhansali.tech/notes/study-studio-zero-server-architecture/
   - https://www.parthkhansali.tech/notes/pomodoro-vs-flowtime-vs-24h-marathon/

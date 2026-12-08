@@ -479,6 +479,7 @@ async function commitLoungePinBatch({
   batch.set(rateRef, {
     uid: user.uid,
     lastPostAt: stamp,
+    lastMessageId: msgRef.id,
   });
 
   batch.set(msgRef, {

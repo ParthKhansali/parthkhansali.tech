@@ -7,8 +7,16 @@ import {
   sanitizeAvatarUrl,
   type LoungeUser,
 } from "@/lib/lounge";
-import { safeParseState } from "@/lib/studio/useStudioStoreHelpers";
-import type { StudioPersistedState, TimerMode } from "@/types/studio";
+import {
+  foldExcessLogsIntoArchive,
+  mergeStudioStates,
+  safeParseState,
+} from "@/lib/studio/useStudioStoreHelpers";
+import type {
+  StudioPersistedState,
+  StudySessionLog,
+  TimerMode,
+} from "@/types/studio";
 
 export interface StudioCommunityStats {
   uniqueUsers: number;
@@ -21,6 +29,7 @@ export interface StudioCloudProfile {
   sessionsCount: number;
   totalFocusSeconds: number;
   shareToLeaderboard: boolean;
+  revision: number;
   updatedAtMs: number;
 }
 
@@ -35,7 +44,11 @@ export interface LeaderboardEntry {
   weeklyMinutes: number;
   weeklySessions: number;
   weekKey: string;
+  dailyDateKey: string;
+  dailyMinutes: number;
+  dailySessions: number;
   streakDays: number;
+  lastSessionDocId: string;
   lastSessionMinutes: number;
   lastSubject: string;
   lastMode: TimerMode;
@@ -47,17 +60,37 @@ export interface FocusLeagueTier {
   tierKey: "seedling" | "steward" | "diver" | "flow" | "marathoner";
 }
 
-const METRICS_CACHE_KEY = "pk_studio_metrics_cache_v1";
-const METRICS_TTL_MS = 5 * 60 * 1000;
+const METRICS_CACHE_KEY = "pk_studio_metrics_cache_v2";
+const METRICS_TTL_MS = 15 * 60 * 1000;
 const LEADERBOARD_TTL_MS = 90 * 1000;
+const QUOTA_BACKOFF_MS = 30 * 60 * 1000;
+const MAX_PROFILE_WRITE_JSON_BYTES = 92_000;
 const SHARD_IDS = ["shard_0", "shard_1", "shard_2", "shard_3"] as const;
 
 let analyticsInitPromise: Promise<unknown | null> | null = null;
+let quotaPausedUntilMs = 0;
+
 const leaderboardCache: Partial<
   Record<LeaderboardTimeframe, { fetchedAt: number; entries: LeaderboardEntry[] }>
 > = {};
 
-/** Compute UTC ISO week key ("YYYY-WNN") so weekly league resets align globally every Monday 00:00 UTC. */
+function isQuotaPaused(): boolean {
+  return Date.now() < quotaPausedUntilMs;
+}
+
+function noteQuotaError(err: unknown): void {
+  const code = (err as { code?: string })?.code || "";
+  if (code === "resource-exhausted") {
+    quotaPausedUntilMs = Date.now() + QUOTA_BACKOFF_MS;
+  }
+}
+
+export function getQuotaPauseRemainingMinutes(): number {
+  const rem = quotaPausedUntilMs - Date.now();
+  return rem > 0 ? Math.ceil(rem / 60000) : 0;
+}
+
+/** Deterministic UTC ISO week key ("YYYY-WNN") so weekly league resets align globally every Monday 00:00 UTC. */
 export function getCurrentIsoWeekKey(date = new Date()): string {
   const utc = new Date(
     Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
@@ -69,9 +102,13 @@ export function getCurrentIsoWeekKey(date = new Date()): string {
   return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
 }
 
+export function getTodayUtcDateKey(date = new Date()): string {
+  return date.toISOString().slice(0, 10);
+}
+
 /** Human countdown until the next Monday 00:00 UTC league reset. */
 export function getWeekResetCountdown(now = new Date()): string {
-  const day = now.getUTCDay() || 7; // Mon=1 .. Sun=7
+  const day = now.getUTCDay() || 7;
   const nextMondayUtc = Date.UTC(
     now.getUTCFullYear(),
     now.getUTCMonth(),
@@ -86,12 +123,24 @@ export function getWeekResetCountdown(now = new Date()): string {
   return days > 0 ? `Resets in ${days}d ${hrs}h` : `Resets in ${hrs}h`;
 }
 
-/** Compute consecutive local study days from StudySessionLog dateKey strings. */
-export function computeFocusStreakDays(logs: { dateKey: string }[]): number {
-  if (!logs || logs.length === 0) return 0;
+/** Compute consecutive local study days across recent logs + folded daily archive. */
+export function computeFocusStreakDays(
+  logs: { dateKey: string }[],
+  dailyArchive?: Record<string, { seconds: number; sessions: number }>
+): number {
+  const uniqueDays = new Set<string>();
+  for (const l of logs ?? []) {
+    if (l?.dateKey) uniqueDays.add(l.dateKey);
+  }
+  if (dailyArchive) {
+    for (const [k, v] of Object.entries(dailyArchive)) {
+      if (v && v.seconds > 0) uniqueDays.add(k);
+    }
+  }
+  if (uniqueDays.size === 0) return 0;
+
   const toLocalKey = (d: Date) =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  const uniqueDays = new Set(logs.map((l) => l.dateKey));
   let streak = 0;
   const cursor = new Date();
   for (let i = 0; i < 365; i += 1) {
@@ -123,6 +172,13 @@ function isOnlineBrowser(): boolean {
   );
 }
 
+/** Sanitize or normalize an alphanumeric session ID safe for Firestore document keys. */
+export function normalizeSessionId(rawId: string): string {
+  const cleaned = rawId.replace(/[^A-Za-z0-9_-]/g, "");
+  if (cleaned.length >= 8 && cleaned.length <= 64) return cleaned;
+  return `sess-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`.slice(0, 64);
+}
+
 /** Lazy Firebase Analytics wrapper (never blocks render or throws under privacy blockers). */
 export async function trackStudioEvent(
   eventName: string,
@@ -149,37 +205,56 @@ export async function trackStudioEvent(
   }
 }
 
-/** Deterministic lightweight hash of persisted JSON so unchanged states skip Firestore writes. */
+/**
+ * Deterministic lightweight hash & compact snapshot for Firestore sync.
+ * Folds excess logs beyond 400 (or byte threshold) into `dailyArchive` so
+ * older study heatmaps and totals are never silently discarded.
+ */
 export function buildSyncStateSnapshot(state: StudioPersistedState): {
   stateJson: string;
   fingerprint: string;
   sessionsCount: number;
   totalFocusSeconds: number;
 } {
-  // Keep logs capped cleanly in cloud doc so payloads stay tiny (< 60 KB) even after months of study
-  const cappedLogs = state.logs.slice(-220);
-  const compactState: StudioPersistedState = {
-    ...state,
-    logs: cappedLogs,
-    // Keep uploaded-media IDs intact locally while never trying to sync IndexedDB binaries
-    runtime: {
-      ...state.runtime,
-      running: false,
-      startedAtMs: null,
-    },
-  };
-  let stateJson = JSON.stringify(compactState);
-  if (stateJson.length > 88000) {
-    stateJson = JSON.stringify({ ...compactState, logs: state.logs.slice(-60) });
+  let keepCount = 420;
+  let folded = foldExcessLogsIntoArchive(state.logs, state.dailyArchive, keepCount);
+  const buildJson = (kept: StudySessionLog[], archive: StudioPersistedState["dailyArchive"]) =>
+    JSON.stringify({
+      ...state,
+      logs: kept,
+      dailyArchive: archive,
+      runtime: {
+        ...state.runtime,
+        running: false,
+        startedAtMs: null,
+      },
+    });
+
+  let stateJson = buildJson(folded.logs, folded.dailyArchive);
+  while (stateJson.length > MAX_PROFILE_WRITE_JSON_BYTES && keepCount > 60) {
+    keepCount = Math.floor(keepCount / 2);
+    folded = foldExcessLogsIntoArchive(state.logs, state.dailyArchive, keepCount);
+    stateJson = buildJson(folded.logs, folded.dailyArchive);
   }
-  const totalFocusSeconds = Math.round(
-    state.logs.reduce((acc, l) => acc + (l.durationSeconds || 0), 0)
+
+  const archivedSeconds = Object.values(folded.dailyArchive).reduce(
+    (acc, item) => acc + (item?.seconds || 0),
+    0
   );
+  const archivedSessions = Object.values(folded.dailyArchive).reduce(
+    (acc, item) => acc + (item?.sessions || 0),
+    0
+  );
+  const recentSeconds = folded.logs.reduce(
+    (acc, l) => acc + (l.durationSeconds || 0),
+    0
+  );
+
   return {
     stateJson,
     fingerprint: stateJson,
-    sessionsCount: state.logs.length,
-    totalFocusSeconds,
+    sessionsCount: archivedSessions + folded.logs.length,
+    totalFocusSeconds: Math.round(archivedSeconds + recentSeconds),
   };
 }
 
@@ -192,7 +267,7 @@ export type StudioProfileLookup =
 export async function fetchCloudStudioProfile(
   uid: string
 ): Promise<StudioProfileLookup> {
-  if (!isOnlineBrowser() || !uid) return { status: "error" };
+  if (!isOnlineBrowser() || !uid || isQuotaPaused()) return { status: "error" };
   try {
     const [{ db }, { doc, getDoc }] = await Promise.all([
       import("@/lib/firebase"),
@@ -205,6 +280,7 @@ export async function fetchCloudStudioProfile(
       sessionsCount?: unknown;
       totalFocusSeconds?: unknown;
       shareToLeaderboard?: unknown;
+      revision?: unknown;
       updatedAt?: { toMillis?: () => number };
     };
     const parsed = safeParseState(
@@ -223,46 +299,121 @@ export async function fetchCloudStudioProfile(
         shareToLeaderboard:
           typeof data.shareToLeaderboard === "boolean"
             ? data.shareToLeaderboard
-            : true,
+            : false,
+        revision:
+          typeof data.revision === "number" && data.revision >= 1
+            ? Math.floor(data.revision)
+            : 1,
         updatedAtMs: data.updatedAt?.toMillis?.() ?? 0,
       },
     };
   } catch (err) {
+    noteQuotaError(err);
     console.warn("Studio profile fetch skipped:", err);
     return { status: "error" };
   }
 }
 
-/** Write compact user state to `studio_profiles/{uid}` ONLY on meaningful events or long debounce. */
-export async function saveCloudStudioProfile(
-  uid: string,
-  state: StudioPersistedState,
-  shareToLeaderboard: boolean
-): Promise<boolean> {
-  if (!isOnlineBrowser() || !uid) return false;
+export interface SaveCloudProfileResult {
+  ok: boolean;
+  revision?: number;
+  mergedState?: StudioPersistedState;
+  rateLimited?: boolean;
+  error?: string;
+}
+
+/**
+ * Transactional optimistic-concurrency save to `studio_profiles/{uid}`.
+ * Merges remote state automatically if another device wrote a higher revision first,
+ * preventing last-write-wins log or task loss.
+ */
+export async function saveCloudStudioProfile({
+  uid,
+  state,
+  shareToLeaderboard,
+  expectedRevision,
+}: {
+  uid: string;
+  state: StudioPersistedState;
+  shareToLeaderboard: boolean;
+  expectedRevision: number | null;
+}): Promise<SaveCloudProfileResult> {
+  if (!isOnlineBrowser() || !uid) {
+    return { ok: false, error: "Offline browser context." };
+  }
+  if (isQuotaPaused()) {
+    return { ok: false, error: "Database quota cooldown active (using local backup)." };
+  }
   try {
-    const { stateJson, sessionsCount, totalFocusSeconds } =
-      buildSyncStateSnapshot(state);
-    const [{ db }, { doc, serverTimestamp, setDoc }] = await Promise.all([
+    const [{ db }, { doc, runTransaction, serverTimestamp }] = await Promise.all([
       import("@/lib/firebase"),
       import("firebase/firestore"),
     ]);
-    await setDoc(doc(db, "studio_profiles", uid), {
-      uid,
-      stateJson,
-      sessionsCount,
-      totalFocusSeconds,
-      shareToLeaderboard: Boolean(shareToLeaderboard),
-      updatedAt: serverTimestamp(),
+    const ref = doc(db, "studio_profiles", uid);
+
+    let committedRevision = 1;
+    let finalMergedState = state;
+
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      let nextRevision = 1;
+      let merged = state;
+
+      if (snap.exists()) {
+        const remote = snap.data() as {
+          stateJson?: unknown;
+          revision?: unknown;
+        };
+        const remoteRevision =
+          typeof remote.revision === "number" && remote.revision >= 1
+            ? Math.floor(remote.revision)
+            : 0;
+        if (expectedRevision === null || remoteRevision > expectedRevision) {
+          const remoteState = safeParseState(
+            typeof remote.stateJson === "string" ? remote.stateJson : null
+          );
+          merged = mergeStudioStates(remoteState, state);
+        }
+        nextRevision = remoteRevision + 1;
+      }
+
+      finalMergedState = merged;
+      committedRevision = nextRevision;
+
+      const { stateJson, sessionsCount, totalFocusSeconds } =
+        buildSyncStateSnapshot(merged);
+
+      tx.set(ref, {
+        uid,
+        stateJson,
+        sessionsCount,
+        totalFocusSeconds,
+        shareToLeaderboard: Boolean(shareToLeaderboard),
+        revision: nextRevision,
+        updatedAt: serverTimestamp(),
+      });
     });
-    return true;
+
+    return {
+      ok: true,
+      revision: committedRevision,
+      mergedState: finalMergedState,
+    };
   } catch (err) {
+    noteQuotaError(err);
+    const code = (err as { code?: string })?.code || "";
+    if (code === "permission-denied" || code === "failed-precondition") {
+      return { ok: false, rateLimited: true, error: "Sync cooldown active." };
+    }
     console.warn("Studio cloud save failed:", err);
-    return false;
+    return { ok: false, error: "Cloud save failed." };
   }
 }
 
-/** Cached 4-shard community summary (max 4 Firestore reads per 5 minutes). */
+/**
+ * Shared cross-tab localStorage cache (15-min TTL) over the 4 aggregate shards
+ * so unauthenticated guests read at most 4 docs per 15 minutes across tabs.
+ */
 export async function fetchStudioCommunityStats(
   forceRefresh = false
 ): Promise<StudioCommunityStats> {
@@ -273,19 +424,25 @@ export async function fetchStudioCommunityStats(
   };
   if (!isOnlineBrowser()) return empty;
 
-  if (!forceRefresh) {
-    try {
-      const cachedRaw = sessionStorage.getItem(METRICS_CACHE_KEY);
-      if (cachedRaw) {
-        const parsed = JSON.parse(cachedRaw) as {
-          at: number;
-          stats: StudioCommunityStats;
-        };
-        if (Date.now() - parsed.at < METRICS_TTL_MS && parsed.stats) {
+  let cachedStats: StudioCommunityStats | null = null;
+  try {
+    const cachedRaw = localStorage.getItem(METRICS_CACHE_KEY);
+    if (cachedRaw) {
+      const parsed = JSON.parse(cachedRaw) as {
+        at?: number;
+        stats?: StudioCommunityStats;
+      };
+      if (parsed.stats) {
+        cachedStats = parsed.stats;
+        if (!forceRefresh && typeof parsed.at === "number" && Date.now() - parsed.at < METRICS_TTL_MS) {
           return parsed.stats;
         }
       }
-    } catch {}
+    }
+  } catch {}
+
+  if (isQuotaPaused()) {
+    return cachedStats ?? empty;
   }
 
   try {
@@ -307,73 +464,72 @@ export async function fetchStudioCommunityStats(
     }, empty);
 
     try {
-      sessionStorage.setItem(
+      localStorage.setItem(
         METRICS_CACHE_KEY,
         JSON.stringify({ at: Date.now(), stats: total })
       );
     } catch {}
     return total;
-  } catch {
-    return empty;
+  } catch (err) {
+    noteQuotaError(err);
+    return cachedStats ?? empty;
   }
 }
 
 /**
- * Safely increment sharded community counter inside a Firestore transaction so
- * concurrent completions never violate strict +1 rule constraints.
+ * Persistently deduplicated registration helper: creates `studio_registrations/{uid}`
+ * and increments `uniqueUsers` on one shard inside an atomic transaction.
  */
-export async function incrementStudioCommunityMetrics({
-  uid,
-  isNewRegisteredUser,
-  completedMinutes,
-}: {
-  uid: string;
-  isNewRegisteredUser: boolean;
-  completedMinutes: number;
-}): Promise<void> {
-  if (!isOnlineBrowser() || !uid) return;
-  const userFlagKey = `pk_studio_counted_uid_${uid}`;
-  let alreadyCountedUser = false;
+export async function ensureRegisteredLearnerMetric(uid: string): Promise<void> {
+  if (!isOnlineBrowser() || !uid || isQuotaPaused()) return;
   try {
-    alreadyCountedUser = localStorage.getItem(userFlagKey) === "1";
-  } catch {}
+    const [{ db }, { doc, getDoc, runTransaction, serverTimestamp }] =
+      await Promise.all([
+        import("@/lib/firebase"),
+        import("firebase/firestore"),
+      ]);
+    const regRef = doc(db, "studio_registrations", uid);
+    const existingReg = await getDoc(regRef);
+    if (existingReg.exists()) return;
 
-  const addUser = isNewRegisteredUser && !alreadyCountedUser ? 1 : 0;
-  const addMinutes = Math.max(0, Math.min(1440, Math.round(completedMinutes)));
-  const addSession = addMinutes >= 1 ? 1 : 0;
-
-  if (addUser === 0 && addSession === 0) return;
-
-  try {
     const shardId = SHARD_IDS[Math.floor(Math.random() * SHARD_IDS.length)]!;
-    const [{ db }, { doc, runTransaction, serverTimestamp }] = await Promise.all([
-      import("@/lib/firebase"),
-      import("firebase/firestore"),
-    ]);
-    const ref = doc(db, "studio_metrics", shardId);
+    const shardRef = doc(db, "studio_metrics", shardId);
+
     await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      const curr = snap.exists()
-        ? (snap.data() as Partial<StudioCommunityStats>)
+      const [regSnap, shardSnap] = await Promise.all([
+        tx.get(regRef),
+        tx.get(shardRef),
+      ]);
+      if (regSnap.exists()) return;
+
+      const curr = shardSnap.exists()
+        ? (shardSnap.data() as Partial<StudioCommunityStats>)
         : {};
-      tx.set(ref, {
-        uniqueUsers: (Number(curr.uniqueUsers) || 0) + addUser,
-        totalSessions: (Number(curr.totalSessions) || 0) + addSession,
-        totalMinutes: (Number(curr.totalMinutes) || 0) + addMinutes,
-        updatedAt: serverTimestamp(),
+      const stamp = serverTimestamp();
+
+      tx.set(regRef, {
+        uid,
+        shardId,
+        createdAt: stamp,
+      });
+
+      tx.set(shardRef, {
+        uniqueUsers: (Number(curr.uniqueUsers) || 0) + 1,
+        totalSessions: Number(curr.totalSessions) || 0,
+        totalMinutes: Number(curr.totalMinutes) || 0,
+        lastEventKind: "registration",
+        lastEventUid: uid,
+        lastSessionDocId: null,
+        updatedAt: stamp,
       });
     });
 
-    if (addUser === 1) {
-      try {
-        localStorage.setItem(userFlagKey, "1");
-      } catch {}
-    }
     try {
-      sessionStorage.removeItem(METRICS_CACHE_KEY);
+      localStorage.removeItem(METRICS_CACHE_KEY);
     } catch {}
   } catch (err) {
-    console.warn("Studio metrics increment skipped:", err);
+    noteQuotaError(err);
+    console.warn("Registration metric check skipped:", err);
   }
 }
 
@@ -382,99 +538,190 @@ function sanitizeSafeLabel(raw: string, fallback: string, max: number): string {
   return cleaned.trim().length > 0 ? cleaned.trim() : fallback;
 }
 
-/** Post or accumulate a completed session onto `studio_leaderboard/{uid}`. */
-export async function postLeaderboardSession({
+export interface RecordSessionResult {
+  ok: boolean;
+  duplicate?: boolean;
+  leaderboardUpdated?: boolean;
+  error?: string;
+}
+
+/**
+ * Atomically record one verified study session across:
+ * 1) `studio_sessions/{uid}_{sessionId}` (database-enforced idempotency + timestamp validation)
+ * 2) `studio_metrics/{shardId}` (`lastEventKind: "session"` bound to sessionDocId)
+ * 3) `studio_leaderboard/{uid}` (ONLY when user opted in via `shareToLeaderboard === true`)
+ */
+export async function recordVerifiedStudioSession({
   user,
-  sessionMinutes,
-  subject,
-  mode,
-  fallbackTotalMinutes,
-  fallbackSessionsCount,
-  streakDays = 1,
+  session,
+  shareToLeaderboard,
+  streakDays,
 }: {
   user: LoungeUser;
-  sessionMinutes: number;
-  subject: string;
-  mode: TimerMode;
-  fallbackTotalMinutes: number;
-  fallbackSessionsCount: number;
-  streakDays?: number;
-}): Promise<boolean> {
-  if (!isOnlineBrowser() || !user?.uid) return false;
-  const clampedMins = Math.max(1, Math.min(1440, Math.round(sessionMinutes)));
+  session: StudySessionLog;
+  shareToLeaderboard: boolean;
+  streakDays: number;
+}): Promise<RecordSessionResult> {
+  if (!isOnlineBrowser() || !user?.uid) {
+    return { ok: false, error: "Sign in to record sessions online." };
+  }
+  if (isQuotaPaused()) {
+    return { ok: false, error: "Quota cooldown active; saved locally." };
+  }
+
+  const durationSeconds = Math.max(60, Math.min(86400, Math.round(session.durationSeconds)));
+  const creditedMinutes = Math.max(1, Math.min(1440, Math.round(durationSeconds / 60)));
+  const sessionId = normalizeSessionId(session.id);
+  const sessionDocId = `${user.uid}_${sessionId}`;
+  const endedAtMs = Math.round(session.endedAt || Date.now());
+  const startedAtMs = Math.min(
+    endedAtMs - durationSeconds * 1000,
+    Math.round(session.startedAt || endedAtMs - durationSeconds * 1000)
+  );
+  const weekKey = getCurrentIsoWeekKey(new Date(endedAtMs));
+  const dailyDateKey = getTodayUtcDateKey(new Date(endedAtMs));
   const safeName = resolveVerifiedDisplayName(user, "Student");
-  const safeSubject = sanitizeSafeLabel(subject, "Focused Study", 60);
+  const safeSubject = sanitizeSafeLabel(session.subject || "Focused Study", "Focused Study", 60);
   const validAvatar = sanitizeAvatarUrl(user.photoURL) ?? null;
-  const currentWeekKey = getCurrentIsoWeekKey();
   const safeStreak = Math.max(0, Math.min(3650, Math.round(streakDays)));
+  const shardId = SHARD_IDS[Math.floor(Math.random() * SHARD_IDS.length)]!;
 
   try {
     const [{ db }, { doc, runTransaction, serverTimestamp }] = await Promise.all([
       import("@/lib/firebase"),
       import("firebase/firestore"),
     ]);
-    const ref = doc(db, "studio_leaderboard", user.uid);
+
+    const sessRef = doc(db, "studio_sessions", sessionDocId);
+    const shardRef = doc(db, "studio_metrics", shardId);
+    const boardRef = doc(db, "studio_leaderboard", user.uid);
+
+    let wasDuplicate = false;
+
     await runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      const curr = snap.exists()
-        ? (snap.data() as {
-            totalMinutes?: number;
-            sessionsCount?: number;
-            weeklyMinutes?: number;
-            weeklySessions?: number;
-            weekKey?: string;
-          })
-        : null;
-      const prevTotal = Number(curr?.totalMinutes) || 0;
-      const prevCount = Number(curr?.sessionsCount) || 0;
-      const sameWeek = curr?.weekKey === currentWeekKey;
-      const prevWeeklyMins = sameWeek ? Number(curr?.weeklyMinutes) || 0 : 0;
-      const prevWeeklySess = sameWeek ? Number(curr?.weeklySessions) || 0 : 0;
+      const [sessSnap, shardSnap, boardSnap] = await Promise.all([
+        tx.get(sessRef),
+        tx.get(shardRef),
+        shareToLeaderboard ? tx.get(boardRef) : Promise.resolve(null),
+      ]);
 
-      const nextTotal = snap.exists()
-        ? Math.min(prevTotal + 1440, Math.max(prevTotal + clampedMins, Math.round(fallbackTotalMinutes)))
-        : Math.min(1440, Math.max(clampedMins, Math.round(fallbackTotalMinutes)));
+      if (sessSnap.exists()) {
+        wasDuplicate = true;
+        return;
+      }
 
-      const nextCount = snap.exists()
-        ? Math.min(prevCount + 5, Math.max(prevCount + 1, Math.round(fallbackSessionsCount)))
-        : Math.min(5, Math.max(1, Math.round(fallbackSessionsCount)));
+      const stamp = serverTimestamp();
 
-      const nextWeeklyMins = Math.min(prevWeeklyMins + 1440, prevWeeklyMins + clampedMins);
-      const nextWeeklySess = Math.min(prevWeeklySess + 5, prevWeeklySess + 1);
-
-      tx.set(ref, {
+      tx.set(sessRef, {
         uid: user.uid,
-        displayName: safeName,
-        avatar: validAvatar,
-        totalMinutes: nextTotal,
-        sessionsCount: nextCount,
-        weeklyMinutes: nextWeeklyMins,
-        weeklySessions: nextWeeklySess,
-        weekKey: currentWeekKey,
-        streakDays: safeStreak,
-        lastSessionMinutes: clampedMins,
-        lastSubject: safeSubject,
-        lastMode: mode,
-        updatedAt: serverTimestamp(),
+        sessionId,
+        shardId,
+        startedAtMs,
+        endedAtMs,
+        durationSeconds,
+        creditedMinutes,
+        mode: session.mode,
+        subject: safeSubject,
+        weekKey,
+        dateKey: dailyDateKey,
+        createdAt: stamp,
       });
+
+      const currMetric = shardSnap.exists()
+        ? (shardSnap.data() as Partial<StudioCommunityStats>)
+        : {};
+      tx.set(shardRef, {
+        uniqueUsers: Number(currMetric.uniqueUsers) || 0,
+        totalSessions: (Number(currMetric.totalSessions) || 0) + 1,
+        totalMinutes: (Number(currMetric.totalMinutes) || 0) + creditedMinutes,
+        lastEventKind: "session",
+        lastEventUid: user.uid,
+        lastSessionDocId: sessionDocId,
+        updatedAt: stamp,
+      });
+
+      if (shareToLeaderboard) {
+        const prev =
+          boardSnap && boardSnap.exists()
+            ? (boardSnap.data() as {
+                totalMinutes?: number;
+                sessionsCount?: number;
+                weeklyMinutes?: number;
+                weeklySessions?: number;
+                weekKey?: string;
+                dailyDateKey?: string;
+                dailyMinutes?: number;
+                dailySessions?: number;
+              })
+            : null;
+        const prevTotal = Number(prev?.totalMinutes) || 0;
+        const prevCount = Number(prev?.sessionsCount) || 0;
+        const sameWeek = prev?.weekKey === weekKey;
+        const sameDay = prev?.dailyDateKey === dailyDateKey;
+
+        tx.set(boardRef, {
+          uid: user.uid,
+          displayName: safeName,
+          avatar: validAvatar,
+          totalMinutes: prevTotal + creditedMinutes,
+          sessionsCount: prevCount + 1,
+          weeklyMinutes: (sameWeek ? Number(prev?.weeklyMinutes) || 0 : 0) + creditedMinutes,
+          weeklySessions: (sameWeek ? Number(prev?.weeklySessions) || 0 : 0) + 1,
+          weekKey,
+          dailyDateKey,
+          dailyMinutes: (sameDay ? Number(prev?.dailyMinutes) || 0 : 0) + creditedMinutes,
+          dailySessions: (sameDay ? Number(prev?.dailySessions) || 0 : 0) + 1,
+          streakDays: safeStreak,
+          lastSessionDocId: sessionDocId,
+          lastSessionMinutes: creditedMinutes,
+          lastSubject: safeSubject,
+          lastMode: session.mode,
+          updatedAt: stamp,
+        });
+      }
     });
 
-    delete leaderboardCache.weekly;
-    delete leaderboardCache["all-time"];
-    return true;
+    if (wasDuplicate) {
+      return { ok: true, duplicate: true, leaderboardUpdated: false };
+    }
+
+    try {
+      localStorage.removeItem(METRICS_CACHE_KEY);
+    } catch {}
+    if (shareToLeaderboard) {
+      delete leaderboardCache.weekly;
+      delete leaderboardCache["all-time"];
+    }
+    return { ok: true, duplicate: false, leaderboardUpdated: shareToLeaderboard };
   } catch (err) {
-    console.warn("Leaderboard post failed:", err);
-    return false;
+    noteQuotaError(err);
+    const code = (err as { code?: string })?.code || "";
+    console.warn("Session commit failed:", err);
+    return {
+      ok: false,
+      error:
+        code === "permission-denied"
+          ? "Session could not be verified (daily limit, cooldown, or invalid clock)."
+          : "Could not reach database. Kept safely in local workspace.",
+    };
   }
 }
 
-/** Read top 25 participants for the selected timeframe (unlocked only for signed-in users). */
+export interface LeaderboardFetchResult {
+  entries: LeaderboardEntry[];
+  error?: string;
+}
+
+/**
+ * Read top 25 participants for the selected timeframe (authenticated users only).
+ * Weekly view filters `where("weekKey", "==", currentWeekKey)` BEFORE sorting and limiting.
+ */
 export async function fetchLeaderboardEntries(
   forceRefresh = false,
   limitCount = 25,
   timeframe: LeaderboardTimeframe = "weekly"
 ): Promise<LeaderboardEntry[]> {
-  if (!isOnlineBrowser()) return [];
+  if (!isOnlineBrowser() || isQuotaPaused()) return [];
   const boundedLimit = Math.max(1, Math.min(30, limitCount));
   const cached = leaderboardCache[timeframe];
   if (
@@ -486,69 +733,68 @@ export async function fetchLeaderboardEntries(
   }
 
   try {
-    const [{ db }, { collection, getDocs, limit, orderBy, query }] =
+    const [{ db }, { collection, getDocs, limit, orderBy, query, where }] =
       await Promise.all([
         import("@/lib/firebase"),
         import("firebase/firestore"),
       ]);
-    const orderField = timeframe === "weekly" ? "weeklyMinutes" : "totalMinutes";
-    const q = query(
-      collection(db, "studio_leaderboard"),
-      orderBy(orderField, "desc"),
-      limit(boundedLimit)
-    );
-    const snap = await getDocs(q);
     const currentWeekKey = getCurrentIsoWeekKey();
+    const q =
+      timeframe === "weekly"
+        ? query(
+            collection(db, "studio_leaderboard"),
+            where("weekKey", "==", currentWeekKey),
+            orderBy("weeklyMinutes", "desc"),
+            limit(boundedLimit)
+          )
+        : query(
+            collection(db, "studio_leaderboard"),
+            orderBy("totalMinutes", "desc"),
+            limit(boundedLimit)
+          );
+
+    const snap = await getDocs(q);
     const entries: LeaderboardEntry[] = [];
     snap.forEach((docSnap) => {
-      const d = docSnap.data() as {
-        uid?: string;
-        displayName?: string;
-        avatar?: string | null;
-        totalMinutes?: number;
-        sessionsCount?: number;
-        weeklyMinutes?: number;
-        weeklySessions?: number;
-        weekKey?: string;
-        streakDays?: number;
-        lastSessionMinutes?: number;
-        lastSubject?: string;
-        lastMode?: TimerMode;
-        updatedAt?: { toMillis?: () => number };
-      };
-      const entryWeekKey = typeof d.weekKey === "string" ? d.weekKey : currentWeekKey;
-      const activeWeeklyMins = entryWeekKey === currentWeekKey ? Number(d.weeklyMinutes) || 0 : 0;
-      const activeWeeklySess = entryWeekKey === currentWeekKey ? Number(d.weeklySessions) || 0 : 0;
-      if (timeframe === "weekly" && entryWeekKey !== currentWeekKey) {
-        return;
-      }
+      const d = docSnap.data() as Record<string, unknown>;
+      const updatedAt = d.updatedAt as { toMillis?: () => number } | undefined;
       entries.push({
-        uid: d.uid || docSnap.id,
+        uid: (typeof d.uid === "string" && d.uid) || docSnap.id,
         displayName: cleanText(d.displayName, 40) || "Student",
         avatar: sanitizeAvatarUrl(d.avatar) ?? null,
         totalMinutes: Number(d.totalMinutes) || 0,
         sessionsCount: Number(d.sessionsCount) || 0,
-        weeklyMinutes: activeWeeklyMins,
-        weeklySessions: activeWeeklySess,
-        weekKey: entryWeekKey,
+        weeklyMinutes: Number(d.weeklyMinutes) || 0,
+        weeklySessions: Number(d.weeklySessions) || 0,
+        weekKey: typeof d.weekKey === "string" ? d.weekKey : currentWeekKey,
+        dailyDateKey: typeof d.dailyDateKey === "string" ? d.dailyDateKey : "",
+        dailyMinutes: Number(d.dailyMinutes) || 0,
+        dailySessions: Number(d.dailySessions) || 0,
         streakDays: Number(d.streakDays) || 0,
+        lastSessionDocId: typeof d.lastSessionDocId === "string" ? d.lastSessionDocId : "",
         lastSessionMinutes: Number(d.lastSessionMinutes) || 0,
-        lastSubject: d.lastSubject || "Focused Study",
-        lastMode: d.lastMode || "pomodoro",
-        updatedAtMs: d.updatedAt?.toMillis?.() ?? 0,
+        lastSubject:
+          typeof d.lastSubject === "string" ? d.lastSubject : "Focused Study",
+        lastMode: (d.lastMode as TimerMode) || "pomodoro",
+        updatedAtMs: updatedAt?.toMillis?.() ?? 0,
       });
     });
     leaderboardCache[timeframe] = { fetchedAt: Date.now(), entries };
     return entries;
   } catch (err) {
-    console.warn("Leaderboard query skipped:", err);
+    noteQuotaError(err);
+    console.warn("Leaderboard query failed:", err);
     return [];
   }
 }
 
-/** Let a signed-in user remove their row from the public leaderboard anytime. */
-export async function removeLeaderboardEntry(uid: string): Promise<void> {
-  if (!isOnlineBrowser() || !uid) return;
+/** Delete user's leaderboard entry explicitly returning success or failure. */
+export async function removeLeaderboardEntry(
+  uid: string
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isOnlineBrowser() || !uid) {
+    return { ok: false, error: "Not signed in." };
+  }
   try {
     const [{ db }, { deleteDoc, doc }] = await Promise.all([
       import("@/lib/firebase"),
@@ -557,7 +803,87 @@ export async function removeLeaderboardEntry(uid: string): Promise<void> {
     await deleteDoc(doc(db, "studio_leaderboard", uid));
     delete leaderboardCache.weekly;
     delete leaderboardCache["all-time"];
+    return { ok: true };
   } catch (err) {
+    noteQuotaError(err);
+    const code = (err as { code?: string })?.code || "";
     console.warn("Could not remove leaderboard entry:", err);
+    return {
+      ok: false,
+      error:
+        code === "permission-denied"
+          ? "Permission denied removing leaderboard entry."
+          : "Could not reach Firestore to remove leaderboard entry.",
+    };
+  }
+}
+
+/**
+ * Self-service complete account and Study Studio cloud data deletion:
+ * removes `studio_leaderboard/{uid}`, `studio_profiles/{uid}`, all user `studio_sessions`
+ * documents, local per-UID keys, and deletes the Firebase Auth account.
+ */
+export async function deleteAccountAndCloudData(uid: string): Promise<{
+  ok: boolean;
+  requiresRecentLogin?: boolean;
+  error?: string;
+}> {
+  if (!isOnlineBrowser() || !uid) {
+    return { ok: false, error: "Sign in first to delete cloud account data." };
+  }
+  try {
+    const [
+      { auth, db },
+      { collection, deleteDoc, doc, getDocs, limit, query, where, writeBatch },
+    ] = await Promise.all([
+      import("@/lib/firebase"),
+      import("firebase/firestore"),
+    ]);
+
+    await Promise.all([
+      deleteDoc(doc(db, "studio_leaderboard", uid)),
+      deleteDoc(doc(db, "studio_profiles", uid)),
+    ]);
+
+    const sessQ = query(
+      collection(db, "studio_sessions"),
+      where("uid", "==", uid),
+      limit(200)
+    );
+    const sessSnap = await getDocs(sessQ);
+    if (!sessSnap.empty) {
+      const batch = writeBatch(db);
+      sessSnap.docs.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+
+    delete leaderboardCache.weekly;
+    delete leaderboardCache["all-time"];
+
+    if (auth.currentUser && auth.currentUser.uid === uid) {
+      try {
+        await auth.currentUser.delete();
+      } catch (authErr) {
+        const code = (authErr as { code?: string })?.code || "";
+        if (code === "auth/requires-recent-login") {
+          return {
+            ok: false,
+            requiresRecentLogin: true,
+            error:
+              "Your cloud profile, sessions, and leaderboard row were deleted. Re-authenticate with Google once to remove your Auth login record.",
+          };
+        }
+        throw authErr;
+      }
+    }
+
+    return { ok: true };
+  } catch (err) {
+    noteQuotaError(err);
+    console.warn("Account deletion failed:", err);
+    return {
+      ok: false,
+      error: "Could not complete cloud deletion right now. Email parthkhansali@gmail.com for manual removal.",
+    };
   }
 }

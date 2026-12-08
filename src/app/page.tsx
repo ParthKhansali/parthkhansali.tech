@@ -56,7 +56,7 @@ const ribbonB = [
 ];
 
 const stats = [
-  { value: 5, label: "Projects built", prefix: "" },
+  { value: 6, label: "Projects built", prefix: "" },
   { value: 1, label: "Flagship with users", prefix: "" },
   { value: 3, label: "In progress", prefix: "" },
   { value: 1000, label: "Students on GEHU Connect", prefix: "~" },

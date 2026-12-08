@@ -2,12 +2,14 @@
 
 import { useMemo, useSyncExternalStore } from "react";
 import { getLocalDateKey } from "@/lib/studio/studyScience";
+import type { DailyArchiveMap } from "@/lib/studio/useStudioStoreHelpers";
 import type { StudySessionLog } from "@/types/studio";
 
 const subscribeNoop = () => () => {};
 
 interface StatsMiniWidgetProps {
   logs: StudySessionLog[];
+  dailyArchive?: DailyArchiveMap;
   liveActiveSeconds: number;
   dailyGoalMinutes: number;
   width?: number;
@@ -18,6 +20,7 @@ interface StatsMiniWidgetProps {
 
 export function StatsMiniWidget({
   logs,
+  dailyArchive,
   liveActiveSeconds,
   dailyGoalMinutes,
   width = 240,
@@ -40,14 +43,19 @@ export function StatsMiniWidget({
     }
     const todayKey = getLocalDateKey();
     const todayLogs = logs.filter((l) => l.dateKey === todayKey);
-    const loggedTodaySeconds = todayLogs.reduce(
-      (sum, l) => sum + l.durationSeconds,
-      0
-    );
+    const archivedToday = dailyArchive?.[todayKey];
+    const loggedTodaySeconds =
+      (archivedToday?.seconds ?? 0) +
+      todayLogs.reduce((sum, l) => sum + l.durationSeconds, 0);
     const totalTodaySeconds = loggedTodaySeconds + liveActiveSeconds;
 
-    // Streak calculation
+    // Streak calculation (includes folded dailyArchive days)
     const uniqueDays = new Set(logs.map((l) => l.dateKey));
+    if (dailyArchive) {
+      for (const [day, entry] of Object.entries(dailyArchive)) {
+        if (entry && entry.seconds > 0) uniqueDays.add(day);
+      }
+    }
     if (totalTodaySeconds >= 60) uniqueDays.add(todayKey);
     let streak = 0;
     const cursor = new Date();
@@ -72,11 +80,11 @@ export function StatsMiniWidget({
 
     return {
       todayLabel: `${String(hrs).padStart(2, "0")}h ${String(mins).padStart(2, "0")}m`,
-      blocksToday: todayLogs.length,
+      blocksToday: todayLogs.length + (archivedToday?.sessions ?? 0),
       streak,
       goalPct,
     };
-  }, [isClient, logs, liveActiveSeconds, dailyGoalMinutes]);
+  }, [isClient, logs, dailyArchive, liveActiveSeconds, dailyGoalMinutes]);
 
   return (
     <div className="flex flex-col gap-1.5 text-xs">

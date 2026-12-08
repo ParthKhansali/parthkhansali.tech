@@ -118,11 +118,11 @@ export const notes: EngineeringNote[] = [
     summary:
       "How Study Studio at /pomodoro/ runs drift-free timers, stores gigabytes of user videos/audio/fonts in browser IndexedDB, and syncs ~1,500 daily users inside Firestore's free Spark tier.",
     published: "2026-12-07T18:25:00+05:30",
-    updated: "2026-12-07T18:25:00+05:30",
+    updated: "2026-12-08T07:10:00+05:30",
     readingTime: "5 min read",
     projectSlug: "study-studio",
     projectName: "Study Studio",
-    tags: ["Next.js 16", "IndexedDB", "Web Audio", "Firebase Spark", "AEO"],
+    tags: ["Next.js", "IndexedDB", "Web Audio", "Firebase Spark", "AEO"],
     sections: [
       {
         heading: "1. Why setInterval alone ruins 24-hour study timers",
@@ -145,10 +145,10 @@ export const notes: EngineeringNote[] = [
         ],
       },
       {
-        heading: "4. Keeping multi-user sync & leaderboards free on Firebase Spark",
+        heading: "4. Conflict-safe multi-device sync, anti-cheat rules & free-tier resilience",
         paragraphs: [
-          "Signed-in Google accounts can sync settings, tasks, quotes, and session logs across devices without opening expensive realtime `onSnapshot` listeners. `cloudSync.ts` performs a single `getDoc` read on sign-in, debounces writes by 30 seconds gated by a JSON fingerprint hash, caps workspace docs cleanly under 96 KB, and aggregates community totals across 4 cached shards (`studio_metrics`).",
-          "Server-side `firestore.rules` enforce monotonic anti-cheat bounds on weekly leaderboard deltas (`<= 1440` minutes and `<= 5` sessions per update), verify Google token display names against impersonation, restrict avatar URLs strictly to `googleusercontent.com`, and reject list scraping via `request.query.limit <= 30`.",
+          "Signed-in Google accounts sync preferences, notes, tasks, quotes, and study logs across devices without expensive realtime listeners. Cloud writes are gated until initial UID hydration succeeds, conflicts resolve through optimistic revision transactions merging unique session IDs and tasks cleanly, and detailed logs beyond 420 fold into compact dailyArchive summaries instead of truncating long-term heatmaps.",
+          "Server-side firestore.rules and atomic write batches bind every counter and leaderboard change strictly to real events: studio_registrations/{uid} deduplicates unique learner counts once per account, studio_sessions/{uid}_{sessionId} enforces timestamp/duration bounds and replay protection, studio_leaderboard stays opt-in off by default with daily self-reported limits (<= 1440 minutes and <= 48 sessions/day) plus weekKey-first cohort queries, and guest community counters share a 15-minute localStorage cache paired with a 30-minute offline circuit breaker if Spark quotas pause.",
         ],
       },
     ],
@@ -163,7 +163,7 @@ export const notes: EngineeringNote[] = [
       },
       {
         q: "What gets synced when I sign in with Google?",
-        a: "Only compact JSON studio settings, tasks, quotes, and study logs (under 96 KB) sync to Firestore studio_profiles on a 30-second dirty-hash debounce, plus optional weekly and all-time study totals on studio_leaderboard.",
+        a: "Only compact JSON settings, tasks, notes, quotes, and study logs (or dailyArchive summaries past 420 sessions, kept under 96 KB) sync per UID via optimistic revision transactions. Public leaderboard participation in studio_leaderboard is opt-in (off by default) and can be deleted anytime alongside full self-service account removal.",
       },
     ],
     takeaway:

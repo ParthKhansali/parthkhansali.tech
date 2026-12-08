@@ -89,12 +89,15 @@ export default function LoungePage() {
       if (wasRedirect) setModalOpen(true);
     });
 
-    // Listen to Firebase auth changes if available
+    let unsubAuth: (() => void) | undefined;
     import("@/lib/firebase")
       .then(({ auth }) => {
-        import("firebase/auth").then(({ onAuthStateChanged }) => {
-          onAuthStateChanged(auth, (u) => {
-            if (u && active) {
+        if (!active) return;
+        return import("firebase/auth").then(({ onAuthStateChanged }) => {
+          if (!active) return;
+          unsubAuth = onAuthStateChanged(auth, (u) => {
+            if (!active) return;
+            if (u) {
               const mapped: LoungeUser = {
                 uid: u.uid,
                 displayName: u.displayName || "Google User",
@@ -103,6 +106,8 @@ export default function LoungePage() {
               };
               setCurrentUser(mapped);
               saveUserSession(mapped);
+            } else {
+              setCurrentUser(null);
             }
           });
         });
@@ -111,6 +116,7 @@ export default function LoungePage() {
 
     return () => {
       active = false;
+      unsubAuth?.();
     };
   }, []);
 

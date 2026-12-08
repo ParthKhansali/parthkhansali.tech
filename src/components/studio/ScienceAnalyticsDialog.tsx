@@ -5,6 +5,7 @@ import { NumericDraftInput } from "@/components/studio/NumericDraftInput";
 import { StudioDialog } from "@/components/studio/StudioDialog";
 import { CompanionEmptyState } from "@/components/studio/StudioStates";
 import { getLocalDateKey, STUDY_SCIENCE_CARDS } from "@/lib/studio/studyScience";
+import type { DailyArchiveMap } from "@/lib/studio/useStudioStoreHelpers";
 import type { CompanionId, StudySessionLog, TimerMode } from "@/types/studio";
 
 const subscribeNoop = () => () => {};
@@ -13,6 +14,7 @@ interface ScienceAnalyticsDialogProps {
   open: boolean;
   onClose: () => void;
   logs: StudySessionLog[];
+  dailyArchive?: DailyArchiveMap;
   dailyGoalMinutes: number;
   companionId: CompanionId;
   customCompanionUrl: string | null;
@@ -24,6 +26,7 @@ export function ScienceAnalyticsDialog({
   open,
   onClose,
   logs,
+  dailyArchive,
   dailyGoalMinutes,
   companionId,
   customCompanionUrl,
@@ -46,6 +49,16 @@ export function ScienceAnalyticsDialog({
     const byDate = new Map<string, number>();
     const bySubject = new Map<string, number>();
     let totalSec = 0;
+    let totalSessionsCount = logs.length;
+
+    if (dailyArchive) {
+      for (const [day, entry] of Object.entries(dailyArchive)) {
+        if (!entry) continue;
+        totalSec += entry.seconds || 0;
+        totalSessionsCount += entry.sessions || 0;
+        byDate.set(day, (byDate.get(day) ?? 0) + (entry.seconds || 0));
+      }
+    }
 
     for (const log of logs) {
       totalSec += log.durationSeconds;
@@ -74,12 +87,12 @@ export function ScienceAnalyticsDialog({
 
     return {
       totalHours: (totalSec / 3600).toFixed(1),
-      totalSessions: logs.length,
+      totalSessions: totalSessionsCount,
       cells,
       subjects,
       recentLogs: [...logs].reverse().slice(0, 8),
     };
-  }, [isClient, logs]);
+  }, [isClient, logs, dailyArchive]);
 
   return (
     <StudioDialog

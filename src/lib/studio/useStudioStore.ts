@@ -13,9 +13,11 @@ import {
 import {
   buildSyncStateSnapshot,
   computeFocusStreakDays,
+  deleteAccountAndCloudData,
+  ensureRegisteredLearnerMetric,
   fetchCloudStudioProfile,
-  incrementStudioCommunityMetrics,
-  postLeaderboardSession,
+  getQuotaPauseRemainingMinutes,
+  recordVerifiedStudioSession,
   removeLeaderboardEntry,
   saveCloudStudioProfile,
   trackStudioEvent,
@@ -41,6 +43,8 @@ import {
   getLocalDateKey,
 } from "@/lib/studio/studyScience";
 import {
+  foldExcessLogsIntoArchive,
+  mergeStudioStates,
   safeParseState,
   STUDIO_STORAGE_KEY,
   studioStorageKeyForUser,
@@ -118,7 +122,7 @@ export function useStudioStore() {
   const [authBusy, setAuthBusy] = useState(false);
   const [syncStatus, setSyncStatus] = useState<"local" | "syncing" | "synced" | "error">("local");
   const [lastSyncedAtMs, setLastSyncedAtMs] = useState<number | null>(null);
-  const [shareToLeaderboard, setShareToLeaderboard] = useState(true);
+  const [shareToLeaderboard, setShareToLeaderboard] = useState(false);
 
   const [mediaAssets, setMediaAssets] = useState<MediaAssetMeta[]>([]);
   const [customFont, setCustomFont] = useState<CustomFontMeta | null>(null);
@@ -134,6 +138,9 @@ export function useStudioStore() {
   const shareToLeaderboardRef = useRef(shareToLeaderboard);
   const lastSyncedFingerprintRef = useRef<string>("");
   const hydratingCloudUidRef = useRef<string | null>(null);
+  const cloudHydratedUidRef = useRef<string | null>(null);
+  const cloudRevisionRef = useRef<number | null>(null);
+  const authEpochRef = useRef<number>(0);
   const syncTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -185,67 +192,101 @@ export function useStudioStore() {
     }, 1200);
   }, []);
 
+  const clearPendingSyncTimer = useCallback(() => {
+    if (syncTimerRef.current) {
+      window.clearTimeout(syncTimerRef.current);
+      syncTimerRef.current = null;
+    }
+  }, []);
+
   const hydrateUserCloud = useCallback(
     async (targetUser: LoungeUser) => {
       if (!targetUser?.uid || hydratingCloudUidRef.current === targetUser.uid) {
         return;
       }
+      const epoch = authEpochRef.current;
       hydratingCloudUidRef.current = targetUser.uid;
       setSyncStatus("syncing");
       try {
-        // Load any saved per-user local cache first before remote read
+        // Read only this UID's isolated local cache (never guest STUDIO_STORAGE_KEY into existing accounts).
         const uidKey = studioStorageKeyForUser(targetUser.uid);
         const uidLocalRaw = window.localStorage.getItem(uidKey);
-        const baselineState = uidLocalRaw
-          ? safeParseState(uidLocalRaw)
-          : stateRef.current;
+        const uidLocalState = uidLocalRaw ? safeParseState(uidLocalRaw) : null;
 
         const lookup = await fetchCloudStudioProfile(targetUser.uid);
+        // Abort cleanly if account changed or signed out while awaiting network.
+        if (epoch !== authEpochRef.current || userRef.current?.uid !== targetUser.uid) {
+          return;
+        }
+
         if (lookup.status === "found") {
           const cloud = lookup.profile;
-          const mergedLogs =
-            cloud.state.logs.length >= baselineState.logs.length
-              ? cloud.state.logs
-              : baselineState.logs;
-          const nextState: StudioPersistedState = {
-            ...cloud.state,
-            logs: mergedLogs,
-          };
+          const nextState = uidLocalState
+            ? mergeStudioStates(cloud.state, uidLocalState)
+            : cloud.state;
+          const remoteFingerprint = buildSyncStateSnapshot(cloud.state).fingerprint;
+          cloudRevisionRef.current = cloud.revision;
+          cloudHydratedUidRef.current = targetUser.uid;
+          lastSyncedFingerprintRef.current = remoteFingerprint;
+
           setState(nextState);
           setShareToLeaderboard(cloud.shareToLeaderboard);
-          lastSyncedFingerprintRef.current =
-            buildSyncStateSnapshot(nextState).fingerprint;
+          shareToLeaderboardRef.current = cloud.shareToLeaderboard;
           setSyncStatus("synced");
           setLastSyncedAtMs(cloud.updatedAtMs || Date.now());
           try {
             window.localStorage.setItem(uidKey, JSON.stringify(nextState));
           } catch {}
+          void ensureRegisteredLearnerMetric(targetUser.uid);
         } else if (lookup.status === "missing") {
-          // Brand new account: seed cloud state from current workspace (1 write) + record unique user
-          const seededOk = await saveCloudStudioProfile(
-            targetUser.uid,
-            baselineState,
-            true
-          );
-          void incrementStudioCommunityMetrics({
+          // Brand new cloud account: preserve opt-out leaderboard default (`false`) and seed once.
+          const seedState = uidLocalState ?? stateRef.current;
+          setShareToLeaderboard(false);
+          shareToLeaderboardRef.current = false;
+
+          const seedResult = await saveCloudStudioProfile({
             uid: targetUser.uid,
-            isNewRegisteredUser: true,
-            completedMinutes: 0,
+            state: seedState,
+            shareToLeaderboard: false,
+            expectedRevision: null,
           });
-          setShareToLeaderboard(true);
-          lastSyncedFingerprintRef.current = seededOk
-            ? buildSyncStateSnapshot(baselineState).fingerprint
-            : "";
-          setSyncStatus(seededOk ? "synced" : "error");
-          if (seededOk) setLastSyncedAtMs(Date.now());
+          if (epoch !== authEpochRef.current || userRef.current?.uid !== targetUser.uid) {
+            return;
+          }
+
+          if (seedResult.ok) {
+            const committedState = seedResult.mergedState ?? seedState;
+            cloudRevisionRef.current = seedResult.revision ?? 1;
+            cloudHydratedUidRef.current = targetUser.uid;
+            lastSyncedFingerprintRef.current =
+              buildSyncStateSnapshot(committedState).fingerprint;
+            if (seedResult.mergedState) {
+              setState(seedResult.mergedState);
+            }
+            try {
+              window.localStorage.setItem(uidKey, JSON.stringify(committedState));
+            } catch {}
+            setSyncStatus("synced");
+            setLastSyncedAtMs(Date.now());
+            void ensureRegisteredLearnerMetric(targetUser.uid);
+          } else {
+            setSyncStatus("error");
+          }
         } else {
-          // Transient error or offline: never overwrite cloud data or inflate unique user counters.
+          // Offline, error, or quota pause: keep local UID cache active without enabling destructive cloud writes.
+          if (uidLocalState) {
+            setState(uidLocalState);
+          }
           setSyncStatus("error");
         }
       } catch {
-        setSyncStatus("error");
+        if (epoch === authEpochRef.current) {
+          setSyncStatus("error");
+        }
       } finally {
-        hydratingCloudUidRef.current = null;
+        if (hydratingCloudUidRef.current === targetUser.uid) {
+          hydratingCloudUidRef.current = null;
+        }
       }
     },
     []
@@ -253,7 +294,11 @@ export function useStudioStore() {
 
   const flushCloudSync = useCallback(async (overrideState?: StudioPersistedState) => {
     const activeUser = userRef.current;
-    if (!activeUser?.uid) return false;
+    const epoch = authEpochRef.current;
+    // Never write to cloud until initial cloud hydration for this UID has succeeded.
+    if (!activeUser?.uid || cloudHydratedUidRef.current !== activeUser.uid) {
+      return false;
+    }
     const targetState = overrideState ?? stateRef.current;
     const { fingerprint } = buildSyncStateSnapshot(targetState);
     if (fingerprint === lastSyncedFingerprintRef.current && !overrideState) {
@@ -261,20 +306,80 @@ export function useStudioStore() {
       return true;
     }
     setSyncStatus("syncing");
-    const ok = await saveCloudStudioProfile(
-      activeUser.uid,
-      targetState,
-      shareToLeaderboardRef.current
-    );
-    if (ok) {
-      lastSyncedFingerprintRef.current = fingerprint;
+    const result = await saveCloudStudioProfile({
+      uid: activeUser.uid,
+      state: targetState,
+      shareToLeaderboard: shareToLeaderboardRef.current,
+      expectedRevision: cloudRevisionRef.current,
+    });
+    if (epoch !== authEpochRef.current || userRef.current?.uid !== activeUser.uid) {
+      return false;
+    }
+    if (result.ok) {
+      if (typeof result.revision === "number") {
+        cloudRevisionRef.current = result.revision;
+      }
+      const committed = result.mergedState ?? targetState;
+      const committedFingerprint = buildSyncStateSnapshot(committed).fingerprint;
+      lastSyncedFingerprintRef.current = committedFingerprint;
+      if (result.mergedState && committedFingerprint !== fingerprint) {
+        setState(result.mergedState);
+        try {
+          window.localStorage.setItem(
+            studioStorageKeyForUser(activeUser.uid),
+            JSON.stringify(result.mergedState)
+          );
+        } catch {}
+      }
       setSyncStatus("synced");
       setLastSyncedAtMs(Date.now());
+      return true;
     } else {
       setSyncStatus("error");
+      return false;
     }
-    return ok;
   }, []);
+
+  // Switch workspace isolation cleanly on account change or sign-out
+  const applyAuthTransition = useCallback(
+    (nextUser: LoungeUser | null) => {
+      const prevUid = userRef.current?.uid ?? null;
+      const nextUid = nextUser?.uid ?? null;
+      if (prevUid === nextUid) {
+        if (
+          nextUser &&
+          cloudHydratedUidRef.current !== nextUser.uid &&
+          hydratingCloudUidRef.current !== nextUser.uid
+        ) {
+          void hydrateUserCloud(nextUser);
+        }
+        return;
+      }
+      authEpochRef.current += 1;
+      clearPendingSyncTimer();
+      cloudHydratedUidRef.current = null;
+      cloudRevisionRef.current = null;
+      hydratingCloudUidRef.current = null;
+      lastSyncedFingerprintRef.current = "";
+      userRef.current = nextUser;
+      setUser(nextUser);
+      setShareToLeaderboard(false);
+      shareToLeaderboardRef.current = false;
+
+      if (nextUser) {
+        const uidRaw = window.localStorage.getItem(studioStorageKeyForUser(nextUser.uid));
+        if (uidRaw) {
+          setState(safeParseState(uidRaw));
+        }
+        void hydrateUserCloud(nextUser);
+      } else {
+        const guestRaw = window.localStorage.getItem(STUDIO_STORAGE_KEY);
+        setState(safeParseState(guestRaw));
+        setSyncStatus("local");
+      }
+    },
+    [clearPendingSyncTimer, hydrateUserCloud]
+  );
 
   // Initial hydration from localStorage + IndexedDB + Auth restore (zero polling)
   useEffect(() => {
@@ -284,10 +389,9 @@ export function useStudioStore() {
     async function hydrate() {
       try {
         const savedUser = loadUserSession();
-        const activeKey = studioStorageKeyForUser(savedUser?.uid);
-        const storedRaw =
-          window.localStorage.getItem(activeKey) ??
-          window.localStorage.getItem(STUDIO_STORAGE_KEY);
+        const storedRaw = savedUser
+          ? window.localStorage.getItem(studioStorageKeyForUser(savedUser.uid))
+          : window.localStorage.getItem(STUDIO_STORAGE_KEY);
         const restored = safeParseState(storedRaw);
         const [assets, fontMeta] = await Promise.all([
           listMediaAssets().catch(() => [] as MediaAssetMeta[]),
@@ -297,7 +401,10 @@ export function useStudioStore() {
         setState(restored);
         setMediaAssets(assets);
         setCustomFont(fontMeta);
-        if (savedUser) setUser(savedUser);
+        if (savedUser) {
+          userRef.current = savedUser;
+          setUser(savedUser);
+        }
         setNowMs(Date.now());
         setBooting(false);
         setHydrated(true);
@@ -310,9 +417,8 @@ export function useStudioStore() {
 
         const redir = await completeGoogleRedirect();
         if (!cancelled && redir.user) {
-          setUser(redir.user);
           void trackStudioEvent("studio_signin");
-          void hydrateUserCloud(redir.user);
+          applyAuthTransition(redir.user);
         }
 
         const [{ auth }, { onAuthStateChanged }] = await Promise.all([
@@ -330,11 +436,9 @@ export function useStudioStore() {
               photoURL: sanitizeAvatarUrl(fbUser.photoURL) ?? null,
             };
             saveUserSession(mapped);
-            setUser(mapped);
-            void hydrateUserCloud(mapped);
+            applyAuthTransition(mapped);
           } else if (userRef.current) {
-            setUser(null);
-            setSyncStatus("local");
+            applyAuthTransition(null);
           }
         });
       } catch (err) {
@@ -351,12 +455,7 @@ export function useStudioStore() {
 
     const onExternalUserChange = (e: Event) => {
       const next = (e as CustomEvent<LoungeUser | null>).detail ?? null;
-      setUser(next);
-      if (next) {
-        void hydrateUserCloud(next);
-      } else {
-        setSyncStatus("local");
-      }
+      applyAuthTransition(next);
     };
     window.addEventListener("pk_lounge_user_changed", onExternalUserChange);
 
@@ -366,7 +465,7 @@ export function useStudioStore() {
       window.removeEventListener("pk_lounge_user_changed", onExternalUserChange);
       unsubAuth?.();
     };
-  }, [hydrateUserCloud]);
+  }, [applyAuthTransition, hydrateUserCloud]);
 
   // Persist lightweight JSON state locally + schedule low-frequency cloud save (30s debounce)
   useEffect(() => {
@@ -374,31 +473,23 @@ export function useStudioStore() {
     const key = studioStorageKeyForUser(user?.uid);
     try {
       window.localStorage.setItem(key, JSON.stringify(state));
-      if (!user) {
-        window.localStorage.setItem(STUDIO_STORAGE_KEY, JSON.stringify(state));
-      }
     } catch {
       // Binary assets live in IndexedDB
     }
 
-    if (!user?.uid) return;
+    if (!user?.uid || cloudHydratedUidRef.current !== user.uid) return;
     const { fingerprint } = buildSyncStateSnapshot(state);
     if (fingerprint === lastSyncedFingerprintRef.current) return;
 
-    if (syncTimerRef.current) {
-      window.clearTimeout(syncTimerRef.current);
-    }
+    clearPendingSyncTimer();
     syncTimerRef.current = window.setTimeout(() => {
       void flushCloudSync();
     }, 30_000);
 
     return () => {
-      if (syncTimerRef.current) {
-        window.clearTimeout(syncTimerRef.current);
-        syncTimerRef.current = null;
-      }
+      clearPendingSyncTimer();
     };
-  }, [state, hydrated, user, flushCloudSync]);
+  }, [state, hydrated, user, flushCloudSync, clearPendingSyncTimer]);
 
   // Flush unsynced edits cleanly if tab becomes hidden
   useEffect(() => {
@@ -575,8 +666,9 @@ export function useStudioStore() {
     ) => {
       if (durationSeconds < 10) return;
       const endedAt = Date.now();
+      const randSuffix = Math.random().toString(36).slice(2, 8);
       const entry: StudySessionLog = {
-        id: `log-${endedAt}`,
+        id: `log-${endedAt}-${randSuffix}`,
         dateKey: getLocalDateKey(new Date(endedAt)),
         startedAt: endedAt - durationSeconds * 1000,
         endedAt,
@@ -586,9 +678,15 @@ export function useStudioStore() {
         recallNote,
         zeigarnikHook,
       };
+      const folded = foldExcessLogsIntoArchive(
+        [...stateRef.current.logs, entry],
+        stateRef.current.dailyArchive,
+        420
+      );
       const nextState: StudioPersistedState = {
         ...stateRef.current,
-        logs: [...stateRef.current.logs, entry],
+        logs: folded.logs,
+        dailyArchive: folded.dailyArchive,
         tasks: stateRef.current.tasks.map((t) =>
           t.id === stateRef.current.activeTaskId
             ? { ...t, completedPomos: t.completedPomos + 1 }
@@ -606,37 +704,32 @@ export function useStudioStore() {
       const activeUser = userRef.current;
       if (activeUser?.uid) {
         void flushCloudSync(nextState);
-        void incrementStudioCommunityMetrics({
-          uid: activeUser.uid,
-          isNewRegisteredUser: false,
-          completedMinutes: sessionMinutes,
-        });
-        if (shareToLeaderboardRef.current && durationSeconds >= 60) {
-          const totalMins = Math.round(
-            nextState.logs.reduce((acc, l) => acc + (l.durationSeconds || 0), 0) / 60
-          );
-          void postLeaderboardSession({
+        if (durationSeconds >= 60) {
+          void recordVerifiedStudioSession({
             user: activeUser,
-            sessionMinutes,
-            subject: entry.subject,
-            mode,
-            fallbackTotalMinutes: totalMins,
-            fallbackSessionsCount: nextState.logs.length,
-            streakDays: computeFocusStreakDays(nextState.logs),
-          }).then((posted) => {
-            if (posted) {
+            session: entry,
+            shareToLeaderboard: shareToLeaderboardRef.current,
+            streakDays: computeFocusStreakDays(nextState.logs, nextState.dailyArchive),
+          }).then((res) => {
+            if (res.ok && res.leaderboardUpdated) {
               try {
                 window.localStorage.setItem(
                   `pk_studio_last_posted_${activeUser.uid}`,
                   entry.id
                 );
               } catch {}
+            } else if (!res.ok && getQuotaPauseRemainingMinutes() > 0) {
+              pushToast(
+                "Offline Local Mode",
+                `Database quota cooldown active (${getQuotaPauseRemainingMinutes()}m). Session saved in browser.`,
+                "warning"
+              );
             }
           });
         }
       }
     },
-    [flushCloudSync]
+    [flushCloudSync, pushToast]
   );
 
   const signInWithGoogle = useCallback(async () => {
@@ -644,9 +737,8 @@ export function useStudioStore() {
     try {
       const nextUser = await loginWithGoogle();
       if (nextUser) {
-        setUser(nextUser);
         void trackStudioEvent("studio_signin");
-        await hydrateUserCloud(nextUser);
+        applyAuthTransition(nextUser);
         pushToast(
           "Signed In",
           `Syncing studio settings for ${nextUser.displayName}.`,
@@ -656,32 +748,61 @@ export function useStudioStore() {
     } finally {
       setAuthBusy(false);
     }
-  }, [hydrateUserCloud, pushToast]);
+  }, [applyAuthTransition, pushToast]);
 
   const signOutUser = useCallback(async () => {
-    await flushCloudSync();
+    if (userRef.current?.uid && cloudHydratedUidRef.current === userRef.current.uid) {
+      await flushCloudSync();
+    }
     await logoutUser();
-    setUser(null);
-    setSyncStatus("local");
-    lastSyncedFingerprintRef.current = "";
-    const guestRaw = window.localStorage.getItem(STUDIO_STORAGE_KEY);
-    setState(safeParseState(guestRaw));
+    applyAuthTransition(null);
     pushToast("Signed Out", "Switched back to local browser workspace.", "info");
-  }, [flushCloudSync, pushToast]);
+  }, [applyAuthTransition, flushCloudSync, pushToast]);
 
   const toggleShareToLeaderboard = useCallback(
-    async (next: boolean) => {
+    async (next: boolean): Promise<{ ok: boolean; error?: string }> => {
+      const activeUser = userRef.current;
+      if (!activeUser?.uid) {
+        setShareToLeaderboard(false);
+        shareToLeaderboardRef.current = false;
+        return { ok: false, error: "Sign in first to change leaderboard visibility." };
+      }
+
+      if (!next) {
+        const removal = await removeLeaderboardEntry(activeUser.uid);
+        if (!removal.ok) {
+          pushToast(
+            "Removal Failed",
+            removal.error || "Could not remove your leaderboard row. Try again shortly.",
+            "warning"
+          );
+          return removal;
+        }
+      }
+
       setShareToLeaderboard(next);
       shareToLeaderboardRef.current = next;
-      const activeUser = userRef.current;
-      if (!activeUser?.uid) return;
-      await saveCloudStudioProfile(activeUser.uid, stateRef.current, next);
-      if (!next) {
-        await removeLeaderboardEntry(activeUser.uid);
-        pushToast("Leaderboard Private", "Removed your public ranking entry.", "info");
-      } else {
-        pushToast("Leaderboard Enabled", "Completed blocks will appear in rankings.", "info");
+
+      if (cloudHydratedUidRef.current === activeUser.uid) {
+        const saved = await saveCloudStudioProfile({
+          uid: activeUser.uid,
+          state: stateRef.current,
+          shareToLeaderboard: next,
+          expectedRevision: cloudRevisionRef.current,
+        });
+        if (saved.ok && typeof saved.revision === "number") {
+          cloudRevisionRef.current = saved.revision;
+        }
       }
+
+      pushToast(
+        next ? "Leaderboard Enabled" : "Leaderboard Private",
+        next
+          ? "Completed blocks (>= 1 min) will appear on the public leaderboard."
+          : "Removed your public ranking entry.",
+        "info"
+      );
+      return { ok: true };
     },
     [pushToast]
   );
@@ -696,44 +817,85 @@ export function useStudioStore() {
       pushToast("No Session Yet", "Complete at least 1 minute of focus first.", "warning");
       return false;
     }
-    const postedKey = `pk_studio_last_posted_${activeUser.uid}`;
-    try {
-      if (window.localStorage.getItem(postedKey) === eligible.id) {
-        pushToast(
-          "Already Shared",
-          "Your latest focus block is already posted to the board.",
-          "info"
-        );
-        return false;
-      }
-    } catch {}
-    const mins = Math.max(1, Math.round(eligible.durationSeconds / 60));
-    const totalMins = Math.round(
-      stateRef.current.logs.reduce((acc, l) => acc + (l.durationSeconds || 0), 0) / 60
-    );
-    const ok = await postLeaderboardSession({
+
+    const res = await recordVerifiedStudioSession({
       user: activeUser,
-      sessionMinutes: mins,
-      subject: eligible.subject,
-      mode: eligible.mode,
-      fallbackTotalMinutes: totalMins,
-      fallbackSessionsCount: stateRef.current.logs.length,
-      streakDays: computeFocusStreakDays(stateRef.current.logs),
+      session: eligible,
+      shareToLeaderboard: true,
+      streakDays: computeFocusStreakDays(stateRef.current.logs, stateRef.current.dailyArchive),
     });
-    if (ok) {
+
+    if (res.ok && res.leaderboardUpdated) {
+      const mins = Math.max(1, Math.round(eligible.durationSeconds / 60));
+      if (!shareToLeaderboardRef.current) {
+        setShareToLeaderboard(true);
+        shareToLeaderboardRef.current = true;
+        if (cloudHydratedUidRef.current === activeUser.uid) {
+          void saveCloudStudioProfile({
+            uid: activeUser.uid,
+            state: stateRef.current,
+            shareToLeaderboard: true,
+            expectedRevision: cloudRevisionRef.current,
+          }).then((saved) => {
+            if (saved.ok && typeof saved.revision === "number") {
+              cloudRevisionRef.current = saved.revision;
+            }
+          });
+        }
+      }
       try {
-        window.localStorage.setItem(postedKey, eligible.id);
+        window.localStorage.setItem(`pk_studio_last_posted_${activeUser.uid}`, eligible.id);
       } catch {}
       pushToast("Posted to Leaderboard", `Shared ${mins}m (${eligible.subject}).`, "celebrate");
-    } else {
-      pushToast(
-        "Leaderboard Sync Wait",
-        "Wait ~10s between posts or check your network before retrying.",
-        "warning"
-      );
+      return true;
     }
-    return ok;
+
+    pushToast(
+      res.duplicate ? "Already Recorded" : "Post Blocked",
+      res.error || "Could not post this session right now.",
+      res.duplicate ? "info" : "warning"
+    );
+    return false;
   }, [pushToast]);
+
+  const deleteAccountData = useCallback(async (): Promise<{
+    ok: boolean;
+    requiresRecentLogin?: boolean;
+    error?: string;
+  }> => {
+    const activeUser = userRef.current;
+    if (!activeUser?.uid) {
+      return { ok: false, error: "Not signed in." };
+    }
+    const uid = activeUser.uid;
+    authEpochRef.current += 1;
+    clearPendingSyncTimer();
+
+    const res = await deleteAccountAndCloudData(uid);
+    if (res.ok || res.requiresRecentLogin) {
+      try {
+        window.localStorage.removeItem(studioStorageKeyForUser(uid));
+        window.localStorage.removeItem(`pk_studio_last_posted_${uid}`);
+      } catch {}
+      await logoutUser().catch(() => undefined);
+      applyAuthTransition(null);
+      pushToast(
+        res.ok ? "Account Deleted" : "Cloud Data Deleted",
+        res.ok
+          ? "Your account, profile, sessions, and leaderboard entry have been removed."
+          : res.error || "Cloud records removed; sign in cleanly if deleting Auth login.",
+        res.ok ? "info" : "warning"
+      );
+      return res;
+    }
+
+    pushToast(
+      "Deletion Failed",
+      res.error || "Could not delete cloud data right now.",
+      "warning"
+    );
+    return res;
+  }, [applyAuthTransition, clearPendingSyncTimer, pushToast]);
 
   // Drift-free interval driving live clock, hourly marathon nudges, and countdown completion
   useEffect(() => {
@@ -1899,6 +2061,7 @@ export function useStudioStore() {
     syncNow: () => flushCloudSync(),
     toggleShareToLeaderboard,
     postLatestToLeaderboard,
+    deleteAccountData,
     timerMetrics,
     mediaAssets,
     customFont,
