@@ -7,8 +7,11 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
+
+const require = createRequire(import.meta.url);
 
 const BRAVE_PATH = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser";
 const CDP_PORT = Number(process.env.SEO_CDP_PORT || 9235);
@@ -210,7 +213,99 @@ async function cmdPublishDevto(slug, dryRun = false) {
     return;
   }
 
-  throw new Error("DEVTO_API_KEY missing in .env.local and browser sign-in required. Open https://dev.to/settings/extensions to generate one.");
+  // Fallback: publish cleanly through authenticated Brave CDP DEV.to session
+  const version = await ensureBraveCdp();
+  const browser = await connectWs(version.webSocketDebuggerUrl);
+  const { targetId } = await browser.call("Target.createTarget", { url: "https://dev.to/new" });
+  await sleep(3500);
+  const list = await fetchLocalJson(`http://127.0.0.1:${CDP_PORT}/json/list`);
+  const tab = list.find((t) => t.id === targetId);
+  if (!tab) throw new Error("DEV.to CDP tab missing");
+  const page = await connectWs(tab.webSocketDebuggerUrl);
+  await page.call("Page.enable");
+  await page.call("Runtime.enable");
+
+  const editorState = await page.evalJs(`return {
+    url: location.href,
+    hasTitle: Boolean(document.querySelector('#article-form-title, textarea[placeholder*="title" i]')),
+    hasBody: Boolean(document.querySelector('#article_body_markdown, textarea[placeholder*="content" i]'))
+  };`);
+  if (!editorState.hasTitle || !editorState.hasBody) {
+    page.close();
+    browser.close();
+    throw new Error(`DEV.to editor unavailable (${editorState.url}). Ensure DEV.to is signed in.`);
+  }
+
+  // Open Advanced Post Options so the canonical URL input mounts
+  await page.evalJs(`
+    const optBtn = document.querySelector("#post-options-btn") ||
+      Array.from(document.querySelectorAll("button")).find((b) =>
+        /advanced post options|canonical/i.test(b.getAttribute("aria-label") || b.textContent || "")
+      );
+    optBtn?.click();
+  `);
+  await sleep(800);
+
+  const bodyMd = markdown.split("\n").slice(2).join("\n");
+  const fillRes = await page.evalJs(`
+    const setInput = (el, val) => {
+      if (!el) return false;
+      const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+      const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+      if (setter) setter.call(el, val);
+      else el.value = val;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+      return true;
+    };
+    const titleEl = document.querySelector('#article-form-title, textarea[placeholder*="title" i]');
+    const bodyEl = document.querySelector('#article_body_markdown, textarea[placeholder*="content" i]');
+    const canonEl = document.querySelector('#canonical-url, #canonical_url, #article_canonical_url, input[name*="canonical" i], input[placeholder*="original" i], input[aria-label*="canonical" i]');
+    const out = {
+      titleSet: setInput(titleEl, ${JSON.stringify(note.title)}),
+      bodySet: setInput(bodyEl, ${JSON.stringify(bodyMd)}),
+      canonSet: setInput(canonEl, ${JSON.stringify(canonicalUrl)}),
+      canonVal: canonEl?.value || ""
+    };
+    document.querySelector('button[aria-label*="Close Advanced" i], #post-options-done-btn')?.click();
+    return out;
+  `);
+
+  const tagsPt = await page.evalJs(`
+    const tagInp = document.querySelector('#tag-input, input[placeholder*="tag" i]');
+    if (!tagInp) return null;
+    tagInp.scrollIntoView({ block: "center" });
+    tagInp.focus();
+    const r = tagInp.getBoundingClientRect();
+    if (r.width < 10 || r.height < 10) return null;
+    return { x: r.left + 20, y: r.top + r.height / 2 };
+  `);
+  if (tagsPt) {
+    for (const t of tags) {
+      await page.call("Input.dispatchMouseEvent", { type: "mousePressed", x: tagsPt.x, y: tagsPt.y, button: "left", clickCount: 1 });
+      await page.call("Input.dispatchMouseEvent", { type: "mouseReleased", x: tagsPt.x, y: tagsPt.y, button: "left", clickCount: 1 });
+      await page.call("Input.insertText", { text: t + " " });
+      await sleep(250);
+    }
+  }
+
+  let out = { mode: "browser-cdp", platform: "devto", canonicalUrl, ...fillRes, publishedUrl: null };
+  if (fillRes.canonVal.includes("parthkhansali.tech")) {
+    await page.evalJs(`
+      const pubBtn = Array.from(document.querySelectorAll("button")).find((b) => /^Publish$/i.test((b.textContent || "").trim()));
+      pubBtn?.click();
+    `);
+    await sleep(5500);
+    const after = await page.evalJs(`return {
+      url: location.href,
+      canonicalLink: document.querySelector('link[rel="canonical"]')?.href || null,
+      title: document.title
+    };`);
+    out = { ...out, ...after, publishedUrl: after.url };
+  }
+  page.close();
+  browser.close();
+  console.log(JSON.stringify(out, null, 2));
 }
 
 async function cmdPublishHashnode(slug, dryRun = false) {

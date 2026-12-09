@@ -45,6 +45,24 @@
       "project": "netwich",
       "publishedAt": "2026-12-09T18:45:00+05:30",
       "gscStatus": "Live HTTP 200; Indexing requested on 2026-12-09"
+    },
+    {
+      "id": "devto-netwich-ip-bound-if-guide",
+      "platform": "dev.to",
+      "url": "https://dev.to/parth_khansali/how-to-bond-wi-fi-ethernet-and-iphone-usb-tethering-on-macos-locally-with-ipboundif-and-1hpg",
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/bond-wifi-ethernet-usb-tethering-macos-ip-bound-if/",
+      "project": "netwich",
+      "publishedAt": "2026-12-09T19:20:00+05:30",
+      "status": "Live HTTP 200 with canonical rel=link verified"
+    },
+    {
+      "id": "bing-sitemap-main",
+      "platform": "bing-webmaster",
+      "url": "https://www.parthkhansali.tech/sitemap.xml",
+      "canonicalUrl": "https://www.parthkhansali.tech/sitemap.xml",
+      "project": "portfolio",
+      "publishedAt": "2026-12-09T19:18:00+05:30",
+      "status": "Submitted to Bing Webmaster Tools (Processing)"
     }
   ]
 }

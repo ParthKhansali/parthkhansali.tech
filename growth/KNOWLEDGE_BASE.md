@@ -41,15 +41,24 @@ Internal operations memory for SEO, AEO, GEO, technical publishing, and organic 
 
 ## 3. Channel Capabilities, Policies & Constraints
 
-* **Official CLI / Local Auth Active**:
-  * `gh` CLI (`ParthKhansali`) for repo metadata, topics, homepage links, releases, and profile README updates.
-  * Persistent Brave CDP profile (`~/.gemini/seo-brave-profile`, port `9235`) authenticated on Google Search Console (`sc-domain:parthkhansali.tech`) and Google Analytics 4 (`a407135812p553088666`).
+* **Persistent Brave CDP Auth Active (`~/.gemini/seo-brave-profile`, port `9235`)**:
+  * **Google Search Console** (`sc-domain:parthkhansali.tech`)
+  * **Google Analytics 4** (`a407135812p553088666`)
+  * **Bing Webmaster Tools** (`parthkhansali.tech/`, sitemap `https://www.parthkhansali.tech/sitemap.xml` submitted `2026-12-09`)
+  * **DEV Community** (`dev.to/parth_khansali`, verified live publish with `<link rel="canonical">`)
+  * **Hashnode** (`hashnode.com`, authenticated)
+  * **Medium** (`medium.com`, authenticated)
+  * **LinkedIn** (`linkedin.com/in/parth-khansali/`, authenticated — note headline lists FlyRank AI; keep personal profile untouched unless requested)
+  * **Reddit** (`reddit.com`, authenticated)
 * **External Publishing Rules & Canonical Policy**:
   * Always publish canonical originals on `https://www.parthkhansali.tech/notes/<slug>/` FIRST, deploy, verify HTTP `200`, and wait before syndicating externally with explicit `canonical_url` / `originalArticleURL`.
   * **DEV.to & Hashnode**: Free official APIs (`DEVTO_API_KEY`, `HASHNODE_TOKEN`) or Brave CDP; always set canonical URL to `parthkhansali.tech`.
   * **Medium**: Use `"Import a story"` (`medium.com/p/import`) in Brave CDP so Medium injects a rel=canonical link automatically.
-  * **Reddit**: Strictly human-in-the-loop compliance. Inspect `/about/rules.json` via `publish-ops.mjs reddit-check <subreddit>` before drafting; always disclose authorship; maintain >= 7 day spacing; never automate mass posting or self-promotion where prohibited.
-  * **Bing Webmaster & IndexNow**: Pending user one-time Bing login + optional `BING_WEBMASTER_API_KEY` / `/<key>.txt` static file.
+  * **Reddit**: Strictly human-in-the-loop compliance verified on `2026-12-09`:
+    * `r/macos`: Rule 7 allows promotional posts **ONLY on Saturdays (UTC)** for established GitHub/App Store apps; Rule 8 explicitly bans bots.
+    * `r/swift`: Rule V requires `< 5%` self-promotion and active helpful participation.
+    * Always inspect rules via Brave before drafting; disclose authorship transparently; never automate mass posting.
+  * **IndexNow**: Blocked cleanly until `/<key>.txt` static verification file is added.
   * **PageSpeed API**: Unauthenticated calls hit daily quota `429`; resolves once free `PSI_API_KEY` is added to `.env.local`.
 
 ## 4. Execution Constraints & Safety Controls

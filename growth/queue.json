@@ -20,8 +20,8 @@
         "IP_BOUND_IF swift socks5"
       ],
       "canonicalUrl": "https://www.parthkhansali.tech/notes/bond-wifi-ethernet-usb-tethering-macos-ip-bound-if/",
-      "status": "queued_for_syndication",
-      "syndicateTo": ["devto", "hashnode", "medium", "linkedin"],
+      "status": "partially_syndicated",
+      "syndicateTo": ["hashnode", "medium", "linkedin"],
       "priority": 100
     },
     {
