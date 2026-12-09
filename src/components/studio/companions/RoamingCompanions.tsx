@@ -3295,7 +3295,7 @@ export function RoamingCompanions({
           }}
           className="pointer-events-none absolute z-[5] -translate-x-1/2 -translate-y-1/2 select-none"
         >
-          {renderedEvent.glowColor && (
+          {renderedEvent.glowColor && renderedEvent.centerProp && (
             <div
               className="pointer-events-none absolute top-1/2 left-1/2 h-[156px] w-[220px] -translate-x-1/2 -translate-y-1/2 rounded-full"
               style={{ background: renderedEvent.glowColor }}

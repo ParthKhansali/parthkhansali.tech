@@ -290,7 +290,6 @@ export const WORLD_EVENT_CYCLE: WorldEventConfig[] = [
     title: "Cozy Pillow Slumber",
     durationMinMs: 14000,
     durationMaxMs: 19000,
-    glowColor: "radial-gradient(circle, rgba(167,139,250,0.16) 0%, transparent 68%)",
   },
   {
     type: "music_dance_party",
