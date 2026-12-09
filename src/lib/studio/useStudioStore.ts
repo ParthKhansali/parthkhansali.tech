@@ -45,6 +45,13 @@ import {
 import { soundEngine } from "@/lib/studio/soundEngine";
 import { extractUncoveredIntervals } from "@/lib/studio/studyAccounting";
 import {
+  HEARTBEAT_WRITE_INTERVAL_MS,
+  readHeartbeatRecord,
+  reconcileTimersWithHeartbeat,
+  writeHeartbeatRecord,
+  type RecoveredPauseNotice,
+} from "@/lib/studio/timerHeartbeat";
+import {
   calculateEarnedBreakSeconds,
   formatDurationClock,
   getLocalDateKey,
@@ -170,6 +177,8 @@ export function useStudioStore() {
   const [filmMode, setFilmMode] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const [toasts, setToasts] = useState<ToastBanner[]>([]);
+  const [recoveredPauseNotice, setRecoveredPauseNotice] =
+    useState<RecoveredPauseNotice | null>(null);
   const [showRecallModal, setShowRecallModal] = useState(false);
   const [pendingRecallLog, setPendingRecallLog] = useState<{
     durationSeconds: number;
@@ -207,6 +216,8 @@ export function useStudioStore() {
   const cloudRevisionRef = useRef<number | null>(null);
   const authEpochRef = useRef<number>(0);
   const syncTimerRef = useRef<number | null>(null);
+  const lastTickAliveMsRef = useRef<number>(0);
+  const lastHbWriteMsRef = useRef<number>(0);
 
   useEffect(() => {
     stateRef.current = state;
@@ -432,14 +443,47 @@ export function useStudioStore() {
       shareToLeaderboardRef.current = false;
 
       if (nextUser) {
-        const uidRaw = window.localStorage.getItem(studioStorageKeyForUser(nextUser.uid));
+        const uidKey = studioStorageKeyForUser(nextUser.uid);
+        const uidRaw = window.localStorage.getItem(uidKey);
         if (uidRaw) {
-          setState(safeParseState(uidRaw));
+          const parsedUid = safeParseState(uidRaw);
+          const nowSwitch = Date.now();
+          const recUid = reconcileTimersWithHeartbeat(
+            parsedUid,
+            readHeartbeatRecord(uidKey),
+            nowSwitch,
+            "boot"
+          );
+          if (recUid.changed) {
+            try {
+              window.localStorage.setItem(uidKey, JSON.stringify(recUid.state));
+            } catch {}
+          }
+          setState(recUid.state);
+          setRecoveredPauseNotice(recUid.notice);
+          lastTickAliveMsRef.current = nowSwitch;
+          lastHbWriteMsRef.current = nowSwitch;
         }
         void hydrateUserCloud(nextUser);
       } else {
         const guestRaw = window.localStorage.getItem(STUDIO_STORAGE_KEY);
-        setState(safeParseState(guestRaw));
+        const parsedGuest = safeParseState(guestRaw);
+        const nowSwitch = Date.now();
+        const recGuest = reconcileTimersWithHeartbeat(
+          parsedGuest,
+          readHeartbeatRecord(STUDIO_STORAGE_KEY),
+          nowSwitch,
+          "boot"
+        );
+        if (recGuest.changed) {
+          try {
+            window.localStorage.setItem(STUDIO_STORAGE_KEY, JSON.stringify(recGuest.state));
+          } catch {}
+        }
+        setState(recGuest.state);
+        setRecoveredPauseNotice(recGuest.notice);
+        lastTickAliveMsRef.current = nowSwitch;
+        lastHbWriteMsRef.current = nowSwitch;
         setSyncStatus("local");
       }
     },
@@ -454,16 +498,40 @@ export function useStudioStore() {
     async function hydrate() {
       try {
         const savedUser = loadUserSession();
-        const storedRaw = savedUser
-          ? window.localStorage.getItem(studioStorageKeyForUser(savedUser.uid))
-          : window.localStorage.getItem(STUDIO_STORAGE_KEY);
-        const restored = safeParseState(storedRaw);
+        const bootKey = savedUser
+          ? studioStorageKeyForUser(savedUser.uid)
+          : STUDIO_STORAGE_KEY;
+        const storedRaw = window.localStorage.getItem(bootKey);
+        const parsedRestored = safeParseState(storedRaw);
+        const bootNow = Date.now();
+        const bootRec = reconcileTimersWithHeartbeat(
+          parsedRestored,
+          readHeartbeatRecord(bootKey),
+          bootNow,
+          "boot"
+        );
+        const restored = bootRec.state;
+        if (bootRec.changed) {
+          try {
+            window.localStorage.setItem(bootKey, JSON.stringify(restored));
+          } catch {}
+        }
+        const stillRunning = Object.values(restored.timers).some((t) => t.runtime.running);
+        writeHeartbeatRecord(
+          bootKey,
+          stillRunning ? { lastAliveAtMs: bootNow, closedAtMs: null, frozenAtMs: null } : null
+        );
+        lastTickAliveMsRef.current = bootNow;
+        lastHbWriteMsRef.current = bootNow;
         const [assets, fontMeta] = await Promise.all([
           listMediaAssets().catch(() => [] as MediaAssetMeta[]),
           hydrateStoredCustomFont().catch(() => null),
         ]);
         if (cancelled) return;
         setState(restored);
+        if (bootRec.notice) {
+          setRecoveredPauseNotice(bootRec.notice);
+        }
         setMediaAssets(assets);
         setCustomFont(fontMeta);
         if (savedUser) {
@@ -556,23 +624,130 @@ export function useStudioStore() {
     };
   }, [state, hydrated, user, flushCloudSync, clearPendingSyncTimer]);
 
-  // Refresh live clock on tab wake/focus & flush unsynced edits cleanly if tab becomes hidden
+  const checkInSessionWakeGap = useCallback((checkNowMs: number): boolean => {
+    const curr = stateRef.current;
+    const anyRunning = Object.values(curr.timers).some((t) => t.runtime.running);
+    if (!anyRunning || lastTickAliveMsRef.current <= 0) {
+      return false;
+    }
+    const rec = reconcileTimersWithHeartbeat(
+      curr,
+      null,
+      checkNowMs,
+      "wake",
+      lastTickAliveMsRef.current
+    );
+    if (!rec.changed) return false;
+    stateRef.current = rec.state;
+    setState(rec.state);
+    if (rec.notice) {
+      setRecoveredPauseNotice(rec.notice);
+    }
+    const key = studioStorageKeyForUser(userRef.current?.uid);
+    writeHeartbeatRecord(key, null);
+    lastTickAliveMsRef.current = checkNowMs;
+    lastHbWriteMsRef.current = checkNowMs;
+    return true;
+  }, []);
+
+  // Refresh live clock on tab wake/focus, persist lifecycle closes cleanly, and pause stale OS sleeps
   useEffect(() => {
+    const activeKey = () => studioStorageKeyForUser(userRef.current?.uid);
+    const hasRunning = () =>
+      Object.values(stateRef.current.timers).some((t) => t.runtime.running);
+
     const onVisChange = () => {
+      const now = Date.now();
       if (document.visibilityState === "hidden") {
+        if (hasRunning()) {
+          writeHeartbeatRecord(activeKey(), {
+            lastAliveAtMs: lastTickAliveMsRef.current || now,
+            closedAtMs: null,
+            frozenAtMs: null,
+          });
+        }
         if (userRef.current) void flushCloudSync();
       } else {
-        setNowMs(Date.now());
+        checkInSessionWakeGap(now);
+        setNowMs(now);
       }
     };
-    const onFocus = () => setNowMs(Date.now());
+    const onFocus = () => {
+      const now = Date.now();
+      checkInSessionWakeGap(now);
+      setNowMs(now);
+    };
+    const onPageHide = () => {
+      if (!hasRunning()) {
+        writeHeartbeatRecord(activeKey(), null);
+        return;
+      }
+      const now = Date.now();
+      writeHeartbeatRecord(activeKey(), {
+        lastAliveAtMs: lastTickAliveMsRef.current || now,
+        closedAtMs: now,
+        frozenAtMs: null,
+      });
+    };
+    const onFreeze = () => {
+      if (!hasRunning()) return;
+      const key = activeKey();
+      const existing = readHeartbeatRecord(key);
+      // Do not downgrade an already recorded pagehide close (e.g., Chromium bfcache freeze right after pagehide).
+      if (existing?.closedAtMs) return;
+      const now = Date.now();
+      writeHeartbeatRecord(key, {
+        lastAliveAtMs: lastTickAliveMsRef.current || now,
+        closedAtMs: null,
+        frozenAtMs: now,
+      });
+    };
+    const handleWakeOrPageShow = () => {
+      const now = Date.now();
+      const key = activeKey();
+      const existingHb = readHeartbeatRecord(key);
+      if (existingHb?.closedAtMs && hasRunning()) {
+        const rec = reconcileTimersWithHeartbeat(stateRef.current, existingHb, now, "boot");
+        if (rec.changed) {
+          stateRef.current = rec.state;
+          setState(rec.state);
+          if (rec.notice) setRecoveredPauseNotice(rec.notice);
+          writeHeartbeatRecord(key, null);
+          lastTickAliveMsRef.current = now;
+          lastHbWriteMsRef.current = now;
+          setNowMs(now);
+          return;
+        }
+      }
+      if (!checkInSessionWakeGap(now) && hasRunning()) {
+        lastTickAliveMsRef.current = now;
+        lastHbWriteMsRef.current = now;
+        writeHeartbeatRecord(key, {
+          lastAliveAtMs: now,
+          closedAtMs: null,
+          frozenAtMs: null,
+        });
+      }
+      setNowMs(now);
+    };
+
     document.addEventListener("visibilitychange", onVisChange);
+    document.addEventListener("freeze", onFreeze);
+    document.addEventListener("resume", handleWakeOrPageShow);
+    window.addEventListener("pageshow", handleWakeOrPageShow);
     window.addEventListener("focus", onFocus);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("beforeunload", onPageHide);
     return () => {
       document.removeEventListener("visibilitychange", onVisChange);
+      document.removeEventListener("freeze", onFreeze);
+      document.removeEventListener("resume", handleWakeOrPageShow);
+      window.removeEventListener("pageshow", handleWakeOrPageShow);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("beforeunload", onPageHide);
     };
-  }, [flushCloudSync]);
+  }, [flushCloudSync, checkInSessionWakeGap]);
 
   // Hydrate active background blob URL from IndexedDB asynchronously
   useEffect(() => {
@@ -796,6 +971,7 @@ export function useStudioStore() {
             : t
         ),
       };
+      stateRef.current = nextState;
       setState(nextState);
 
       const sessionMinutes = Math.max(1, Math.round(creditedTotalSeconds / 60));
@@ -1019,6 +1195,23 @@ export function useStudioStore() {
       const entries = Object.values(curr.timers);
       if (entries.length === 0) return;
 
+      if (anyTimerRunning) {
+        if (checkInSessionWakeGap(tickNow)) {
+          return;
+        }
+        lastTickAliveMsRef.current = tickNow;
+        if (tickNow - lastHbWriteMsRef.current >= HEARTBEAT_WRITE_INTERVAL_MS) {
+          lastHbWriteMsRef.current = tickNow;
+          writeHeartbeatRecord(studioStorageKeyForUser(userRef.current?.uid), {
+            lastAliveAtMs: tickNow,
+            closedAtMs: null,
+            frozenAtMs: null,
+          });
+        }
+      } else {
+        lastTickAliveMsRef.current = tickNow;
+      }
+
       for (const t of entries) {
         if (!t.runtime.running || t.runtime.startedAtMs === null) continue;
 
@@ -1206,7 +1399,25 @@ export function useStudioStore() {
       }
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [anyTimerRunning, pushToast, recordStudySession]);
+  }, [anyTimerRunning, checkInSessionWakeGap, pushToast, recordStudySession]);
+
+  // Keep heartbeat presence aligned when starting or stopping timers cleanly (no interval churn)
+  useEffect(() => {
+    if (!hydrated) return;
+    const key = studioStorageKeyForUser(user?.uid);
+    if (!anyTimerRunning) {
+      writeHeartbeatRecord(key, null);
+      return;
+    }
+    const now = Date.now();
+    lastTickAliveMsRef.current = now;
+    lastHbWriteMsRef.current = now;
+    writeHeartbeatRecord(key, {
+      lastAliveAtMs: now,
+      closedAtMs: null,
+      frozenAtMs: null,
+    });
+  }, [hydrated, anyTimerRunning, user?.uid]);
 
   const primaryTimerConfig = useMemo(() => {
     return (
@@ -1314,6 +1525,11 @@ export function useStudioStore() {
     (timerId: string) => {
       const now = Date.now();
       setActiveTimerId(timerId);
+      setRecoveredPauseNotice((prev) =>
+        prev && prev.timers.some((rt) => rt.id === timerId) ? null : prev
+      );
+      lastTickAliveMsRef.current = now;
+      lastHbWriteMsRef.current = now;
       mutateTimerInstance(timerId, (curr) => {
         if (curr.runtime.running && curr.runtime.startedAtMs !== null) {
           const extra = Math.max(0, now - curr.runtime.startedAtMs);
@@ -1351,6 +1567,9 @@ export function useStudioStore() {
 
   const resetTimerInstance = useCallback(
     (timerId: string) => {
+      setRecoveredPauseNotice((prev) =>
+        prev && prev.timers.some((rt) => rt.id === timerId) ? null : prev
+      );
       mutateTimerInstance(timerId, (curr) => ({
         ...curr,
         runtime: {
@@ -1542,6 +1761,73 @@ export function useStudioStore() {
     },
     [pushToast, recordStudySession, resetTimerInstance]
   );
+
+  const dismissRecoveredPause = useCallback(() => {
+    setRecoveredPauseNotice(null);
+  }, []);
+
+  const resumeRecoveredTimers = useCallback(() => {
+    const notice = recoveredPauseNotice;
+    if (!notice) return;
+    const now = Date.now();
+    lastTickAliveMsRef.current = now;
+    lastHbWriteMsRef.current = now;
+    const ids = new Set(notice.timers.map((t) => t.id));
+    setState((prev) => {
+      const nextTimers = { ...prev.timers };
+      for (const id of ids) {
+        const curr = nextTimers[id];
+        if (!curr || curr.runtime.running) continue;
+        nextTimers[id] = {
+          ...curr,
+          runtime: {
+            ...curr.runtime,
+            running: true,
+            startedAtMs: now,
+          },
+        };
+      }
+      return {
+        ...prev,
+        timers: nextTimers,
+        ...(ids.has("timer") && nextTimers.timer ? { runtime: nextTimers.timer.runtime } : {}),
+      };
+    });
+    writeHeartbeatRecord(studioStorageKeyForUser(userRef.current?.uid), {
+      lastAliveAtMs: now,
+      closedAtMs: null,
+      frozenAtMs: null,
+    });
+    setRecoveredPauseNotice(null);
+  }, [recoveredPauseNotice]);
+
+  const logRecoveredTimersAndReset = useCallback(() => {
+    const notice = recoveredPauseNotice;
+    if (!notice) return;
+    let loggedCount = 0;
+    for (const rt of notice.timers) {
+      const secs = Math.min(86400, Math.floor(rt.elapsedMs / 1000));
+      if (rt.countsTowardStudy && rt.phase === "focus" && secs >= 60) {
+        recordStudySession(
+          secs,
+          rt.mode,
+          undefined,
+          undefined,
+          rt.title || "Focused Study",
+          {
+            startedAt: rt.pausedAtMs - secs * 1000,
+            endedAt: rt.pausedAtMs,
+          }
+        );
+        loggedCount += 1;
+      }
+      resetTimerInstance(rt.id);
+    }
+    if (loggedCount > 0) {
+      pushToast("Session Logged", "Saved your active time before you stepped away.", "celebrate");
+    }
+    setRecoveredPauseNotice(null);
+  }, [pushToast, recordStudySession, recoveredPauseNotice, resetTimerInstance]);
 
   const toggleRunning = useCallback(
     () => toggleTimerRunning(activeTimerId),
@@ -2738,6 +3024,10 @@ export function useStudioStore() {
     setFilmMode,
     liveAnnouncement,
     toasts,
+    recoveredPauseNotice,
+    dismissRecoveredPause,
+    resumeRecoveredTimers,
+    logRecoveredTimersAndReset,
     user,
     authBusy,
     syncStatus,

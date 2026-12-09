@@ -47,7 +47,8 @@ import type {
 import { FONT_CHOICES, STUDIO_THEMES } from "@/lib/studio/presets";
 import type { StageDimensions } from "@/lib/studio/canvasCoords";
 import { soundEngine } from "@/lib/studio/soundEngine";
-import { getLocalDateKey } from "@/lib/studio/studyScience";
+import { formatDurationClock, getLocalDateKey } from "@/lib/studio/studyScience";
+import { formatShortDuration } from "@/lib/studio/timerHeartbeat";
 import { computeTimerMetrics, useStudioStore } from "@/lib/studio/useStudioStore";
 import type { WidgetLayoutItem } from "@/types/studio";
 
@@ -628,11 +629,76 @@ export function StudyStudio() {
           customCompanionUrl={store.activeCompanionUrl}
         />
 
-        {/* Companion Toast Notifications */}
+        {/* Companion Toast & Sleep/Close Recovery Notifications */}
         <div
           aria-live="polite"
-          className="pointer-events-none fixed right-4 top-4 z-50 flex flex-col gap-2"
+          className="pointer-events-none fixed bottom-24 left-1/2 z-50 flex w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 flex-col items-center gap-2 sm:bottom-20 sm:left-auto sm:right-4 sm:w-auto sm:translate-x-0 sm:items-end"
         >
+          {store.recoveredPauseNotice && (() => {
+            const notice = store.recoveredPauseNotice;
+            const loggable = notice.timers.some(
+              (rt) => rt.countsTowardStudy && rt.phase === "focus" && rt.elapsedMs >= 60_000
+            );
+            const first = notice.timers[0];
+            const firstParts = first
+              ? formatDurationClock(Math.floor(first.elapsedMs / 1000))
+              : null;
+            const heldClock = firstParts
+              ? firstParts.hasHours
+                ? `${firstParts.hours}:${firstParts.minutes}:${firstParts.seconds}`
+                : `${firstParts.minutes}:${firstParts.seconds}`
+              : "";
+            const awayText = formatShortDuration(notice.awayMs);
+            const summaryLine =
+              notice.timers.length === 1 && first
+                ? `${first.title} held at ${heldClock} (away ${awayText}).`
+                : `${notice.timers.length} timers held safely where you stopped (away ${awayText}).`;
+            return (
+              <div
+                role="status"
+                className="studio-panel pointer-events-auto flex max-w-sm flex-col gap-2.5 rounded-2xl px-4 py-3 shadow-xl"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold">
+                      {notice.reason === "closed"
+                        ? "Paused when window closed"
+                        : "Paused while laptop slept"}
+                    </p>
+                    <p className="mt-0.5 text-[11px] leading-snug opacity-80">
+                      {summaryLine}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={store.dismissRecoveredPause}
+                    aria-label="Dismiss recovery notice"
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs opacity-70 transition hover:bg-white/10 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2"
+                  >
+                    x
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={store.resumeRecoveredTimers}
+                    className="inline-flex min-h-[32px] items-center rounded-full bg-white/18 px-3 py-1 text-[11px] font-semibold transition hover:bg-white/28 focus-visible:outline-none focus-visible:ring-2"
+                  >
+                    Resume{notice.timers.length === 1 && heldClock ? ` from ${heldClock}` : ""}
+                  </button>
+                  {loggable && (
+                    <button
+                      type="button"
+                      onClick={store.logRecoveredTimersAndReset}
+                      className="inline-flex min-h-[32px] items-center rounded-full border border-white/20 px-3 py-1 text-[11px] font-medium transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2"
+                    >
+                      Log & Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
           {store.toasts.map((toast) => (
             <div
               key={toast.id}

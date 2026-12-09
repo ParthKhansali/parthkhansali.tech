@@ -38,6 +38,7 @@ function loadStudioModules() {
   const widgetRegistryPath = transpile("src/lib/studio/widgetRegistry.ts", "widgetRegistry.cjs");
   const presetsPath = transpile("src/lib/studio/presets.ts", "presets.cjs");
   const helpersPath = transpile("src/lib/studio/useStudioStoreHelpers.ts", "helpers.cjs");
+  const heartbeatPath = transpile("src/lib/studio/timerHeartbeat.ts", "timerHeartbeat.cjs");
 
   const req = createRequire(import.meta.url);
   const canvasCoords = req(canvasCoordsPath);
@@ -46,6 +47,7 @@ function loadStudioModules() {
   const widgetRegistry = req(widgetRegistryPath);
   const presets = req(presetsPath);
   const helpers = req(helpersPath);
+  const timerHeartbeat = req(heartbeatPath);
 
   return {
     presets,
@@ -54,6 +56,7 @@ function loadStudioModules() {
     studyAccounting,
     widgetRegistry,
     helpers,
+    timerHeartbeat,
     cleanup: () => fs.rmSync(tmpDir, { recursive: true, force: true }),
   };
 }
@@ -83,6 +86,7 @@ try {
     studyAccounting,
     widgetRegistry,
     helpers,
+    timerHeartbeat,
   } = mods;
 
   test("normalized center x=0.5 remains exact canvas center across windowed, sidebar, fullscreen, and ultrawide", () => {
@@ -426,6 +430,95 @@ try {
     );
     assert.ok(dist1 > 0.05);
     assert.ok(dist2 > 0.05);
+  });
+
+  test("timerHeartbeat keeps quick reloads, background tabs, and short freezes (<2h) running while pausing closed/3-day-sleep timers", () => {
+    const startMs = 1_700_000_000_000;
+    const makeRunningState = (mode = "stopwatch", targetMs = 0) => {
+      const base = structuredClone(presets.INITIAL_STUDIO_STATE);
+      base.timers.timer = {
+        ...base.timers.timer,
+        subject: "DSA Sprint",
+        settings: { ...base.timers.timer.settings, mode },
+        runtime: {
+          phase: "focus",
+          running: true,
+          startedAtMs: startMs,
+          accumulatedElapsedMs: 10 * 60_000, // 10m already elapsed before startMs
+          targetDurationMs: targetMs,
+          pomodoroCycle: 1,
+          lastCheckpointHour: 0,
+        },
+      };
+      base.runtime = base.timers.timer.runtime;
+      return base;
+    };
+
+    // 1. Quick page reload (closed 30s ago) -> keeps running smoothly
+    const quickReload = timerHeartbeat.reconcileTimersWithHeartbeat(
+      makeRunningState("stopwatch"),
+      { lastAliveAtMs: startMs + 5 * 60_000, closedAtMs: startMs + 5 * 60_000 + 2_000, frozenAtMs: null },
+      startMs + 5 * 60_000 + 32_000,
+      "boot"
+    );
+    assert.equal(quickReload.changed, false);
+    assert.equal(quickReload.state.timers.timer.runtime.running, true);
+
+    // 2. Short browser Memory Saver freeze (<2h) -> keeps running cleanly for background studying
+    const shortFreeze = timerHeartbeat.reconcileTimersWithHeartbeat(
+      makeRunningState("stopwatch"),
+      { lastAliveAtMs: startMs + 15 * 60_000, closedAtMs: null, frozenAtMs: startMs + 15 * 60_000 },
+      startMs + 60 * 60_000,
+      "boot"
+    );
+    assert.equal(shortFreeze.changed, false);
+    assert.equal(shortFreeze.state.timers.timer.runtime.running, true);
+
+    // 3. Closed browser/tab after 20m studied, reopened 3 days later -> pauses cleanly at 30m (10m+20m), NOT 72h!
+    const closedAt = startMs + 20 * 60_000;
+    const threeDaysLater = closedAt + 3 * 24 * 3600_000;
+    const recoveredClosed = timerHeartbeat.reconcileTimersWithHeartbeat(
+      makeRunningState("stopwatch"),
+      { lastAliveAtMs: closedAt - 5_000, closedAtMs: closedAt, frozenAtMs: null },
+      threeDaysLater,
+      "boot"
+    );
+    assert.equal(recoveredClosed.changed, true);
+    assert.equal(recoveredClosed.state.timers.timer.runtime.running, false);
+    assert.equal(recoveredClosed.state.timers.timer.runtime.accumulatedElapsedMs, 30 * 60_000);
+    assert.equal(recoveredClosed.notice?.reason, "closed");
+    assert.equal(recoveredClosed.notice?.timers[0]?.elapsedMs, 30 * 60_000);
+
+    // 4. In-session laptop lid closed for 4 days -> wake check pauses at lastTickAliveMs cleanly
+    const sleptAt = startMs + 40 * 60_000;
+    const fourDaysLater = sleptAt + 4 * 24 * 3600_000;
+    const recoveredSleep = timerHeartbeat.reconcileTimersWithHeartbeat(
+      makeRunningState("pomodoro", 50 * 60_000),
+      null,
+      fourDaysLater,
+      "wake",
+      sleptAt
+    );
+    assert.equal(recoveredSleep.changed, true);
+    assert.equal(recoveredSleep.state.timers.timer.runtime.running, false);
+    assert.equal(recoveredSleep.state.timers.timer.runtime.accumulatedElapsedMs, 50 * 60_000);
+    assert.equal(recoveredSleep.notice?.reason, "sleep");
+
+    // 5. Legacy pre-heartbeat state left running for 3 days -> safely paused
+    const legacy = timerHeartbeat.reconcileTimersWithHeartbeat(
+      makeRunningState("stopwatch"),
+      null,
+      startMs + 72 * 3600_000,
+      "boot"
+    );
+    assert.equal(legacy.changed, true);
+    assert.equal(legacy.state.timers.timer.runtime.running, false);
+
+    // 6. Heartbeat keys remain isolated per workspace/UID
+    assert.notEqual(
+      timerHeartbeat.heartbeatKeyForStorageKey("parth_study_studio_v6"),
+      timerHeartbeat.heartbeatKeyForStorageKey("parth_study_studio_v6_uid_abc")
+    );
   });
 } finally {
   mods.cleanup();
