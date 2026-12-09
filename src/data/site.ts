@@ -88,6 +88,7 @@ export const ROUTE_UPDATED: Record<string, string> = {
   "/pomodoro/": "2026-12-08T06:38:28+05:30",
   "/notes/": "2026-12-08T07:10:00+05:30",
   "/notes/netwich-socket-pitfalls/": "2026-11-10T22:01:50+05:30",
+  "/notes/bond-wifi-ethernet-usb-tethering-macos-ip-bound-if/": "2026-12-09T18:45:00+05:30",
   "/notes/gehu-connect-r2-and-layered-cache/": "2026-11-10T22:01:50+05:30",
   "/notes/study-studio-zero-server-architecture/": "2026-12-08T07:10:00+05:30",
   "/notes/pomodoro-vs-flowtime-vs-24h-marathon/": "2026-12-07T18:25:00+05:30",

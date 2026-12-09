@@ -1,0 +1,94 @@
+{
+  "paused": false,
+  "version": 1,
+  "cadence": {
+    "dailyMonitor": "0 9 * * * (Asia/Kolkata)",
+    "weeklyGrowthRun": "0 18 * * 3,0 (Asia/Kolkata)",
+    "minDaysBetweenExternalPosts": 3,
+    "minDaysBetweenRedditInteractions": 7
+  },
+  "items": [
+    {
+      "id": "note-netwich-ip-bound-if-guide",
+      "title": "How to Bond Wi-Fi, Ethernet, and iPhone USB Tethering on macOS Locally with IP_BOUND_IF and SOCKS5",
+      "project": "netwich",
+      "pillar": "macOS Utilities & Systems Networking",
+      "targetKeywords": [
+        "netwich",
+        "combine wifi and ethernet macos",
+        "bond usb tethering macos",
+        "IP_BOUND_IF swift socks5"
+      ],
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/bond-wifi-ethernet-usb-tethering-macos-ip-bound-if/",
+      "status": "queued_for_syndication",
+      "syndicateTo": ["devto", "hashnode", "medium", "linkedin"],
+      "priority": 100
+    },
+    {
+      "id": "syndicate-netwich-pitfalls",
+      "title": "Four bugs that broke Netwich before v0.1.0 shipped",
+      "project": "netwich",
+      "pillar": "Systems Debugging Post-Mortem",
+      "targetKeywords": ["netwich", "macos socks5 proxy bugs", "POSIX poll timeout", "IP_BOUND_IF"],
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/netwich-socket-pitfalls/",
+      "status": "queued_for_syndication",
+      "syndicateTo": ["devto", "hashnode", "linkedin"],
+      "priority": 95
+    },
+    {
+      "id": "syndicate-gehu-connect-cache",
+      "title": "Keeping GEHU Connect responsive on flaky campus networks",
+      "project": "gehu-connect",
+      "pillar": "Backend Caching & Mobile Reliability",
+      "targetKeywords": ["gehu connect", "gehu notes", "cloudflare r2 presigned upload spring boot", "caffeine redis stampede lock"],
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/gehu-connect-r2-and-layered-cache/",
+      "status": "queued_for_syndication",
+      "syndicateTo": ["devto", "hashnode", "linkedin"],
+      "priority": 88
+    },
+    {
+      "id": "write-meghavyuha-deckgl-architecture",
+      "title": "Visualizing Probabilistic Monsoon Rainfall Forecast Errors in Next.js and deck.gl (SIH 2026)",
+      "project": "meghavyuha",
+      "pillar": "Geospatial Data Engineering & AI/Forecasting",
+      "targetKeywords": ["geospatial hackathon", "sih 2026 monsoon visualization", "deck.gl maplibre nextjs", "MeghaVyuha"],
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/meghavyuha-monsoon-forecast-atlas/",
+      "status": "planned",
+      "syndicateTo": ["devto", "hashnode", "linkedin"],
+      "priority": 82
+    },
+    {
+      "id": "write-orvess-pat-sensor-fusion",
+      "title": "Evaluating Classical CV Trackers vs Shared Neural Perceptors Under Smoke and Fog (ORVESS-PAT)",
+      "project": "orvess-pat",
+      "pillar": "Computer Vision & Simulation Experiments",
+      "targetKeywords": ["optical tracking degraded visibility", "ORVESS-PAT", "CSRT KCF optical tracker fog benchmark"],
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/orvess-pat-degraded-visibility-tracking/",
+      "status": "planned",
+      "syndicateTo": ["devto", "hashnode"],
+      "priority": 76
+    },
+    {
+      "id": "write-aranya-cesium-corridors",
+      "title": "Building 3D Human-Wildlife Corridor Visualizations in CesiumJS for Uttarakhand",
+      "project": "aranya",
+      "pillar": "3D GIS & Conservation Tech",
+      "targetKeywords": ["cesiumjs wildlife corridor", "Project Aranya uttarakhand", "geospatial conflict prediction"],
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/aranya-cesium-wildlife-corridors/",
+      "status": "planned",
+      "syndicateTo": ["devto", "hashnode", "linkedin"],
+      "priority": 74
+    },
+    {
+      "id": "syndicate-study-studio-spark",
+      "title": "Building a zero-server Pomodoro & 24h Focus Studio on Firebase Spark",
+      "project": "study-studio",
+      "pillar": "Local-First Web Apps & Free-Tier Architecture",
+      "targetKeywords": ["24 hour study timer", "zero server indexeddb pomodoro", "firebase spark free tier architecture"],
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/study-studio-zero-server-architecture/",
+      "status": "queued_for_syndication",
+      "syndicateTo": ["devto", "hashnode", "medium", "linkedin"],
+      "priority": 85
+    }
+  ]
+}

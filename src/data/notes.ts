@@ -214,6 +214,65 @@ export const notes: EngineeringNote[] = [
     takeaway:
       "Treat timing modes as friction tools: Pomodoro lowers activation energy, Flowtime protects deep flow, and a 60-second recall dump turns hours logged into retained concepts.",
   },
+  {
+    slug: "bond-wifi-ethernet-usb-tethering-macos-ip-bound-if",
+    title:
+      "How to Bond Wi-Fi, Ethernet, and iPhone USB Tethering on macOS Locally with IP_BOUND_IF and SOCKS5",
+    seoTitle: "Combine Wi-Fi, Ethernet & USB Tethering on macOS (IP_BOUND_IF)",
+    summary:
+      "A practical systems guide to combining Wi-Fi, wired Ethernet, and phone tethering on macOS using local SOCKS5 proxying and Darwin IP_BOUND_IF socket binding without remote VPN servers.",
+    published: "2026-12-09T18:45:00+05:30",
+    updated: "2026-12-09T18:45:00+05:30",
+    readingTime: "5 min read",
+    projectSlug: "netwich",
+    projectName: "Netwich",
+    tags: ["macOS", "Networking", "Swift", "SOCKS5", "IP_BOUND_IF"],
+    sections: [
+      {
+        heading: "1. Direct answer: why macOS leaves secondary links idle",
+        paragraphs: [
+          "Even when a MacBook shows both Wi-Fi (en0) and iPhone USB or Ethernet (en5) connected at once, the kernel routing table picks one primary Service Order interface for default outbound traffic. Every new browser tab, package install, or file download goes down that single path while your second link sits idle.",
+          "Netwich fixes this purely on-device by running a local SOCKS5 server at 127.0.0.1:1080. When an application connects through that proxy, Netwich pins each outbound TCP socket explicitly to a chosen physical network interface via Darwin's IP_BOUND_IF socket option before connecting.",
+        ],
+      },
+      {
+        heading: "2. Weighted least-connections scheduling over measured EWMA health",
+        paragraphs: [
+          "Sending every packet round-robin breaks if one connection is a 12 ms fiber line and the other is a congested cellular hotspot. In MergeKit Core, Netwich probes active interfaces continuously and maintains an exponentially weighted moving average (EWMA) of round-trip time and measured throughput.",
+          "When placing a new outbound stream, the weighted least-connections scheduler prefers adapters with strong effective capacity and fewer active streams, shifting new flows immediately if a link stalls or disconnects without disturbing unrelated connections on surviving links.",
+        ],
+      },
+      {
+        heading: "3. Multi-stream range downloads vs single-TCP limits",
+        paragraphs: [
+          "One socket bound via IP_BOUND_IF uses one physical adapter for its lifetime, meaning a single slow SSH stream or unchunked video stream will never magically combine two links into twice the single-stream speed.",
+          "Multi-flow workloads (multiple assets, package fetches, browser tabs) and large downloadable files split into concurrent HTTP byte-range chunks do aggregate bandwidth across every active connection, paired cleanly with Chromium and Firefox extension bridges talking to Netwich's loopback 127.0.0.1:19288 controller.",
+        ],
+      },
+      {
+        heading: "4. Local verification with mergecli and clean proxy restoration",
+        paragraphs: [
+          "You can inspect interface scoring directly via the bundled mergecli tool and verify that enabling/disabling Netwich snapshots existing proxy tuples in SystemProxyManager, so quitting cleanly restores prior corporate or local proxy configurations rather than wiping them.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        q: "Can you combine Wi-Fi and iPhone USB tethering on a Mac without paying for a VPN?",
+        a: "Yes. Using local SOCKS5 socket binding via Darwin IP_BOUND_IF, Netwich distributes outbound flows and ranged downloads across Wi-Fi, Ethernet, and USB tethering directly on your Mac without routing traffic through any external relay server.",
+      },
+      {
+        q: "Does Netwich speed up a single TCP connection or video call?",
+        a: "No. Standard TCP binds one socket to one interface. Netwich accelerates multi-connection traffic and parallel byte-range downloads across multiple links while providing instant failover if one adapter drops.",
+      },
+      {
+        q: "What macOS versions does Netwich support?",
+        a: "Netwich is built with Swift 6 toolchain compatibility and SwiftUI for macOS 14 or later, available as an open-source MIT-licensed release on GitHub (ParthKhansali/Netwich).",
+      },
+    ],
+    takeaway:
+      "For multi-link laptops, per-socket IP_BOUND_IF binding through a local SOCKS5 server eliminates cloud relay hops, subscriptions, and telemetry while putting every connected adapter to work.",
+  },
 ];
 
 export function getNote(slug: string): EngineeringNote | undefined {

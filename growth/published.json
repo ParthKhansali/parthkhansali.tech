@@ -1,0 +1,23 @@
+{
+  "entries": [
+    {
+      "id": "site-pomodoro-studio",
+      "platform": "parthkhansali.tech",
+      "url": "https://www.parthkhansali.tech/pomodoro/",
+      "canonicalUrl": "https://www.parthkhansali.tech/pomodoro/",
+      "project": "study-studio",
+      "publishedAt": "2026-12-08T06:38:28+05:30",
+      "gscStatus": "Indexing requested on 2026-12-09 (was Discovered - currently not indexed)",
+      "richResultsStatus": "Valid (Breadcrumbs + Software Apps verified 2026-12-09)"
+    },
+    {
+      "id": "site-netwich-pitfalls",
+      "platform": "parthkhansali.tech",
+      "url": "https://www.parthkhansali.tech/notes/netwich-socket-pitfalls/",
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/netwich-socket-pitfalls/",
+      "project": "netwich",
+      "publishedAt": "2026-11-10T22:01:50+05:30",
+      "gscStatus": "Discovered - currently not indexed (queued for Request Indexing)"
+    }
+  ]
+}
