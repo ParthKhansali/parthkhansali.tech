@@ -86,6 +86,24 @@
       "status": "Live HTTP 200 on parthkhansali.hashnode.dev with CDN cover + inline screenshot and canonical rel=link verified"
     },
     {
+      "id": "x-netwich-ip-bound-if",
+      "platform": "x",
+      "url": "https://x.com/KhansaliParth/status/2130714771548983643",
+      "canonicalUrl": "https://www.parthkhansali.tech/projects/netwich/",
+      "project": "netwich",
+      "publishedAt": "2026-12-09T22:52:00+05:30",
+      "status": "Live on @KhansaliParth with netwich-1440.jpg screenshot verified"
+    },
+    {
+      "id": "producthunt-study-studio-draft",
+      "platform": "producthunt",
+      "url": "https://www.producthunt.com/posts/study-studio/edit",
+      "canonicalUrl": "https://www.parthkhansali.tech/pomodoro/",
+      "project": "study-studio",
+      "updatedAt": "2026-12-09T23:22:00+05:30",
+      "status": "Ready launch draft saved (10/15, 7/7 required items complete, 3 landscape screenshots, Free pricing, Maker first comment, tags); currently Not scheduled in /my/products"
+    },
+    {
       "id": "bing-sitemap-main",
       "platform": "bing-webmaster",
       "url": "https://www.parthkhansali.tech/sitemap.xml",

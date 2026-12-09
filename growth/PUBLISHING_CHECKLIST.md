@@ -9,6 +9,6 @@ Before publishing or scheduling ANY article, post, changelog, or community comme
 5. **Factual & Honesty Gate**: Every metric, dependency, screenshot, and limitation matches verified repo facts (`src/data/projects.ts`, `src/data/notes.ts`, `gh repo list`, live checks). Prototype/honest limits are stated cleanly.
 6. **Curiosity & Shareability**: Does the post teach a non-obvious mechanism, surface a surprising failure mode, or show a clean before/after / trade-off worth bookmarking?
 7. **Platform Fit**: Adapted specifically for the target platform (Medium = narrative; DEV/Hashnode = architecture + code; LinkedIn = concise builder insights; Reddit = informal peer discussion + explicit disclosure).
-8. **Visual Verification**: At least one real screenshot/diagram attached cleanly (and uploaded as a real image, not left as a dead `blob:` URL or generic OG card).
+8. **Visual Verification**: At least one real screenshot/diagram attached cleanly (uploaded as a real image, not a dead `blob:` URL or generic OG card), **visually inspected after upload** so lead frames match platform aspect ratios (wide landscape first on Product Hunt/blogs, never a narrow portrait screenshot first).
 9. **SEO & Canonical Verification**: External blog syndications carry `canonical_url` / original article attribution pointing back to `https://www.parthkhansali.tech/...` once the portfolio route is live `HTTP 200`.
 10. **Cost & Compliance**: INR 0 spend, zero Firebase billing/rules changes, subreddit rules checked and respected, no secrets or credentials exposed anywhere.

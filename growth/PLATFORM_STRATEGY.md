@@ -11,6 +11,7 @@ Do not copy-paste identical text across platforms. Adapt framing, depth, visuals
   * **MeghaVyuha**: `public/shots/meghavyuha-1600.jpg` (Dehradun forecast layers & evidence trace)
   * **ARANYA**: `public/shots/aranya-1440.jpg` (Rajaji-Corbett CesiumJS terrain view)
 * Never attach leftover website link-preview cards as duplicate article images when a real product screenshot can be uploaded instead.
+* Always visually inspect uploaded media previews (`read_file` on capture) before publishing or saving. Never put a tall portrait mobile screenshot first in a landscape gallery or preview slot (`Product Hunt`, `LinkedIn`, `Medium` cover) where it distorts or crops awkwardly; keep lead frames wide landscape (`16:9` / `16:10`).
 
 ## 2. Platform Playbooks
 
@@ -38,5 +39,8 @@ Do not copy-paste identical text across platforms. Adapt framing, depth, visuals
 * **Role**: Honest feedback & technical troubleshooting inside relevant subreddits (`r/macos`, `r/swift`, `r/nextjs`, `r/GetStudying`, `r/SideProject`).
 * **Rules**: Always check subreddit rules live first (`r/macos` Promo Rule 7 = Saturdays UTC only; `r/swift` < 5% promo; no bot/automated spam). Disclose ownership upfront ("I built this..."). Never auto-submit where banned.
 
-### X / Twitter (Short-form, if connected later)
-* **Role**: Fast build-in-public observations, subtle bugs, before/after clips, short demo screenshots.
+### X / Twitter (`x.com/KhansaliParth`)
+* **Role**: Fast build-in-public observations, subtle bugs, before/after clips, short demo screenshots. Stay under `280` chars on standard accounts (`t.co` URL = 23 chars), attach crisp landscape product shots, zero hashtag spam.
+
+### Product Hunt (`producthunt.com/@parth_khansali`)
+* **Role**: Milestone product launches (`Study Studio`, `Netwich`). Schedule for `00:01 PT` (`13:31 IST`) when account eligibility allows, lead ONLY with wide landscape `16:9`/`16:10` screenshots, keep taglines <= 60 chars with zero hype, and write a candid Maker first comment.

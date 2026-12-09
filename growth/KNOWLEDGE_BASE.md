@@ -49,6 +49,8 @@ Internal operations memory for SEO, AEO, GEO, technical publishing, and organic 
   * **Hashnode** (`parthkhansali.hashnode.dev`, created & verified live publish with CDN cover + `<link rel="canonical">`)
   * **Medium** (`medium.com/@parthkhansali`, verified live publish via import with `<link rel="canonical">`)
   * **LinkedIn** (`linkedin.com/in/parth-khansali/`, verified live publish with multi-image Study Studio carousel)
+  * **X / Twitter** (`x.com/KhansaliParth`, verified live publish with `netwich-1440.jpg` screenshot; standard post cap `280` chars)
+  * **Product Hunt** (`producthunt.com/@parth_khansali`, onboarding completed; Study Studio draft ID `1352634` ready with 3 landscape screenshots + tags + pricing + Maker comment, `Not scheduled` pending date lock / account warmup check)
   * **Reddit** (`reddit.com`, authenticated)
   * **Permanent Editorial System**: `growth/PERSONAL_BRAND.md`, `growth/VOICE_AND_STYLE.md`, `growth/PLATFORM_STRATEGY.md`, `growth/PUBLISHING_CHECKLIST.md`, plus global skill `parth-editorial-voice` (loaded by both `parth-growth-agent` and scheduled sidecars).
 * **External Publishing Rules & Canonical Policy**:
