@@ -32,11 +32,18 @@ import {
   saveMediaAsset,
 } from "@/lib/studio/mediaDb";
 import {
+  isMobileStage,
+  normalizedCenterToPixels,
+  recoverOffscreenWidgets,
+  type StageDimensions,
+} from "@/lib/studio/canvasCoords";
+import {
   DEFAULT_WIDGETS,
   INITIAL_STUDIO_STATE,
   QUICK_SCENE_PRESETS,
 } from "@/lib/studio/presets";
 import { soundEngine } from "@/lib/studio/soundEngine";
+import { extractUncoveredIntervals } from "@/lib/studio/studyAccounting";
 import {
   calculateEarnedBreakSeconds,
   formatDurationClock,
@@ -45,11 +52,20 @@ import {
 import {
   foldExcessLogsIntoArchive,
   mergeStudioStates,
+  normalizeAndMigrateWidgets,
+  normalizeTimersMap,
   safeParseState,
   STUDIO_STORAGE_KEY,
   studioStorageKeyForUser,
 } from "@/lib/studio/useStudioStoreHelpers";
 import { resolveWidgetAppearance } from "@/lib/studio/widgetAppearance";
+import {
+  createTimerInstanceFromSettings,
+  createUniqueWidgetId,
+  createWidgetFromBlueprint,
+  getPhaseDurationMsForSettings,
+  WIDGET_BLUEPRINTS,
+} from "@/lib/studio/widgetRegistry";
 import type {
   BackgroundSettings,
   BatterySettings,
@@ -68,6 +84,7 @@ import type {
   TaskItem,
   TimerMode,
   TimerPhase,
+  TimerRuntimeState,
   TimerSettings,
   WidgetAppearance,
   WidgetLayoutItem,
@@ -80,20 +97,62 @@ export interface ToastBanner {
   kind: "info" | "celebrate" | "warning";
 }
 
+export interface ComputedTimerMetrics {
+  isCountUp: boolean;
+  liveElapsedMs: number;
+  remainingMs: number;
+  progress: number;
+  displaySeconds: number;
+  earnedBreakSeconds: number;
+}
+
 function getPhaseDurationMs(
   settings: TimerSettings,
   phase: TimerPhase
 ): number {
-  if (settings.mode === "marathon") {
-    return Math.max(1000, settings.marathonDurationSeconds * 1000);
-  }
-  if (settings.mode === "pomodoro") {
-    if (phase === "focus") return settings.pomodoroFocusMinutes * 60 * 1000;
-    if (phase === "short-break")
-      return settings.pomodoroShortBreakMinutes * 60 * 1000;
-    return settings.pomodoroLongBreakMinutes * 60 * 1000;
-  }
-  return 0;
+  return getPhaseDurationMsForSettings(settings, phase);
+}
+
+export function computeTimerMetrics(
+  settings: TimerSettings,
+  runtime: TimerRuntimeState,
+  nowMs: number
+): ComputedTimerMetrics {
+  const { phase, running, startedAtMs, accumulatedElapsedMs, targetDurationMs } = runtime;
+  const mode = settings.mode;
+  const liveElapsedMs =
+    running && startedAtMs !== null
+      ? accumulatedElapsedMs + Math.max(0, nowMs - startedAtMs)
+      : accumulatedElapsedMs;
+  const isCountUp = mode === "stopwatch" || (mode === "flowtime" && phase === "focus");
+  const remainingMs = isCountUp ? 0 : Math.max(0, targetDurationMs - liveElapsedMs);
+  const countUpLapMs = mode === "stopwatch" ? 60 * 1000 : 10 * 60 * 1000;
+  const progress = isCountUp
+    ? (liveElapsedMs % countUpLapMs) / countUpLapMs
+    : targetDurationMs > 0
+    ? Math.max(0, Math.min(1, remainingMs / targetDurationMs))
+    : 0;
+  const displaySeconds = isCountUp
+    ? Math.floor(liveElapsedMs / 1000)
+    : Math.ceil(remainingMs / 1000);
+  const earnedBreakSeconds =
+    mode === "flowtime" && phase === "focus"
+      ? calculateEarnedBreakSeconds(Math.floor(liveElapsedMs / 1000), settings.flowtimeBreakRatio)
+      : 0;
+  return {
+    isCountUp,
+    liveElapsedMs,
+    remainingMs,
+    progress,
+    displaySeconds,
+    earnedBreakSeconds,
+  };
+}
+
+interface LayoutHistorySnapshot {
+  widgets: WidgetLayoutItem[];
+  clockConfigs: ClockConfig[];
+  timers: StudioPersistedState["timers"];
 }
 
 interface HydratedBlob {
@@ -116,7 +175,13 @@ export function useStudioStore() {
     durationSeconds: number;
     mode: TimerMode;
     subject: string;
+    startedAtMs?: number;
+    endedAtMs?: number;
   } | null>(null);
+  const [activeTimerId, setActiveTimerId] = useState<string>("timer");
+  const [layoutHistoryCounts, setLayoutHistoryCounts] = useState({ past: 0, future: 0 });
+  const layoutPastRef = useRef<LayoutHistorySnapshot[]>([]);
+  const layoutFutureRef = useRef<LayoutHistorySnapshot[]>([]);
 
   const [user, setUser] = useState<LoungeUser | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
@@ -491,15 +556,22 @@ export function useStudioStore() {
     };
   }, [state, hydrated, user, flushCloudSync, clearPendingSyncTimer]);
 
-  // Flush unsynced edits cleanly if tab becomes hidden
+  // Refresh live clock on tab wake/focus & flush unsynced edits cleanly if tab becomes hidden
   useEffect(() => {
     const onVisChange = () => {
-      if (document.visibilityState === "hidden" && userRef.current) {
-        void flushCloudSync();
+      if (document.visibilityState === "hidden") {
+        if (userRef.current) void flushCloudSync();
+      } else {
+        setNowMs(Date.now());
       }
     };
+    const onFocus = () => setNowMs(Date.now());
     document.addEventListener("visibilitychange", onVisChange);
-    return () => document.removeEventListener("visibilitychange", onVisChange);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisChange);
+      window.removeEventListener("focus", onFocus);
+    };
   }, [flushCloudSync]);
 
   // Hydrate active background blob URL from IndexedDB asynchronously
@@ -662,24 +734,55 @@ export function useStudioStore() {
       durationSeconds: number,
       mode: TimerMode,
       recallNote?: string,
-      zeigarnikHook?: string
+      zeigarnikHook?: string,
+      subjectOverride?: string,
+      customWindow?: { startedAt: number; endedAt: number }
     ) => {
       if (durationSeconds < 10) return;
-      const endedAt = Date.now();
-      const randSuffix = Math.random().toString(36).slice(2, 8);
-      const entry: StudySessionLog = {
-        id: `log-${endedAt}-${randSuffix}`,
-        dateKey: getLocalDateKey(new Date(endedAt)),
-        startedAt: endedAt - durationSeconds * 1000,
-        endedAt,
-        durationSeconds,
-        mode,
-        subject: stateRef.current.science.currentSubject || "Focused Study",
-        recallNote,
-        zeigarnikHook,
-      };
+      const windowEnd = customWindow?.endedAt ?? Date.now();
+      const windowStart =
+        customWindow?.startedAt ?? windowEnd - durationSeconds * 1000;
+
+      // Protect against duplicate study credit when multiple timers run concurrently
+      const uncovered = extractUncoveredIntervals(
+        windowStart,
+        windowEnd,
+        stateRef.current.logs
+      );
+      if (uncovered.length === 0) {
+        pushToast(
+          "No Duplicate Credit",
+          "Elapsed wall-clock time was already logged by an overlapping study block.",
+          "info"
+        );
+        return;
+      }
+
+      const subjectLabel =
+        subjectOverride || stateRef.current.science.currentSubject || "Focused Study";
+
+      const newEntries: StudySessionLog[] = uncovered.map((seg, idx) => {
+        const randSuffix = Math.random().toString(36).slice(2, 8);
+        return {
+          id: `log-${seg.endedAt}-${idx}-${randSuffix}`,
+          dateKey: getLocalDateKey(new Date(seg.endedAt)),
+          startedAt: seg.startedAt,
+          endedAt: seg.endedAt,
+          durationSeconds: seg.durationSeconds,
+          mode,
+          subject: subjectLabel,
+          recallNote,
+          zeigarnikHook,
+        };
+      });
+
+      const creditedTotalSeconds = newEntries.reduce(
+        (acc, e) => acc + e.durationSeconds,
+        0
+      );
+
       const folded = foldExcessLogsIntoArchive(
-        [...stateRef.current.logs, entry],
+        [...stateRef.current.logs, ...newEntries],
         stateRef.current.dailyArchive,
         420
       );
@@ -695,7 +798,7 @@ export function useStudioStore() {
       };
       setState(nextState);
 
-      const sessionMinutes = Math.max(1, Math.round(durationSeconds / 60));
+      const sessionMinutes = Math.max(1, Math.round(creditedTotalSeconds / 60));
       void trackStudioEvent("studio_session_complete", {
         mode,
         minutes: sessionMinutes,
@@ -704,7 +807,8 @@ export function useStudioStore() {
       const activeUser = userRef.current;
       if (activeUser?.uid) {
         void flushCloudSync(nextState);
-        if (durationSeconds >= 60) {
+        for (const entry of newEntries) {
+          if (entry.durationSeconds < 60) continue;
           void recordVerifiedStudioSession({
             user: activeUser,
             session: entry,
@@ -897,205 +1001,236 @@ export function useStudioStore() {
     return res;
   }, [applyAuthTransition, clearPendingSyncTimer, pushToast]);
 
-  // Drift-free interval driving live clock, hourly marathon nudges, and countdown completion
+  const anyTimerRunning = useMemo(
+    () =>
+      Object.values(state.timers).some((t) => t.runtime.running) ||
+      state.runtime.running,
+    [state.timers, state.runtime.running]
+  );
+
+  // Shared drift-free interval driving live clocks, hourly marathon nudges, and all timer widgets
   useEffect(() => {
-    const intervalMs = state.runtime.running ? 60 : 500;
+    const intervalMs = anyTimerRunning ? 100 : 1000;
     const id = window.setInterval(() => {
       const tickNow = Date.now();
       setNowMs(tickNow);
 
       const curr = stateRef.current;
-      if (!curr.runtime.running || curr.runtime.startedAtMs === null) return;
+      const entries = Object.values(curr.timers);
+      if (entries.length === 0) return;
 
-      const liveElapsedMs =
-        curr.runtime.accumulatedElapsedMs +
-        Math.max(0, tickNow - curr.runtime.startedAtMs);
+      for (const t of entries) {
+        if (!t.runtime.running || t.runtime.startedAtMs === null) continue;
 
-      // Hourly marathon water/posture chime
-      if (
-        curr.runtime.phase === "focus" &&
-        curr.timerSettings.hourlyCheckpointNudge
-      ) {
-        const elapsedHours = Math.floor(liveElapsedMs / 3600000);
-        if (elapsedHours > curr.runtime.lastCheckpointHour && elapsedHours > 0) {
-          setState((prev) => ({
-            ...prev,
-            runtime: { ...prev.runtime, lastCheckpointHour: elapsedHours },
-          }));
+        const liveElapsedMs =
+          t.runtime.accumulatedElapsedMs +
+          Math.max(0, tickNow - t.runtime.startedAtMs);
+
+        // Hourly marathon water/posture chime per timer
+        if (
+          t.runtime.phase === "focus" &&
+          t.settings.hourlyCheckpointNudge
+        ) {
+          const elapsedHours = Math.floor(liveElapsedMs / 3600000);
+          if (elapsedHours > t.runtime.lastCheckpointHour && elapsedHours > 0) {
+            setState((prev) => {
+              const target = prev.timers[t.id];
+              if (!target) return prev;
+              const nextRuntime = {
+                ...target.runtime,
+                lastCheckpointHour: elapsedHours,
+              };
+              return {
+                ...prev,
+                timers: {
+                  ...prev.timers,
+                  [t.id]: { ...target, runtime: nextRuntime },
+                },
+                ...(t.id === "timer" ? { runtime: nextRuntime } : {}),
+              };
+            });
+            soundEngine.playChime(
+              curr.sound.chime,
+              curr.sound.masterVolume,
+              curr.sound.muted
+            );
+            pushToast(
+              `${t.subject || "Timer"}: Hour ${elapsedHours}`,
+              "Quick water sip and shoulder roll without pausing your clock.",
+              "celebrate"
+            );
+          }
+        }
+
+        const mode = t.settings.mode;
+        const isCountUp =
+          mode === "stopwatch" ||
+          (mode === "flowtime" && t.runtime.phase === "focus");
+
+        if (
+          !isCountUp &&
+          t.runtime.targetDurationMs > 0 &&
+          liveElapsedMs >= t.runtime.targetDurationMs
+        ) {
           soundEngine.playChime(
             curr.sound.chime,
             curr.sound.masterVolume,
             curr.sound.muted
           );
-          pushToast(
-            `Hour ${elapsedHours} Milestone`,
-            "Quick water sip and shoulder roll without stopping your marathon clock.",
-            "celebrate"
-          );
-        }
-      }
 
-      const mode = curr.timerSettings.mode;
-      const isCountUp =
-        mode === "stopwatch" ||
-        (mode === "flowtime" && curr.runtime.phase === "focus");
+          const finishedPhase = t.runtime.phase;
+          const durationSecs = Math.round(t.runtime.targetDurationMs / 1000);
+          const windowEnd = tickNow;
+          const windowStart = windowEnd - durationSecs * 1000;
 
-      if (
-        !isCountUp &&
-        curr.runtime.targetDurationMs > 0 &&
-        liveElapsedMs >= curr.runtime.targetDurationMs
-      ) {
-        soundEngine.playChime(
-          curr.sound.chime,
-          curr.sound.masterVolume,
-          curr.sound.muted
-        );
+          if (finishedPhase === "focus") {
+            if (t.countsTowardStudy && durationSecs >= 60) {
+              if (curr.science.promptRecallOnComplete && t.id === "timer") {
+                setPendingRecallLog({
+                  durationSeconds: durationSecs,
+                  mode,
+                  subject: t.subject || curr.science.currentSubject || "Focused Study",
+                  startedAtMs: windowStart,
+                  endedAtMs: windowEnd,
+                });
+                setShowRecallModal(true);
+              } else {
+                recordStudySession(
+                  durationSecs,
+                  mode,
+                  undefined,
+                  undefined,
+                  t.subject || "Focused Study",
+                  { startedAt: windowStart, endedAt: windowEnd }
+                );
+              }
+            }
 
-        const finishedPhase = curr.runtime.phase;
-        const durationSecs = Math.round(curr.runtime.targetDurationMs / 1000);
-
-        if (finishedPhase === "focus") {
-          if (curr.science.promptRecallOnComplete && durationSecs >= 60) {
-            setPendingRecallLog({
-              durationSeconds: durationSecs,
-              mode,
-              subject: curr.science.currentSubject || "Focused Study",
-            });
-            setShowRecallModal(true);
+            if (mode === "pomodoro") {
+              const isLongBreak =
+                t.runtime.pomodoroCycle %
+                  Math.max(1, t.settings.pomodoroLongBreakEvery) ===
+                0;
+              const nextPhase: TimerPhase = isLongBreak
+                ? "long-break"
+                : "short-break";
+              const nextDuration = getPhaseDurationMs(t.settings, nextPhase);
+              setState((prev) => {
+                const target = prev.timers[t.id];
+                if (!target) return prev;
+                const nextRuntime: TimerRuntimeState = {
+                  ...target.runtime,
+                  phase: nextPhase,
+                  running: target.settings.autoStartNext,
+                  startedAtMs: target.settings.autoStartNext ? Date.now() : null,
+                  accumulatedElapsedMs: 0,
+                  targetDurationMs: nextDuration,
+                };
+                return {
+                  ...prev,
+                  timers: {
+                    ...prev.timers,
+                    [t.id]: { ...target, runtime: nextRuntime },
+                  },
+                  ...(t.id === "timer" ? { runtime: nextRuntime } : {}),
+                };
+              });
+              pushToast(
+                isLongBreak ? "Long Break Earned" : "Short Break Ready",
+                t.countsTowardStudy
+                  ? "Your companion is resting with you."
+                  : "Countdown completed.",
+                "celebrate"
+              );
+            } else {
+              setState((prev) => {
+                const target = prev.timers[t.id];
+                if (!target) return prev;
+                const nextRuntime: TimerRuntimeState = {
+                  ...target.runtime,
+                  running: false,
+                  startedAtMs: null,
+                  accumulatedElapsedMs: target.runtime.targetDurationMs,
+                };
+                return {
+                  ...prev,
+                  timers: {
+                    ...prev.timers,
+                    [t.id]: { ...target, runtime: nextRuntime },
+                  },
+                  ...(t.id === "timer" ? { runtime: nextRuntime } : {}),
+                };
+              });
+              pushToast(
+                `${t.subject || "Timer"} Complete`,
+                t.countsTowardStudy
+                  ? "Session completed and recorded."
+                  : "Timer countdown finished.",
+                "celebrate"
+              );
+            }
           } else {
-            recordStudySession(durationSecs, mode);
-          }
-
-          if (mode === "pomodoro") {
-            const isLongBreak =
-              curr.runtime.pomodoroCycle %
-                Math.max(1, curr.timerSettings.pomodoroLongBreakEvery) ===
-              0;
-            const nextPhase: TimerPhase = isLongBreak
-              ? "long-break"
-              : "short-break";
-            const nextDuration = getPhaseDurationMs(
-              curr.timerSettings,
-              nextPhase
-            );
-            setState((prev) => ({
-              ...prev,
-              runtime: {
-                ...prev.runtime,
-                phase: nextPhase,
-                running: prev.timerSettings.autoStartNext,
-                startedAtMs: prev.timerSettings.autoStartNext
-                  ? Date.now()
-                  : null,
+            const nextCycle =
+              mode === "pomodoro"
+                ? t.runtime.pomodoroCycle + 1
+                : t.runtime.pomodoroCycle;
+            const nextDuration = getPhaseDurationMs(t.settings, "focus");
+            setState((prev) => {
+              const target = prev.timers[t.id];
+              if (!target) return prev;
+              const nextRuntime: TimerRuntimeState = {
+                ...target.runtime,
+                phase: "focus",
+                running: target.settings.autoStartNext,
+                startedAtMs: target.settings.autoStartNext ? Date.now() : null,
                 accumulatedElapsedMs: 0,
                 targetDurationMs: nextDuration,
-              },
-            }));
+                pomodoroCycle: nextCycle,
+              };
+              return {
+                ...prev,
+                timers: {
+                  ...prev.timers,
+                  [t.id]: { ...target, runtime: nextRuntime },
+                },
+                ...(t.id === "timer" ? { runtime: nextRuntime } : {}),
+              };
+            });
             pushToast(
-              isLongBreak ? "Long Break Earned" : "Short Break Ready",
-              "Your companion is resting with you. Jot down where you stopped.",
-              "celebrate"
-            );
-          } else {
-            setState((prev) => ({
-              ...prev,
-              runtime: {
-                ...prev.runtime,
-                running: false,
-                startedAtMs: null,
-                accumulatedElapsedMs: prev.runtime.targetDurationMs,
-              },
-            }));
-            pushToast(
-              "Marathon Complete!",
-              "Incredible stamina. Your session has been logged.",
-              "celebrate"
+              "Break Finished",
+              "Dive smoothly into your next focus block.",
+              "info"
             );
           }
-        } else {
-          const nextCycle =
-            mode === "pomodoro"
-              ? curr.runtime.pomodoroCycle + 1
-              : curr.runtime.pomodoroCycle;
-          const nextDuration = getPhaseDurationMs(curr.timerSettings, "focus");
-          setState((prev) => ({
-            ...prev,
-            runtime: {
-              ...prev.runtime,
-              phase: "focus",
-              running: prev.timerSettings.autoStartNext,
-              startedAtMs: prev.timerSettings.autoStartNext
-                ? Date.now()
-                : null,
-              accumulatedElapsedMs: 0,
-              targetDurationMs: nextDuration,
-              pomodoroCycle: nextCycle,
-            },
-          }));
-          pushToast(
-            "Break Finished",
-            "Check your Zeigarnik note and dive straight back in.",
-            "info"
-          );
         }
       }
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [state.runtime.running, pushToast, recordStudySession]);
+  }, [anyTimerRunning, pushToast, recordStudySession]);
 
-  const timerMetrics = useMemo(() => {
-    const {
-      phase,
-      running,
-      startedAtMs,
-      accumulatedElapsedMs,
-      targetDurationMs,
-    } = state.runtime;
-    const mode = state.timerSettings.mode;
+  const primaryTimerConfig = useMemo(() => {
+    return (
+      state.timers[activeTimerId] ??
+      state.timers.timer ??
+      Object.values(state.timers)[0] ??
+      createTimerInstanceFromSettings(
+        "timer",
+        state.timerSettings,
+        state.science.currentSubject,
+        true
+      )
+    );
+  }, [state.timers, activeTimerId, state.timerSettings, state.science.currentSubject]);
 
-    const liveElapsedMs =
-      running && startedAtMs !== null
-        ? accumulatedElapsedMs + Math.max(0, nowMs - startedAtMs)
-        : accumulatedElapsedMs;
-
-    const isCountUp =
-      mode === "stopwatch" || (mode === "flowtime" && phase === "focus");
-
-    const remainingMs = isCountUp
-      ? 0
-      : Math.max(0, targetDurationMs - liveElapsedMs);
-
-    // Stopwatch orbits once every 60 seconds (classical seconds-hand sweep) so the ring
-    // companion visibly walks continuously instead of appearing parked for an hour.
-    const countUpLapMs = mode === "stopwatch" ? 60 * 1000 : 10 * 60 * 1000;
-
-    const progress = isCountUp
-      ? (liveElapsedMs % countUpLapMs) / countUpLapMs
-      : targetDurationMs > 0
-      ? Math.max(0, Math.min(1, remainingMs / targetDurationMs))
-      : 0;
-
-    const displaySeconds = isCountUp
-      ? Math.floor(liveElapsedMs / 1000)
-      : Math.ceil(remainingMs / 1000);
-
-    const earnedBreakSeconds =
-      mode === "flowtime" && phase === "focus"
-        ? calculateEarnedBreakSeconds(
-            Math.floor(liveElapsedMs / 1000),
-            state.timerSettings.flowtimeBreakRatio
-          )
-        : 0;
-
-    return {
-      isCountUp,
-      liveElapsedMs,
-      remainingMs,
-      progress,
-      displaySeconds,
-      earnedBreakSeconds,
-    };
-  }, [state.runtime, state.timerSettings, nowMs]);
+  const timerMetrics = useMemo(
+    () =>
+      computeTimerMetrics(
+        primaryTimerConfig.settings,
+        primaryTimerConfig.runtime,
+        nowMs
+      ),
+    [primaryTimerConfig.settings, primaryTimerConfig.runtime, nowMs]
+  );
 
   const initialTitleRef = useRef<string | null>(null);
 
@@ -1108,24 +1243,30 @@ export function useStudioStore() {
     const baseTitle =
       initialTitleRef.current ||
       "Study Studio: 24h Marathon & Pomodoro Focus Timer | Parth Khansali";
-    const parts = formatDurationClock(timerMetrics.displaySeconds);
+    const runningTimer =
+      (primaryTimerConfig.runtime.running ? primaryTimerConfig : null) ??
+      Object.values(state.timers).find((t) => t.runtime.running);
+
+    if (!runningTimer) {
+      document.title = baseTitle;
+      return;
+    }
+
+    const metrics = computeTimerMetrics(
+      runningTimer.settings,
+      runningTimer.runtime,
+      nowMs
+    );
+    const parts = formatDurationClock(metrics.displaySeconds);
     const label = parts.hasHours
       ? `${parts.hours}:${parts.minutes}:${parts.seconds}`
       : `${parts.minutes}:${parts.seconds}`;
     const phaseLabel =
-      state.runtime.phase === "focus"
-        ? state.science.currentSubject || "Focus"
+      runningTimer.runtime.phase === "focus"
+        ? runningTimer.subject || "Focus"
         : "Break";
-    document.title = state.runtime.running
-      ? `${label} · ${phaseLabel} | Study Studio`
-      : baseTitle;
-  }, [
-    hydrated,
-    timerMetrics.displaySeconds,
-    state.runtime.running,
-    state.runtime.phase,
-    state.science.currentSubject,
-  ]);
+    document.title = `${label} · ${phaseLabel} | Study Studio`;
+  }, [hydrated, primaryTimerConfig, state.timers, nowMs]);
 
   useEffect(() => {
     return () => {
@@ -1135,209 +1276,435 @@ export function useStudioStore() {
     };
   }, []);
 
-  const toggleRunning = useCallback(() => {
-    const now = Date.now();
-    setState((prev) => {
-      if (prev.runtime.running && prev.runtime.startedAtMs !== null) {
-        const extra = Math.max(0, now - prev.runtime.startedAtMs);
-        return {
-          ...prev,
-          runtime: {
-            ...prev.runtime,
-            running: false,
-            startedAtMs: null,
-            accumulatedElapsedMs: prev.runtime.accumulatedElapsedMs + extra,
-          },
-        };
-      }
-      const isCountdown =
-        prev.timerSettings.mode === "marathon" ||
-        prev.timerSettings.mode === "pomodoro" ||
-        (prev.timerSettings.mode === "flowtime" &&
-          prev.runtime.phase !== "focus");
-      const alreadyDone =
-        isCountdown &&
-        prev.runtime.targetDurationMs > 0 &&
-        prev.runtime.accumulatedElapsedMs >= prev.runtime.targetDurationMs;
-
-      return {
-        ...prev,
-        runtime: {
-          ...prev.runtime,
-          running: true,
-          startedAtMs: now,
-          accumulatedElapsedMs: alreadyDone
-            ? 0
-            : prev.runtime.accumulatedElapsedMs,
-        },
-      };
-    });
-  }, []);
-
-  const resetTimer = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      runtime: {
-        ...prev.runtime,
-        running: false,
-        startedAtMs: null,
-        accumulatedElapsedMs: 0,
-        lastCheckpointHour: 0,
-        targetDurationMs: getPhaseDurationMs(
-          prev.timerSettings,
-          prev.runtime.phase
-        ),
-      },
-    }));
-  }, []);
-
-  const setTimerMode = useCallback((mode: TimerMode) => {
-    setState((prev) => {
-      const nextSettings = { ...prev.timerSettings, mode };
-      return {
-        ...prev,
-        timerSettings: nextSettings,
-        runtime: {
-          phase: "focus",
-          running: false,
-          startedAtMs: null,
-          accumulatedElapsedMs: 0,
-          targetDurationMs: getPhaseDurationMs(nextSettings, "focus"),
-          pomodoroCycle: 1,
-          lastCheckpointHour: 0,
-        },
-      };
-    });
-  }, []);
-
-  const setMarathonDuration = useCallback((totalSeconds: number) => {
-    const clamped = Math.max(
-      60,
-      Math.min(99 * 3600 + 59 * 60 + 59, totalSeconds)
-    );
-    setState((prev) => ({
-      ...prev,
-      timerSettings: {
-        ...prev.timerSettings,
-        mode: "marathon",
-        marathonDurationSeconds: clamped,
-      },
-      runtime: {
-        phase: "focus",
-        running: false,
-        startedAtMs: null,
-        accumulatedElapsedMs: 0,
-        targetDurationMs: clamped * 1000,
-        pomodoroCycle: 1,
-        lastCheckpointHour: 0,
-      },
-    }));
-  }, []);
-
-  const updateTimerSettings = useCallback(
-    (patch: Partial<TimerSettings>, resetToTarget = false) => {
+  const mutateTimerInstance = useCallback(
+    (
+      timerId: string,
+      updater: (curr: StudioPersistedState["timers"][string]) => StudioPersistedState["timers"][string]
+    ) => {
       setState((prev) => {
-        const nextSettings = { ...prev.timerSettings, ...patch };
+        const curr =
+          prev.timers[timerId] ??
+          createTimerInstanceFromSettings(
+            timerId,
+            prev.timerSettings,
+            timerId === "timer" ? prev.science.currentSubject : "Study Timer",
+            true
+          );
+        const nextInst = updater(curr);
         return {
           ...prev,
-          timerSettings: nextSettings,
-          runtime: resetToTarget
+          timers: {
+            ...prev.timers,
+            [timerId]: nextInst,
+          },
+          ...(timerId === "timer"
             ? {
-                ...prev.runtime,
-                running: false,
-                startedAtMs: null,
-                accumulatedElapsedMs: 0,
-                targetDurationMs: getPhaseDurationMs(
-                  nextSettings,
-                  prev.runtime.phase
-                ),
+                timerSettings: nextInst.settings,
+                runtime: nextInst.runtime,
+                science: { ...prev.science, currentSubject: nextInst.subject },
               }
-            : prev.runtime,
+            : {}),
         };
       });
     },
     []
   );
 
-  const switchPhase = useCallback((phase: TimerPhase) => {
-    setState((prev) => ({
-      ...prev,
-      runtime: {
-        ...prev.runtime,
-        phase,
-        running: false,
-        startedAtMs: null,
-        accumulatedElapsedMs: 0,
-        targetDurationMs: getPhaseDurationMs(prev.timerSettings, phase),
-      },
-    }));
-  }, []);
+  const toggleTimerRunning = useCallback(
+    (timerId: string) => {
+      const now = Date.now();
+      setActiveTimerId(timerId);
+      mutateTimerInstance(timerId, (curr) => {
+        if (curr.runtime.running && curr.runtime.startedAtMs !== null) {
+          const extra = Math.max(0, now - curr.runtime.startedAtMs);
+          return {
+            ...curr,
+            runtime: {
+              ...curr.runtime,
+              running: false,
+              startedAtMs: null,
+              accumulatedElapsedMs: curr.runtime.accumulatedElapsedMs + extra,
+            },
+          };
+        }
+        const isCountdown =
+          curr.settings.mode === "marathon" ||
+          curr.settings.mode === "pomodoro" ||
+          (curr.settings.mode === "flowtime" && curr.runtime.phase !== "focus");
+        const alreadyDone =
+          isCountdown &&
+          curr.runtime.targetDurationMs > 0 &&
+          curr.runtime.accumulatedElapsedMs >= curr.runtime.targetDurationMs;
+        return {
+          ...curr,
+          runtime: {
+            ...curr.runtime,
+            running: true,
+            startedAtMs: now,
+            accumulatedElapsedMs: alreadyDone ? 0 : curr.runtime.accumulatedElapsedMs,
+          },
+        };
+      });
+    },
+    [mutateTimerInstance]
+  );
 
-  const startEarnedFlowBreak = useCallback(() => {
-    const focusedSecs = Math.floor(timerMetrics.liveElapsedMs / 1000);
-    const earnedSecs = calculateEarnedBreakSeconds(
-      focusedSecs,
-      state.timerSettings.flowtimeBreakRatio
-    );
-    if (focusedSecs >= 60) {
-      if (state.science.promptRecallOnComplete) {
-        setPendingRecallLog({
-          durationSeconds: focusedSecs,
-          mode: "flowtime",
-          subject: state.science.currentSubject || "Flowtime Study",
-        });
-        setShowRecallModal(true);
-      } else {
-        recordStudySession(focusedSecs, "flowtime");
+  const resetTimerInstance = useCallback(
+    (timerId: string) => {
+      mutateTimerInstance(timerId, (curr) => ({
+        ...curr,
+        runtime: {
+          ...curr.runtime,
+          running: false,
+          startedAtMs: null,
+          accumulatedElapsedMs: 0,
+          lastCheckpointHour: 0,
+          targetDurationMs: getPhaseDurationMs(curr.settings, curr.runtime.phase),
+        },
+      }));
+    },
+    [mutateTimerInstance]
+  );
+
+  const setTimerInstanceMode = useCallback(
+    (timerId: string, mode: TimerMode) => {
+      setActiveTimerId(timerId);
+      mutateTimerInstance(timerId, (curr) => {
+        const nextSettings = { ...curr.settings, mode };
+        return {
+          ...curr,
+          settings: nextSettings,
+          runtime: {
+            phase: "focus",
+            running: false,
+            startedAtMs: null,
+            accumulatedElapsedMs: 0,
+            targetDurationMs: getPhaseDurationMs(nextSettings, "focus"),
+            pomodoroCycle: 1,
+            lastCheckpointHour: 0,
+          },
+        };
+      });
+    },
+    [mutateTimerInstance]
+  );
+
+  const setTimerInstanceMarathonDuration = useCallback(
+    (timerId: string, totalSeconds: number) => {
+      const clamped = Math.max(60, Math.min(99 * 3600 + 59 * 60 + 59, totalSeconds));
+      setActiveTimerId(timerId);
+      mutateTimerInstance(timerId, (curr) => ({
+        ...curr,
+        settings: {
+          ...curr.settings,
+          mode: "marathon",
+          marathonDurationSeconds: clamped,
+        },
+        runtime: {
+          phase: "focus",
+          running: false,
+          startedAtMs: null,
+          accumulatedElapsedMs: 0,
+          targetDurationMs: clamped * 1000,
+          pomodoroCycle: 1,
+          lastCheckpointHour: 0,
+        },
+      }));
+    },
+    [mutateTimerInstance]
+  );
+
+  const updateTimerInstanceSettings = useCallback(
+    (timerId: string, patch: Partial<TimerSettings>, resetToTarget = false) => {
+      mutateTimerInstance(timerId, (curr) => {
+        const nextSettings = { ...curr.settings, ...patch };
+        return {
+          ...curr,
+          settings: nextSettings,
+          runtime: resetToTarget
+            ? {
+                ...curr.runtime,
+                running: false,
+                startedAtMs: null,
+                accumulatedElapsedMs: 0,
+                targetDurationMs: getPhaseDurationMs(nextSettings, curr.runtime.phase),
+              }
+            : curr.runtime,
+        };
+      });
+    },
+    [mutateTimerInstance]
+  );
+
+  const updateTimerInstanceSubject = useCallback(
+    (timerId: string, subject: string) => {
+      mutateTimerInstance(timerId, (curr) => ({ ...curr, subject }));
+    },
+    [mutateTimerInstance]
+  );
+
+  const updateTimerInstanceCountsTowardStudy = useCallback(
+    (timerId: string, countsTowardStudy: boolean) => {
+      mutateTimerInstance(timerId, (curr) => ({ ...curr, countsTowardStudy }));
+    },
+    [mutateTimerInstance]
+  );
+
+  const switchTimerInstancePhase = useCallback(
+    (timerId: string, phase: TimerPhase) => {
+      mutateTimerInstance(timerId, (curr) => ({
+        ...curr,
+        runtime: {
+          ...curr.runtime,
+          phase,
+          running: false,
+          startedAtMs: null,
+          accumulatedElapsedMs: 0,
+          targetDurationMs: getPhaseDurationMs(curr.settings, phase),
+        },
+      }));
+    },
+    [mutateTimerInstance]
+  );
+
+  const startTimerInstanceEarnedBreak = useCallback(
+    (timerId: string) => {
+      const target = stateRef.current.timers[timerId];
+      if (!target) return;
+      const now = Date.now();
+      const metrics = computeTimerMetrics(target.settings, target.runtime, now);
+      const focusedSecs = Math.floor(metrics.liveElapsedMs / 1000);
+      const earnedSecs = calculateEarnedBreakSeconds(
+        focusedSecs,
+        target.settings.flowtimeBreakRatio
+      );
+      if (target.countsTowardStudy && focusedSecs >= 60) {
+        const win = { startedAt: now - focusedSecs * 1000, endedAt: now };
+        if (stateRef.current.science.promptRecallOnComplete && timerId === "timer") {
+          setPendingRecallLog({
+            durationSeconds: focusedSecs,
+            mode: "flowtime",
+            subject: target.subject || "Flowtime Study",
+            startedAtMs: win.startedAt,
+            endedAtMs: win.endedAt,
+          });
+          setShowRecallModal(true);
+        } else {
+          recordStudySession(
+            focusedSecs,
+            "flowtime",
+            undefined,
+            undefined,
+            target.subject || "Flowtime Study",
+            win
+          );
+        }
       }
-    }
-    setState((prev) => ({
-      ...prev,
-      runtime: {
-        ...prev.runtime,
-        phase: "short-break",
-        running: true,
-        startedAtMs: Date.now(),
-        accumulatedElapsedMs: 0,
-        targetDurationMs: earnedSecs * 1000,
-      },
-    }));
-    pushToast(
-      "Flowtime Break Started",
-      `Earned ${Math.round(earnedSecs / 60)}m break from your deep focus block.`,
-      "celebrate"
-    );
-  }, [
-    timerMetrics.liveElapsedMs,
-    state.timerSettings.flowtimeBreakRatio,
-    state.science.promptRecallOnComplete,
-    state.science.currentSubject,
-    recordStudySession,
-    pushToast,
-  ]);
-
-  const finishStopwatchAndLog = useCallback(() => {
-    const secs = Math.floor(timerMetrics.liveElapsedMs / 1000);
-    if (secs >= 10) {
-      recordStudySession(secs, "stopwatch");
+      mutateTimerInstance(timerId, (curr) => ({
+        ...curr,
+        runtime: {
+          ...curr.runtime,
+          phase: "short-break",
+          running: true,
+          startedAtMs: Date.now(),
+          accumulatedElapsedMs: 0,
+          targetDurationMs: earnedSecs * 1000,
+        },
+      }));
       pushToast(
-        "Stopwatch Logged",
-        `Saved ${Math.round(secs / 60)}m session.`,
+        "Flowtime Break Started",
+        `Earned ${Math.round(earnedSecs / 60)}m break from your deep focus block.`,
         "celebrate"
       );
-    }
-    resetTimer();
-  }, [timerMetrics.liveElapsedMs, recordStudySession, pushToast, resetTimer]);
+    },
+    [mutateTimerInstance, pushToast, recordStudySession]
+  );
+
+  const finishTimerInstanceStopwatch = useCallback(
+    (timerId: string) => {
+      const target = stateRef.current.timers[timerId];
+      if (!target) return;
+      const now = Date.now();
+      const metrics = computeTimerMetrics(target.settings, target.runtime, now);
+      const secs = Math.floor(metrics.liveElapsedMs / 1000);
+      if (target.countsTowardStudy && secs >= 10) {
+        recordStudySession(
+          secs,
+          "stopwatch",
+          undefined,
+          undefined,
+          target.subject || "Stopwatch Study",
+          { startedAt: now - secs * 1000, endedAt: now }
+        );
+        pushToast("Stopwatch Logged", `Saved ${Math.round(secs / 60)}m session.`, "celebrate");
+      }
+      resetTimerInstance(timerId);
+    },
+    [pushToast, recordStudySession, resetTimerInstance]
+  );
+
+  const toggleRunning = useCallback(
+    () => toggleTimerRunning(activeTimerId),
+    [activeTimerId, toggleTimerRunning]
+  );
+  const resetTimer = useCallback(
+    () => resetTimerInstance(activeTimerId),
+    [activeTimerId, resetTimerInstance]
+  );
+  const setTimerMode = useCallback(
+    (mode: TimerMode) => setTimerInstanceMode(activeTimerId, mode),
+    [activeTimerId, setTimerInstanceMode]
+  );
+  const setMarathonDuration = useCallback(
+    (secs: number) => setTimerInstanceMarathonDuration(activeTimerId, secs),
+    [activeTimerId, setTimerInstanceMarathonDuration]
+  );
+  const updateTimerSettings = useCallback(
+    (patch: Partial<TimerSettings>, resetToTarget = false) =>
+      updateTimerInstanceSettings(activeTimerId, patch, resetToTarget),
+    [activeTimerId, updateTimerInstanceSettings]
+  );
+  const switchPhase = useCallback(
+    (phase: TimerPhase) => switchTimerInstancePhase(activeTimerId, phase),
+    [activeTimerId, switchTimerInstancePhase]
+  );
+  const startEarnedFlowBreak = useCallback(
+    () => startTimerInstanceEarnedBreak(activeTimerId),
+    [activeTimerId, startTimerInstanceEarnedBreak]
+  );
+  const finishStopwatchAndLog = useCallback(
+    () => finishTimerInstanceStopwatch(activeTimerId),
+    [activeTimerId, finishTimerInstanceStopwatch]
+  );
+
+  const syncHistoryCounts = useCallback(() => {
+    setLayoutHistoryCounts({
+      past: layoutPastRef.current.length,
+      future: layoutFutureRef.current.length,
+    });
+  }, []);
+
+  const pushLayoutUndoSnapshot = useCallback(() => {
+    const curr = stateRef.current;
+    layoutPastRef.current = [
+      ...layoutPastRef.current.slice(-39),
+      {
+        widgets: curr.widgets,
+        clockConfigs: curr.clockConfigs,
+        timers: curr.timers,
+      },
+    ];
+    layoutFutureRef.current = [];
+    syncHistoryCounts();
+  }, [syncHistoryCounts]);
+
+  const undoLayout = useCallback(() => {
+    const prevSnap = layoutPastRef.current[layoutPastRef.current.length - 1];
+    if (!prevSnap) return;
+    layoutPastRef.current = layoutPastRef.current.slice(0, -1);
+    const curr = stateRef.current;
+    layoutFutureRef.current = [
+      ...layoutFutureRef.current.slice(-39),
+      {
+        widgets: curr.widgets,
+        clockConfigs: curr.clockConfigs,
+        timers: curr.timers,
+      },
+    ];
+    setState((prev) => ({
+      ...prev,
+      widgets: prevSnap.widgets,
+      clockConfigs: prevSnap.clockConfigs,
+      timers: prevSnap.timers,
+    }));
+    syncHistoryCounts();
+    announce("Undid layout change");
+  }, [announce, syncHistoryCounts]);
+
+  const redoLayout = useCallback(() => {
+    const nextSnap = layoutFutureRef.current[layoutFutureRef.current.length - 1];
+    if (!nextSnap) return;
+    layoutFutureRef.current = layoutFutureRef.current.slice(0, -1);
+    const curr = stateRef.current;
+    layoutPastRef.current = [
+      ...layoutPastRef.current.slice(-39),
+      {
+        widgets: curr.widgets,
+        clockConfigs: curr.clockConfigs,
+        timers: curr.timers,
+      },
+    ];
+    setState((prev) => ({
+      ...prev,
+      widgets: nextSnap.widgets,
+      clockConfigs: nextSnap.clockConfigs,
+      timers: nextSnap.timers,
+    }));
+    syncHistoryCounts();
+    announce("Redid layout change");
+  }, [announce, syncHistoryCounts]);
 
   const updateWidget = useCallback(
-    (id: string, patch: Partial<WidgetLayoutItem>) => {
+    (
+      id: string,
+      patch: Partial<WidgetLayoutItem>,
+      stage?: StageDimensions
+    ) => {
+      const editingMobile = stage ? isMobileStage(stage) : false;
       setState((prev) => ({
         ...prev,
-        widgets: prev.widgets.map((w) => (w.id === id ? { ...w, ...patch } : w)),
+        widgets: prev.widgets.map((w) => {
+          if (w.id !== id) return w;
+          if (!editingMobile) {
+            return { ...w, ...patch };
+          }
+          const hasGeomPatch =
+            typeof patch.x === "number" ||
+            typeof patch.y === "number" ||
+            typeof patch.width === "number" ||
+            typeof patch.height === "number" ||
+            typeof patch.visible === "boolean";
+          if (!hasGeomPatch) {
+            return { ...w, ...patch };
+          }
+          const resolved = normalizedCenterToPixels(w, stage!);
+          const nextMobile = {
+            x: typeof patch.x === "number" ? patch.x : resolved.x,
+            y: typeof patch.y === "number" ? patch.y : resolved.y,
+            width: typeof patch.width === "number" ? patch.width : resolved.width,
+            height: typeof patch.height === "number" ? patch.height : resolved.height,
+            visible:
+              typeof patch.visible === "boolean" ? patch.visible : resolved.visible,
+          };
+          const { x: _dx, y: _dy, width: _dw, height: _dh, visible: _dv, ...rest } = patch;
+          void _dx;
+          void _dy;
+          void _dw;
+          void _dh;
+          void _dv;
+          return {
+            ...w,
+            ...rest,
+            mobile: nextMobile,
+          };
+        }),
       }));
     },
     []
   );
+
+  const renameWidget = useCallback((id: string, nextTitle: string) => {
+    const clean = nextTitle.slice(0, 40);
+    setState((prev) => ({
+      ...prev,
+      widgets: prev.widgets.map((w) =>
+        w.id === id ? { ...w, title: clean || w.kind } : w
+      ),
+      clockConfigs: prev.clockConfigs.map((c) =>
+        c.id === id ? { ...c, label: clean || c.label } : c
+      ),
+    }));
+  }, []);
 
   const updateWidgetAppearance = useCallback(
     (id: string, patch: Partial<WidgetAppearance> | null) => {
@@ -1391,104 +1758,297 @@ export function useStudioStore() {
     });
   }, []);
 
+  const sendWidgetToBack = useCallback(
+    (id: string) => {
+      pushLayoutUndoSnapshot();
+      setState((prev) => {
+        const ordered = [...prev.widgets].sort((a, b) => {
+          if (a.id === id) return -1;
+          if (b.id === id) return 1;
+          return a.zIndex - b.zIndex;
+        });
+        const nextZById = new Map<string, number>();
+        ordered.forEach((w, idx) => {
+          nextZById.set(w.id, 10 + idx);
+        });
+        return {
+          ...prev,
+          widgets: prev.widgets.map((w) => ({
+            ...w,
+            zIndex: nextZById.get(w.id) ?? w.zIndex,
+          })),
+        };
+      });
+    },
+    [pushLayoutUndoSnapshot]
+  );
+
   const setWidgetSizePreset = useCallback(
-    (id: string, preset: SizePreset) => {
+    (id: string, preset: SizePreset, stage?: StageDimensions) => {
       const sizeMap: Record<
         "timer" | "clock" | "default",
         Record<"S" | "M" | "L" | "XL", { w: number; h: number }>
       > = {
         timer: {
-          S: { w: 340, h: 380 },
-          M: { w: 500, h: 520 },
-          L: { w: 660, h: 610 },
-          XL: { w: 860, h: 690 },
+          S: { w: 320, h: 350 },
+          M: { w: 480, h: 460 },
+          L: { w: 660, h: 520 },
+          XL: { w: 840, h: 640 },
         },
         clock: {
-          S: { w: 220, h: 96 },
-          M: { w: 320, h: 136 },
-          L: { w: 460, h: 196 },
-          XL: { w: 680, h: 280 },
+          S: { w: 220, h: 86 },
+          M: { w: 320, h: 126 },
+          L: { w: 460, h: 184 },
+          XL: { w: 680, h: 260 },
         },
         default: {
-          S: { w: 260, h: 180 },
-          M: { w: 340, h: 280 },
-          L: { w: 460, h: 390 },
-          XL: { w: 620, h: 520 },
+          S: { w: 240, h: 160 },
+          M: { w: 320, h: 270 },
+          L: { w: 440, h: 370 },
+          XL: { w: 580, h: 480 },
         },
       };
       if (preset === "custom") return;
-      setState((prev) => ({
-        ...prev,
-        widgets: prev.widgets.map((w) => {
-          if (w.id !== id) return w;
-          const group =
-            w.kind === "timer"
-              ? sizeMap.timer
-              : w.kind === "clock"
-              ? sizeMap.clock
-              : sizeMap.default;
-          const dims = group[preset];
-          return {
-            ...w,
-            width: dims.w,
-            height: dims.h,
-            sizePreset: preset,
-          };
-        }),
-      }));
+      pushLayoutUndoSnapshot();
+      const target = stateRef.current.widgets.find((w) => w.id === id);
+      if (!target) return;
+      const group =
+        target.kind === "timer"
+          ? sizeMap.timer
+          : target.kind === "clock"
+          ? sizeMap.clock
+          : sizeMap.default;
+      const dims = group[preset];
+      updateWidget(
+        id,
+        {
+          width: dims.w,
+          height: dims.h,
+          sizePreset: preset,
+        },
+        stage
+      );
       announce(`Resized widget to ${preset}`);
     },
-    [announce]
+    [announce, pushLayoutUndoSnapshot, updateWidget]
   );
 
   const dockWidget = useCallback(
     (
       id: string,
-      spot: "center" | "top-left" | "top-right" | "bottom-left" | "bottom-right"
+      spot: "center" | "top-left" | "top-right" | "bottom-left" | "bottom-right",
+      stage: StageDimensions = { width: 1440, height: 900 }
     ) => {
+      const target = stateRef.current.widgets.find((w) => w.id === id);
+      if (!target) return;
+      pushLayoutUndoSnapshot();
+      const box = normalizedCenterToPixels(target, stage);
+      const halfWFrac = (box.width / 2 + 16) / Math.max(320, stage.width);
+      const halfHFracTop = (box.height / 2 + 20) / Math.max(360, stage.height);
+      const halfHFracBottom = (box.height / 2 + 78) / Math.max(360, stage.height);
       const coords = {
-        center: { xPct: 33, yPct: 16 },
-        "top-left": { xPct: 3, yPct: 5 },
-        "top-right": { xPct: 73, yPct: 5 },
-        "bottom-left": { xPct: 3, yPct: 74 },
-        "bottom-right": { xPct: 73, yPct: 74 },
+        center: { x: 0.5, y: 0.5 },
+        "top-left": { x: Math.min(0.45, halfWFrac), y: Math.min(0.45, halfHFracTop) },
+        "top-right": { x: Math.max(0.55, 1 - halfWFrac), y: Math.min(0.45, halfHFracTop) },
+        "bottom-left": { x: Math.min(0.45, halfWFrac), y: Math.max(0.55, 1 - halfHFracBottom) },
+        "bottom-right": { x: Math.max(0.55, 1 - halfWFrac), y: Math.max(0.55, 1 - halfHFracBottom) },
       }[spot];
-      updateWidget(id, coords);
+      updateWidget(
+        id,
+        { x: Number(coords.x.toFixed(5)), y: Number(coords.y.toFixed(5)) },
+        stage
+      );
       announce(`Moved widget to ${spot.replace("-", " ")}`);
     },
-    [updateWidget, announce]
+    [updateWidget, pushLayoutUndoSnapshot, announce]
   );
 
-  const addExtraClock = useCallback(() => {
-    const newId = `clock-${Date.now().toString(36)}`;
-    const newConfig: ClockConfig = {
-      id: newId,
-      label: "Tokyo / UTC",
-      format: "24h",
-      style: "digital",
-      showSeconds: true,
-      showDate: true,
-      timeZone: "Asia/Tokyo",
-    };
-    const newWidget: WidgetLayoutItem = {
-      id: newId,
-      kind: "clock",
-      title: "Secondary Clock",
-      visible: true,
-      xPct: 74,
-      yPct: 22,
-      width: 260,
-      height: 120,
-      zIndex: 25,
-      sizePreset: "S",
-      locked: false,
-    };
-    setState((prev) => ({
-      ...prev,
-      clockConfigs: [...prev.clockConfigs, newConfig],
-      widgets: [...prev.widgets, newWidget],
-    }));
-  }, []);
+  const addWidgetFromBlueprint = useCallback(
+    (
+      templateId: string,
+      stage: StageDimensions = { width: 1440, height: 900 }
+    ): string | null => {
+      const blueprint = WIDGET_BLUEPRINTS.find((b) => b.templateId === templateId);
+      if (!blueprint) return null;
+      pushLayoutUndoSnapshot();
+
+      if (!blueprint.allowMultiple) {
+        const existing = stateRef.current.widgets.find(
+          (w) => w.kind === blueprint.kind
+        );
+        if (existing) {
+          updateWidget(existing.id, { visible: true }, stage);
+          bringWidgetToFront(existing.id);
+          announce(`Opened ${existing.title}`);
+          return existing.id;
+        }
+      }
+
+      const created = createWidgetFromBlueprint(
+        blueprint,
+        stateRef.current.widgets,
+        stateRef.current.timerSettings,
+        stage
+      );
+      setState((prev) => ({
+        ...prev,
+        widgets: [...prev.widgets, created.widget],
+        clockConfigs: created.clockConfig
+          ? [...prev.clockConfigs, created.clockConfig]
+          : prev.clockConfigs,
+        timers: created.timerInstance
+          ? { ...prev.timers, [created.widget.id]: created.timerInstance }
+          : prev.timers,
+      }));
+      if (created.timerInstance) {
+        setActiveTimerId(created.widget.id);
+      }
+      announce(`Added ${created.widget.title}`);
+      return created.widget.id;
+    },
+    [announce, bringWidgetToFront, pushLayoutUndoSnapshot, updateWidget]
+  );
+
+  const duplicateWidget = useCallback(
+    (id: string, stage: StageDimensions = { width: 1440, height: 900 }): string | null => {
+      const source = stateRef.current.widgets.find((w) => w.id === id);
+      if (!source) return null;
+      pushLayoutUndoSnapshot();
+      const newId = createUniqueWidgetId(source.kind);
+      const maxZ = stateRef.current.widgets.reduce((m, w) => Math.max(m, w.zIndex), 20);
+      const mobile = isMobileStage(stage);
+      const sourceBox = normalizedCenterToPixels(source, stage);
+      const offsetX = Math.min(0.92, sourceBox.x + 0.05);
+      const offsetY = Math.min(0.88, sourceBox.y + 0.05);
+
+      const newWidget: WidgetLayoutItem = {
+        ...source,
+        id: newId,
+        title: `${source.title} (Copy)`.slice(0, 40),
+        visible: true,
+        locked: false,
+        zIndex: maxZ + 1,
+        x: mobile ? source.x : offsetX,
+        y: mobile ? source.y : offsetY,
+        mobile: mobile
+          ? {
+              x: offsetX,
+              y: offsetY,
+              width: sourceBox.width,
+              height: sourceBox.height,
+              visible: true,
+            }
+          : source.mobile,
+      };
+
+      const sourceTimer = stateRef.current.timers[id];
+      const wasRunning = sourceTimer?.runtime.running ?? false;
+      const clonedTimer =
+        source.kind === "timer" && sourceTimer
+          ? createTimerInstanceFromSettings(
+              newId,
+              sourceTimer.settings,
+              `${sourceTimer.subject || source.title} (Copy)`.slice(0, 48),
+              sourceTimer.countsTowardStudy
+            )
+          : undefined;
+
+      const sourceClock = stateRef.current.clockConfigs.find((c) => c.id === id);
+      const clonedClock =
+        source.kind === "clock" && sourceClock
+          ? { ...sourceClock, id: newId, label: `${sourceClock.label} (Copy)`.slice(0, 32) }
+          : undefined;
+
+      const sourceNote =
+        source.kind === "notes"
+          ? stateRef.current.notesByWidget?.[id] ?? stateRef.current.notesText
+          : undefined;
+
+      const sourceQuoteDeck =
+        source.kind === "quote"
+          ? stateRef.current.quotesByWidget?.[id] ?? {
+              quotes: stateRef.current.quotes,
+              activeIndex: stateRef.current.activeQuoteIndex,
+            }
+          : undefined;
+
+      setState((prev) => ({
+        ...prev,
+        widgets: [...prev.widgets, newWidget],
+        clockConfigs: clonedClock ? [...prev.clockConfigs, clonedClock] : prev.clockConfigs,
+        timers: clonedTimer ? { ...prev.timers, [newId]: clonedTimer } : prev.timers,
+        notesByWidget:
+          typeof sourceNote === "string"
+            ? { ...(prev.notesByWidget ?? {}), [newId]: sourceNote }
+            : prev.notesByWidget,
+        quotesByWidget: sourceQuoteDeck
+          ? { ...(prev.quotesByWidget ?? {}), [newId]: sourceQuoteDeck }
+          : prev.quotesByWidget,
+      }));
+
+      if (wasRunning) {
+        pushToast(
+          "Timer Duplicated",
+          "Created an independent copy paused at 0 cleanly so study credit cannot double-count.",
+          "info"
+        );
+      } else {
+        announce(`Duplicated ${source.title}`);
+      }
+      return newId;
+    },
+    [announce, pushLayoutUndoSnapshot, pushToast]
+  );
+
+  const deleteWidgetInstance = useCallback(
+    (id: string) => {
+      if (id === "timer" || id === "clock-primary") {
+        updateWidget(id, { visible: false });
+        return;
+      }
+      const target = stateRef.current.widgets.find((w) => w.id === id);
+      if (!target) return;
+      pushLayoutUndoSnapshot();
+      setState((prev) => {
+        const nextTimers = { ...prev.timers };
+        delete nextTimers[id];
+        const nextNotes = { ...(prev.notesByWidget ?? {}) };
+        delete nextNotes[id];
+        const nextQuotes = { ...(prev.quotesByWidget ?? {}) };
+        delete nextQuotes[id];
+        return {
+          ...prev,
+          widgets: prev.widgets.filter((w) => w.id !== id),
+          clockConfigs: prev.clockConfigs.filter((c) => c.id !== id),
+          timers: nextTimers,
+          notesByWidget: nextNotes,
+          quotesByWidget: nextQuotes,
+        };
+      });
+      if (activeTimerId === id) setActiveTimerId("timer");
+      announce(`Removed ${target.title}`);
+    },
+    [activeTimerId, announce, pushLayoutUndoSnapshot, updateWidget]
+  );
+
+  const recoverOffscreen = useCallback(
+    (stage: StageDimensions) => {
+      pushLayoutUndoSnapshot();
+      setState((prev) => ({
+        ...prev,
+        widgets: recoverOffscreenWidgets(prev.widgets, stage),
+      }));
+      announce("Recovered off-screen widgets onto canvas");
+    },
+    [announce, pushLayoutUndoSnapshot]
+  );
+
+  const addExtraClock = useCallback(
+    (stage: StageDimensions = { width: 1440, height: 900 }) => {
+      addWidgetFromBlueprint("clock-world", stage);
+    },
+    [addWidgetFromBlueprint]
+  );
 
   const updateClockConfig = useCallback(
     (id: string, patch: Partial<ClockConfig>) => {
@@ -1497,19 +2057,21 @@ export function useStudioStore() {
         clockConfigs: prev.clockConfigs.map((c) =>
           c.id === id ? { ...c, ...patch } : c
         ),
+        widgets:
+          typeof patch.label === "string"
+            ? prev.widgets.map((w) => (w.id === id ? { ...w, title: patch.label! } : w))
+            : prev.widgets,
       }));
     },
     []
   );
 
-  const removeExtraClock = useCallback((id: string) => {
-    if (id === "clock-primary") return;
-    setState((prev) => ({
-      ...prev,
-      clockConfigs: prev.clockConfigs.filter((c) => c.id !== id),
-      widgets: prev.widgets.filter((w) => w.id !== id),
-    }));
-  }, []);
+  const removeExtraClock = useCallback(
+    (id: string) => {
+      deleteWidgetInstance(id);
+    },
+    [deleteWidgetInstance]
+  );
 
   const setTheme = useCallback((themeId: StudioThemeId) => {
     setState((prev) => ({ ...prev, themeId }));
@@ -1586,9 +2148,9 @@ export function useStudioStore() {
           ...prev,
           widgets: prev.widgets.map((w) => {
             if (w.id !== id || w.locked || !w.visible) return w;
-            const nextX = Math.max(2, Math.min(82, Number((w.xPct + dxPct).toFixed(2))));
-            const nextY = Math.max(2, Math.min(82, Number((w.yPct + dyPct).toFixed(2))));
-            return { ...w, xPct: nextX, yPct: nextY };
+            const nextX = Math.max(0.05, Math.min(0.95, Number((w.x + dxPct / 100).toFixed(5))));
+            const nextY = Math.max(0.05, Math.min(0.92, Number((w.y + dyPct / 100).toFixed(5))));
+            return { ...w, x: nextX, y: nextY };
           }),
         };
       });
@@ -1890,13 +2452,21 @@ export function useStudioStore() {
           typeof p.companionDialogueOpacity === "number"
             ? Math.max(0, Math.min(1, p.companionDialogueOpacity))
             : prev.companionDialogueOpacity,
-        showReelsGuide:
-          typeof p.showReelsGuide === "boolean"
-            ? p.showReelsGuide
-            : prev.showReelsGuide,
         timerSettings: p.timerSettings ?? prev.timerSettings,
+        clockConfigs: p.clockConfigs ?? prev.clockConfigs,
         background: p.background ?? prev.background,
         widgets: p.widgets ?? prev.widgets,
+        timers: p.timerSettings
+          ? {
+              ...prev.timers,
+              timer: createTimerInstanceFromSettings(
+                "timer",
+                p.timerSettings,
+                prev.science.currentSubject,
+                true
+              ),
+            }
+          : prev.timers,
         runtime: p.timerSettings
           ? {
               ...prev.runtime,
@@ -1915,7 +2485,7 @@ export function useStudioStore() {
 
   const exportSceneJson = useCallback((): string => {
     const snapshot: StudioSceneSnapshot = {
-      version: 1,
+      version: 2,
       name: "My Study Studio Scene",
       themeId: state.themeId,
       fontChoice: state.fontChoice,
@@ -1927,11 +2497,11 @@ export function useStudioStore() {
       companionDialogueOpacity: state.companionDialogueOpacity,
       customCompanionAssetId: state.customCompanionAssetId,
       timerSettings: state.timerSettings,
+      timers: state.timers,
       background: state.background,
       clockConfigs: state.clockConfigs,
       batterySettings: state.batterySettings,
       widgets: state.widgets,
-      showReelsGuide: state.showReelsGuide,
       snapToGrid: state.snapToGrid,
     };
     return JSON.stringify(snapshot, null, 2);
@@ -1941,58 +2511,86 @@ export function useStudioStore() {
     (rawJson: string): boolean => {
       try {
         const snap = JSON.parse(rawJson) as Partial<StudioSceneSnapshot>;
-        if (snap.version !== 1 || !snap.widgets) return false;
-        setState((prev) => ({
-          ...prev,
-          themeId: snap.themeId ?? prev.themeId,
-          fontChoice: snap.fontChoice ?? prev.fontChoice,
-          companionId: snap.companionId ?? prev.companionId,
-          activeCompanions: Array.isArray(snap.activeCompanions)
-            ? snap.activeCompanions
-            : prev.activeCompanions,
-          followCursor:
-            typeof snap.followCursor === "boolean"
-              ? snap.followCursor
-              : prev.followCursor,
-          showCompanionBiomes:
-            typeof snap.showCompanionBiomes === "boolean"
-              ? snap.showCompanionBiomes
-              : prev.showCompanionBiomes,
-          allowWidgetNudging:
-            typeof snap.allowWidgetNudging === "boolean"
-              ? snap.allowWidgetNudging
-              : prev.allowWidgetNudging,
-          companionDialogueOpacity:
-            typeof snap.companionDialogueOpacity === "number"
-              ? Math.max(0, Math.min(1, snap.companionDialogueOpacity))
-              : prev.companionDialogueOpacity,
-          timerSettings: snap.timerSettings ?? prev.timerSettings,
-          background: snap.background ?? prev.background,
-          clockConfigs: snap.clockConfigs ?? prev.clockConfigs,
-          batterySettings: snap.batterySettings ?? prev.batterySettings,
-          widgets: snap.widgets ?? prev.widgets,
-          showReelsGuide:
-            typeof snap.showReelsGuide === "boolean"
-              ? snap.showReelsGuide
-              : prev.showReelsGuide,
-          snapToGrid:
-            typeof snap.snapToGrid === "boolean"
-              ? snap.snapToGrid
-              : prev.snapToGrid,
-        }));
+        if ((snap.version !== 1 && snap.version !== 2) || !snap.widgets) return false;
+        pushLayoutUndoSnapshot();
+        const migratedWidgets = normalizeAndMigrateWidgets(snap.widgets);
+        setState((prev) => {
+          const nextSettings = snap.timerSettings ?? prev.timerSettings;
+          const nextTimers = snap.timers
+            ? normalizeTimersMap(
+                { timers: snap.timers, science: prev.science },
+                migratedWidgets,
+                nextSettings,
+                prev.runtime
+              )
+            : normalizeTimersMap(
+                { timers: prev.timers, science: prev.science },
+                migratedWidgets,
+                nextSettings,
+                prev.runtime
+              );
+          return {
+            ...prev,
+            layoutVersion: 2,
+            themeId: snap.themeId ?? prev.themeId,
+            fontChoice: snap.fontChoice ?? prev.fontChoice,
+            companionId: snap.companionId ?? prev.companionId,
+            activeCompanions: Array.isArray(snap.activeCompanions)
+              ? snap.activeCompanions
+              : prev.activeCompanions,
+            followCursor:
+              typeof snap.followCursor === "boolean"
+                ? snap.followCursor
+                : prev.followCursor,
+            showCompanionBiomes:
+              typeof snap.showCompanionBiomes === "boolean"
+                ? snap.showCompanionBiomes
+                : prev.showCompanionBiomes,
+            allowWidgetNudging:
+              typeof snap.allowWidgetNudging === "boolean"
+                ? snap.allowWidgetNudging
+                : prev.allowWidgetNudging,
+            companionDialogueOpacity:
+              typeof snap.companionDialogueOpacity === "number"
+                ? Math.max(0, Math.min(1, snap.companionDialogueOpacity))
+                : prev.companionDialogueOpacity,
+            timerSettings: nextSettings,
+            timers: nextTimers,
+            background: snap.background ?? prev.background,
+            clockConfigs: snap.clockConfigs ?? prev.clockConfigs,
+            batterySettings: snap.batterySettings ?? prev.batterySettings,
+            widgets: migratedWidgets,
+            snapToGrid:
+              typeof snap.snapToGrid === "boolean"
+                ? snap.snapToGrid
+                : prev.snapToGrid,
+          };
+        });
         pushToast("Scene Imported", "Loaded your saved canvas layout.", "celebrate");
         return true;
       } catch {
         return false;
       }
     },
-    [pushToast]
+    [pushLayoutUndoSnapshot, pushToast]
   );
 
   const resetCanvasLayout = useCallback(() => {
-    setState((prev) => ({ ...prev, widgets: DEFAULT_WIDGETS }));
+    pushLayoutUndoSnapshot();
+    setState((prev) => ({
+      ...prev,
+      widgets: prev.widgets.map((w) => {
+        const def = DEFAULT_WIDGETS.find((d) => d.id === w.id);
+        if (!def) return w;
+        return {
+          ...def,
+          visible: w.visible,
+          appearance: w.appearance,
+        };
+      }),
+    }));
     announce("Canvas layout reset to default positions");
-  }, [announce]);
+  }, [announce, pushLayoutUndoSnapshot]);
 
   const applyWidgetAppearanceToAll = useCallback((appearance: WidgetAppearance) => {
     setState((prev) => ({
@@ -2008,11 +2606,20 @@ export function useStudioStore() {
   const submitRecallModal = useCallback(
     (recallNote: string, zeigarnikHook: string) => {
       if (pendingRecallLog) {
+        const win =
+          pendingRecallLog.startedAtMs && pendingRecallLog.endedAtMs
+            ? {
+                startedAt: pendingRecallLog.startedAtMs,
+                endedAt: pendingRecallLog.endedAtMs,
+              }
+            : undefined;
         recordStudySession(
           pendingRecallLog.durationSeconds,
           pendingRecallLog.mode,
           recallNote.trim() || undefined,
-          zeigarnikHook.trim() || undefined
+          zeigarnikHook.trim() || undefined,
+          pendingRecallLog.subject,
+          win
         );
       }
       if (zeigarnikHook.trim()) {
@@ -2034,11 +2641,91 @@ export function useStudioStore() {
 
   const skipRecallModal = useCallback(() => {
     if (pendingRecallLog) {
-      recordStudySession(pendingRecallLog.durationSeconds, pendingRecallLog.mode);
+      const win =
+        pendingRecallLog.startedAtMs && pendingRecallLog.endedAtMs
+          ? {
+              startedAt: pendingRecallLog.startedAtMs,
+              endedAt: pendingRecallLog.endedAtMs,
+            }
+          : undefined;
+      recordStudySession(
+        pendingRecallLog.durationSeconds,
+        pendingRecallLog.mode,
+        undefined,
+        undefined,
+        pendingRecallLog.subject,
+        win
+      );
     }
     setShowRecallModal(false);
     setPendingRecallLog(null);
   }, [pendingRecallLog, recordStudySession]);
+
+  const updateNotesForWidget = useCallback((widgetId: string, val: string) => {
+    setState((prev) => {
+      if (widgetId === "notes") {
+        return { ...prev, notesText: val };
+      }
+      return {
+        ...prev,
+        notesByWidget: {
+          ...(prev.notesByWidget ?? {}),
+          [widgetId]: val,
+        },
+      };
+    });
+  }, []);
+
+  const advanceQuoteForWidget = useCallback((widgetId: string) => {
+    setState((prev) => {
+      if (widgetId === "quote") {
+        return {
+          ...prev,
+          activeQuoteIndex: (prev.activeQuoteIndex + 1) % Math.max(1, prev.quotes.length),
+        };
+      }
+      const curr = prev.quotesByWidget?.[widgetId] ?? {
+        quotes: prev.quotes,
+        activeIndex: 0,
+      };
+      return {
+        ...prev,
+        quotesByWidget: {
+          ...(prev.quotesByWidget ?? {}),
+          [widgetId]: {
+            ...curr,
+            activeIndex: (curr.activeIndex + 1) % Math.max(1, curr.quotes.length),
+          },
+        },
+      };
+    });
+  }, []);
+
+  const saveCustomQuoteForWidget = useCallback((widgetId: string, quote: string) => {
+    setState((prev) => {
+      if (widgetId === "quote") {
+        return {
+          ...prev,
+          quotes: [quote, ...prev.quotes],
+          activeQuoteIndex: 0,
+        };
+      }
+      const curr = prev.quotesByWidget?.[widgetId] ?? {
+        quotes: prev.quotes,
+        activeIndex: 0,
+      };
+      return {
+        ...prev,
+        quotesByWidget: {
+          ...(prev.quotesByWidget ?? {}),
+          [widgetId]: {
+            quotes: [quote, ...curr.quotes],
+            activeIndex: 0,
+          },
+        },
+      };
+    });
+  }, []);
 
   return {
     state,
@@ -2063,6 +2750,13 @@ export function useStudioStore() {
     postLatestToLeaderboard,
     deleteAccountData,
     timerMetrics,
+    activeTimerId,
+    setActiveTimerId,
+    canUndoLayout: layoutHistoryCounts.past > 0,
+    canRedoLayout: layoutHistoryCounts.future > 0,
+    pushLayoutUndoSnapshot,
+    undoLayout,
+    redoLayout,
     mediaAssets,
     customFont,
     activeBgUrl,
@@ -2080,14 +2774,33 @@ export function useStudioStore() {
     switchPhase,
     startEarnedFlowBreak,
     finishStopwatchAndLog,
+    toggleTimerRunning,
+    resetTimerInstance,
+    setTimerInstanceMode,
+    setTimerInstanceMarathonDuration,
+    updateTimerInstanceSettings,
+    updateTimerInstanceSubject,
+    updateTimerInstanceCountsTowardStudy,
+    switchTimerInstancePhase,
+    startTimerInstanceEarnedBreak,
+    finishTimerInstanceStopwatch,
     updateWidget,
+    renameWidget,
     updateWidgetAppearance,
     bringWidgetToFront,
+    sendWidgetToBack,
     setWidgetSizePreset,
     dockWidget,
+    recoverOffscreen,
+    addWidgetFromBlueprint,
+    duplicateWidget,
+    deleteWidgetInstance,
     addExtraClock,
     updateClockConfig,
     removeExtraClock,
+    updateNotesForWidget,
+    advanceQuoteForWidget,
+    saveCustomQuoteForWidget,
     setTheme,
     setFontChoice,
     setCompanion,

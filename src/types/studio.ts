@@ -107,19 +107,42 @@ export interface WidgetAppearance {
   tintColor: string;      // "" = theme default, or hex
 }
 
+export interface WidgetMobileOverride {
+  /** Normalized horizontal center [0..1] on mobile viewports (<768px). */
+  x: number;
+  /** Normalized vertical center [0..1] on mobile viewports (<768px). */
+  y: number;
+  width: number;
+  height: number;
+  visible?: boolean;
+}
+
 export interface WidgetLayoutItem {
   id: string;
   kind: WidgetKind;
   title: string;
+  /** Optional minimal title badge shown on the widget itself when enabled. */
+  showTitle?: boolean;
   visible: boolean;
-  xPct: number;
-  yPct: number;
+  /**
+   * Normalized canvas center X coordinate (0.5 = exact horizontal center of usable stage).
+   */
+  x: number;
+  /**
+   * Normalized canvas center Y coordinate (0.5 = exact vertical center of usable stage).
+   */
+  y: number;
+  /** Legacy v1 top-left percentage fields retained optional solely for migration safety. */
+  xPct?: number;
+  yPct?: number;
   width: number;
   height: number;
   zIndex: number;
   sizePreset: SizePreset;
   locked: boolean;
   appearance?: WidgetAppearance;
+  /** Separate responsive override edited on compact/mobile viewports without mutating desktop layout. */
+  mobile?: WidgetMobileOverride;
 }
 
 export interface ClockConfig {
@@ -144,6 +167,25 @@ export interface TimerSettings {
   autoStartNext: boolean;
   hourlyCheckpointNudge: boolean;
   showMillisecondsInRing: boolean;
+}
+
+export interface TimerRuntimeState {
+  phase: TimerPhase;
+  running: boolean;
+  startedAtMs: number | null;
+  accumulatedElapsedMs: number;
+  targetDurationMs: number;
+  pomodoroCycle: number;
+  lastCheckpointHour: number;
+}
+
+export interface TimerInstanceConfig {
+  id: string;
+  settings: TimerSettings;
+  subject: string;
+  /** Non-study timers (e.g. Sleep Countdown, Rest Timer) chime normally without crediting study logs/leaderboard. */
+  countsTowardStudy: boolean;
+  runtime: TimerRuntimeState;
 }
 
 export interface BackgroundSettings {
@@ -236,7 +278,7 @@ export interface CustomFontMeta {
 }
 
 export interface StudioSceneSnapshot {
-  version: 1;
+  version: 1 | 2;
   name: string;
   themeId: StudioThemeId;
   fontChoice: FontChoiceId;
@@ -248,15 +290,16 @@ export interface StudioSceneSnapshot {
   companionDialogueOpacity: number;
   customCompanionAssetId: string | null;
   timerSettings: TimerSettings;
+  timers?: Record<string, TimerInstanceConfig>;
   background: BackgroundSettings;
   clockConfigs: ClockConfig[];
   batterySettings: BatterySettings;
   widgets: WidgetLayoutItem[];
-  showReelsGuide: boolean;
   snapToGrid: boolean;
 }
 
 export interface StudioPersistedState {
+  layoutVersion?: number;
   themeId: StudioThemeId;
   fontChoice: FontChoiceId;
   companionId: CompanionId;
@@ -267,6 +310,8 @@ export interface StudioPersistedState {
   companionDialogueOpacity: number;
   customCompanionAssetId: string | null;
   timerSettings: TimerSettings;
+  /** Multi-instance timer map keyed by widget.id (`timer` holds the primary default). */
+  timers: Record<string, TimerInstanceConfig>;
   background: BackgroundSettings;
   sound: SoundSettings;
   clockConfigs: ClockConfig[];
@@ -276,21 +321,17 @@ export interface StudioPersistedState {
   activeTaskId: string | null;
   science: SciencePlanState;
   notesText: string;
+  /** Per-widget scratchpad text keyed by widget.id (legacy notes widget reads notesText). */
+  notesByWidget?: Record<string, string>;
   quotes: string[];
   activeQuoteIndex: number;
+  /** Per-widget quote deck overrides keyed by widget.id. */
+  quotesByWidget?: Record<string, { quotes: string[]; activeIndex: number }>;
   logs: StudySessionLog[];
-  /** Compact YYYY-MM-DD rollups for older logs folded out of raw logs (>300). */
+  /** Compact YYYY-MM-DD rollups for older logs folded out of raw logs (>420). */
   dailyArchive?: Record<string, { seconds: number; sessions: number }>;
   dailyGoalMinutes: number;
-  showReelsGuide: boolean;
+  /** Persistent Smart Snapping toggle (true by default). */
   snapToGrid: boolean;
-  runtime: {
-    phase: TimerPhase;
-    running: boolean;
-    startedAtMs: number | null;
-    accumulatedElapsedMs: number;
-    targetDurationMs: number;
-    pomodoroCycle: number;
-    lastCheckpointHour: number;
-  };
+  runtime: TimerRuntimeState;
 }

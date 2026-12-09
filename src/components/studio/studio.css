@@ -464,16 +464,10 @@ dialog.studio-dialog::backdrop {
 .studio-stage-shell {
   position: relative;
   width: 100%;
-  min-height: 100svh;
-  overflow-x: clip;
+  height: 100dvh;
+  min-height: 520px;
+  overflow: hidden;
   background-color: var(--st-ground);
-}
-
-@media (min-width: 768px) {
-  .studio-stage-shell {
-    height: 100dvh;
-    overflow: hidden;
-  }
 }
 
 .studio-root[data-film-mode="true"] .studio-stage-shell,
@@ -483,8 +477,8 @@ dialog.studio-dialog::backdrop {
   position: fixed;
   inset: 0;
   z-index: 80;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   max-width: none;
   max-height: none;
   margin: 0;

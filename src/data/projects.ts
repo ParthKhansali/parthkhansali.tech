@@ -272,7 +272,7 @@ export const projects: Project[] = [
       role:
         "Designed and engineered the workspace UI, drift-free timing core, IndexedDB media store, Web Audio synthesizer, companion animation loops, optimistic multi-device sync, Firestore security rules, and automated rule-test suite.",
       architecture: [
-        "Client canvas mounted at `/pomodoro/` with scoped styling, Film Mode (`H`), Fullscreen (`F`), 9:16 Reels framing guide (`9`), widget drag/resize arrange mode (`E`), and lazy dialog/audio asset hydration.",
+        "Multi-widget normalized-center canvas mounted at `/pomodoro/` with Film Mode (`H`), Fullscreen (`F`), Canva-style smart alignment snapping, independent concurrent timers/clocks (`E`), mobile touch Arrange Mode, and lazy dialog/audio asset hydration.",
         "Browser `IndexedDB` (`mediaDb.ts`) stores custom videos, images, audio files, sprites, and fonts locally via Object URLs while keeping guest and signed-in `localStorage` workspaces cleanly separated.",
         "Firebase Spark Firestore architecture separating private owner-only workspaces (`studio_profiles`), immutable idempotent session records (`studio_sessions`), UID-deduplicated registrations (`studio_registrations`), 4-shard cached community counters (`studio_metrics`), and opt-in weekly cohorts (`studio_leaderboard`).",
       ],

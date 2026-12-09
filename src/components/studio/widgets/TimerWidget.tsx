@@ -20,6 +20,7 @@ import type {
 } from "@/types/studio";
 
 interface TimerWidgetProps {
+  timerId: string;
   width: number;
   height: number;
   filmMode: boolean;
@@ -34,7 +35,11 @@ interface TimerWidgetProps {
   companionId: CompanionId;
   customCompanionUrl: string | null;
   subject: string;
+  countsTowardStudy: boolean;
+  isActiveTimer: boolean;
+  onSelectActive: () => void;
   onChangeSubject: (subject: string) => void;
+  onToggleCountsTowardStudy: (enabled: boolean) => void;
   onToggleRunning: () => void;
   onReset: () => void;
   onTogglePip: () => void;
@@ -47,6 +52,7 @@ interface TimerWidgetProps {
 }
 
 export function TimerWidget({
+  timerId,
   width,
   height,
   filmMode,
@@ -60,7 +66,10 @@ export function TimerWidget({
   companionId,
   customCompanionUrl,
   subject,
+  countsTowardStudy,
+  onSelectActive,
   onChangeSubject,
+  onToggleCountsTowardStudy,
   onToggleRunning,
   onReset,
   onTogglePip,
@@ -80,8 +89,8 @@ export function TimerWidget({
   const effectiveW = Math.max(220, width);
   const effectiveH = Math.max(220, height);
   const ringSize = Math.max(
-    170,
-    Math.min(effectiveW - 24, effectiveH - (filmMode ? 24 : 108))
+    124,
+    Math.min(effectiveW - 32, effectiveH - (filmMode ? 24 : 138))
   );
 
   const companionState: CompanionState =
@@ -133,7 +142,11 @@ export function TimerWidget({
   const visualStyle = timerSettings.visualStyle;
 
   return (
-    <div className="flex flex-col items-center gap-2 text-center">
+    <div
+      data-widget-visual="true"
+      onPointerDown={onSelectActive}
+      className="flex flex-col items-center gap-1 text-center sm:gap-2"
+    >
       {/* Editable prompt directly above timer (Flocus signature!) */}
       {!filmMode ? (
         <input
@@ -327,11 +340,11 @@ export function TimerWidget({
               onSubmit={applyCustomMarathon}
               className="studio-panel flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl px-3 py-1 text-xs"
             >
-              <label className="sr-only" htmlFor="custom-h">
+              <label className="sr-only" htmlFor={`custom-h-${timerId}`}>
                 Hours
               </label>
               <input
-                id="custom-h"
+                id={`custom-h-${timerId}`}
                 type="number"
                 min={0}
                 max={99}
@@ -340,11 +353,11 @@ export function TimerWidget({
                 className="w-10 rounded-lg bg-white/10 px-1 py-0.5 text-center"
               />
               <span>h</span>
-              <label className="sr-only" htmlFor="custom-m">
+              <label className="sr-only" htmlFor={`custom-m-${timerId}`}>
                 Minutes
               </label>
               <input
-                id="custom-m"
+                id={`custom-m-${timerId}`}
                 type="number"
                 min={0}
                 max={59}
@@ -353,11 +366,11 @@ export function TimerWidget({
                 className="w-10 rounded-lg bg-white/10 px-1 py-0.5 text-center"
               />
               <span>m</span>
-              <label className="sr-only" htmlFor="custom-s">
+              <label className="sr-only" htmlFor={`custom-s-${timerId}`}>
                 Seconds
               </label>
               <input
-                id="custom-s"
+                id={`custom-s-${timerId}`}
                 type="number"
                 min={0}
                 max={59}
@@ -504,6 +517,21 @@ export function TimerWidget({
                 {label}
               </button>
             ))}
+            <span aria-hidden="true" className="opacity-35">
+              |
+            </span>
+            <button
+              type="button"
+              onClick={() => onToggleCountsTowardStudy(!countsTowardStudy)}
+              title="Toggle whether completed blocks count toward Study Heatmap & Leaderboard"
+              className={
+                countsTowardStudy
+                  ? "opacity-75 hover:opacity-100"
+                  : "font-semibold text-amber-300 opacity-100"
+              }
+            >
+              {countsTowardStudy ? "Study Log: On" : "Personal Timer"}
+            </button>
           </div>
         </div>
       )}

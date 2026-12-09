@@ -341,7 +341,7 @@ export function pomodoroAppNode() {
     },
     featureList: [
       "24-hour Marathon, Pomodoro, Flowtime, and Stopwatch timer modes",
-      "Draggable and resizable widget stage with 9:16 Reels framing guide and Film Mode",
+      "Free-canvas multi-widget workspace with Canva-style smart snapping, Film Mode, and full mobile arrange support",
       "Built-in photography and video study scenes plus local IndexedDB wallpaper, font, and audio uploads",
       "Synthesized Web Audio ambient mixer with rain, brown noise, cafe murmers, fireplace, and wind",
       "Interactive roaming study companions, 16-week focus heatmap, and Active Recall logging",

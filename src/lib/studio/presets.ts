@@ -1,3 +1,4 @@
+import { createTimerInstanceFromSettings } from "@/lib/studio/widgetRegistry";
 import type {
   CanvasSceneId,
   ClockConfig,
@@ -406,9 +407,10 @@ export const DEFAULT_WIDGETS: WidgetLayoutItem[] = [
     id: "timer",
     kind: "timer",
     title: "Main Timer",
+    showTitle: false,
     visible: true,
-    xPct: 26,
-    yPct: 14,
+    x: 0.5,
+    y: 0.455,
     width: 660,
     height: 490,
     zIndex: 20,
@@ -419,9 +421,10 @@ export const DEFAULT_WIDGETS: WidgetLayoutItem[] = [
     id: "clock-primary",
     kind: "clock",
     title: "Live Clock",
+    showTitle: false,
     visible: true,
-    xPct: 5.5,
-    yPct: 4,
+    x: 0.138,
+    y: 0.086,
     width: 240,
     height: 82,
     zIndex: 24,
@@ -433,8 +436,8 @@ export const DEFAULT_WIDGETS: WidgetLayoutItem[] = [
     kind: "battery",
     title: "Battery Power",
     visible: true,
-    xPct: 3,
-    yPct: 19,
+    x: 0.138,
+    y: 0.265,
     width: 260,
     height: 62,
     zIndex: 23,
@@ -446,8 +449,8 @@ export const DEFAULT_WIDGETS: WidgetLayoutItem[] = [
     kind: "quote",
     title: "Quote",
     visible: true,
-    xPct: 68,
-    yPct: 4.5,
+    x: 0.815,
+    y: 0.087,
     width: 390,
     height: 76,
     zIndex: 21,
@@ -459,8 +462,8 @@ export const DEFAULT_WIDGETS: WidgetLayoutItem[] = [
     kind: "study-anchor",
     title: "Studying Prompt",
     visible: false,
-    xPct: 34,
-    yPct: 73,
+    x: 0.5,
+    y: 0.78,
     width: 440,
     height: 92,
     zIndex: 21,
@@ -472,8 +475,8 @@ export const DEFAULT_WIDGETS: WidgetLayoutItem[] = [
     kind: "stats",
     title: "Today & Streak",
     visible: false,
-    xPct: 3,
-    yPct: 16,
+    x: 0.113,
+    y: 0.222,
     width: 240,
     height: 112,
     zIndex: 18,
@@ -485,8 +488,8 @@ export const DEFAULT_WIDGETS: WidgetLayoutItem[] = [
     kind: "tasks",
     title: "Study Tasks",
     visible: false,
-    xPct: 3,
-    yPct: 26,
+    x: 0.138,
+    y: 0.46,
     width: 310,
     height: 360,
     zIndex: 19,
@@ -498,8 +501,8 @@ export const DEFAULT_WIDGETS: WidgetLayoutItem[] = [
     kind: "sound",
     title: "Ambient Mixer",
     visible: false,
-    xPct: 72,
-    yPct: 24,
+    x: 0.855,
+    y: 0.435,
     width: 310,
     height: 350,
     zIndex: 19,
@@ -511,8 +514,8 @@ export const DEFAULT_WIDGETS: WidgetLayoutItem[] = [
     kind: "companion",
     title: "Companion Lounge",
     visible: false,
-    xPct: 74,
-    yPct: 60,
+    x: 0.823,
+    y: 0.717,
     width: 240,
     height: 210,
     zIndex: 18,
@@ -524,8 +527,8 @@ export const DEFAULT_WIDGETS: WidgetLayoutItem[] = [
     kind: "notes",
     title: "Brain Dump Notes",
     visible: false,
-    xPct: 4,
-    yPct: 58,
+    x: 0.144,
+    y: 0.697,
     width: 300,
     height: 210,
     zIndex: 18,
@@ -542,7 +545,22 @@ export const DEFAULT_QUOTES = [
   '"Deep work rewards patience over panic."',
 ];
 
+const DEFAULT_TIMER_SETTINGS = {
+  mode: "marathon" as const,
+  visualStyle: "companion-ring" as const,
+  marathonDurationSeconds: 24 * 60 * 60,
+  pomodoroFocusMinutes: 50,
+  pomodoroShortBreakMinutes: 10,
+  pomodoroLongBreakMinutes: 25,
+  pomodoroLongBreakEvery: 4,
+  flowtimeBreakRatio: 0.2,
+  autoStartNext: false,
+  hourlyCheckpointNudge: true,
+  showMillisecondsInRing: false,
+};
+
 export const INITIAL_STUDIO_STATE: StudioPersistedState = {
+  layoutVersion: 2,
   themeId: "kyoto-dusk",
   fontChoice: "flocus-modern",
   companionId: "cat",
@@ -552,18 +570,14 @@ export const INITIAL_STUDIO_STATE: StudioPersistedState = {
   allowWidgetNudging: true,
   companionDialogueOpacity: 0.62,
   customCompanionAssetId: null,
-  timerSettings: {
-    mode: "marathon",
-    visualStyle: "companion-ring",
-    marathonDurationSeconds: 24 * 60 * 60,
-    pomodoroFocusMinutes: 50,
-    pomodoroShortBreakMinutes: 10,
-    pomodoroLongBreakMinutes: 25,
-    pomodoroLongBreakEvery: 4,
-    flowtimeBreakRatio: 0.2,
-    autoStartNext: false,
-    hourlyCheckpointNudge: true,
-    showMillisecondsInRing: false,
+  timerSettings: DEFAULT_TIMER_SETTINGS,
+  timers: {
+    timer: createTimerInstanceFromSettings(
+      "timer",
+      DEFAULT_TIMER_SETTINGS,
+      "What do you want to focus on?",
+      true
+    ),
   },
   background: {
     kind: "scene",
@@ -632,8 +646,7 @@ export const INITIAL_STUDIO_STATE: StudioPersistedState = {
   activeQuoteIndex: 0,
   logs: [],
   dailyGoalMinutes: 240,
-  showReelsGuide: false,
-  snapToGrid: false,
+  snapToGrid: true,
   runtime: {
     phase: "focus",
     running: false,
@@ -654,14 +667,13 @@ export const QUICK_SCENE_PRESETS: Array<{
   {
     id: "sunset-selfie-studio",
     label: "Sunset Selfie Cat (Default)",
-    description: "Golden sunset blocks, crisp contrast & selfie cat wallpaper.",
+    description: "Golden sunset blocks, crisp centered timer & selfie cat wallpaper.",
     patch: {
       themeId: "kyoto-dusk",
       fontChoice: "flocus-modern",
       companionId: "cat",
       activeCompanions: ["panda"],
       showCompanionBiomes: false,
-      showReelsGuide: false,
       companionDialogueOpacity: 0.62,
       timerSettings: {
         ...INITIAL_STUDIO_STATE.timerSettings,
@@ -681,15 +693,14 @@ export const QUICK_SCENE_PRESETS: Array<{
   },
   {
     id: "flocus-cafe-24h",
-    label: "Clean Cafe Hero (Flocus Style)",
-    description: "Giant clean numerals floating directly over Kyoto Dusk Cafe.",
+    label: "Clean Cafe Hero (Minimal)",
+    description: "Centered typography floating directly over Kyoto Dusk Cafe.",
     patch: {
       themeId: "kyoto-dusk",
       fontChoice: "flocus-modern",
       companionId: "cat",
       activeCompanions: ["panda"],
       showCompanionBiomes: false,
-      showReelsGuide: false,
       timerSettings: {
         ...INITIAL_STUDIO_STATE.timerSettings,
         mode: "marathon",
@@ -702,41 +713,71 @@ export const QUICK_SCENE_PRESETS: Array<{
         sceneId: "kyoto-cafe",
         dimOpacity: 0.34,
       },
-      widgets: DEFAULT_WIDGETS,
+      widgets: DEFAULT_WIDGETS.map((w) => {
+        if (w.id === "timer") {
+          return { ...w, visible: true, x: 0.5, y: 0.5, width: 660, height: 420 };
+        }
+        if (w.id === "clock-primary" || w.id === "quote") {
+          return { ...w, visible: true };
+        }
+        return { ...w, visible: false };
+      }),
     },
   },
   {
-    id: "instagram-reels-24h",
-    label: "Instagram 9:16 Reels (24h Ring)",
-    description: "Shrinking ring with Oneko cat riding the arc inside 9:16 framing.",
+    id: "multi-timezone-scholar",
+    label: "Multi-Timezone Desk",
+    description: "Centered Pomodoro + Local & Tokyo clocks with tasks docked left.",
     patch: {
-      themeId: "kyoto-dusk",
-      fontChoice: "maiky-retro",
+      themeId: "midnight-slate",
+      fontChoice: "jakarta-clean",
       companionId: "cat",
-      activeCompanions: ["panda"],
+      activeCompanions: ["fox"],
       showCompanionBiomes: false,
-      showReelsGuide: true,
       timerSettings: {
         ...INITIAL_STUDIO_STATE.timerSettings,
-        mode: "marathon",
-        visualStyle: "companion-ring",
-        marathonDurationSeconds: 24 * 60 * 60,
+        mode: "pomodoro",
+        visualStyle: "precision-arc",
       },
       background: {
         ...INITIAL_STUDIO_STATE.background,
         kind: "scene",
-        sceneId: "kyoto-cafe",
-        dimOpacity: 0.32,
+        sceneId: "kyoto-dusk-river",
+        dimOpacity: 0.35,
       },
-      widgets: DEFAULT_WIDGETS.map((w) => {
-        if (w.id === "timer") {
-          return { ...w, visible: true, xPct: 33, yPct: 18, width: 460, height: 480, sizePreset: "M" };
-        }
-        if (w.id === "clock-primary") {
-          return { ...w, visible: true, xPct: 41, yPct: 5, width: 240, height: 82, sizePreset: "S" };
-        }
-        return { ...w, visible: false };
-      }),
+      clockConfigs: [
+        ...DEFAULT_CLOCK_CONFIGS,
+        {
+          id: "clock-tokyo",
+          label: "Tokyo",
+          format: "24h",
+          style: "digital",
+          showSeconds: false,
+          showDate: true,
+          timeZone: "Asia/Tokyo",
+        },
+      ],
+      widgets: [
+        ...DEFAULT_WIDGETS.map((w) => {
+          if (w.id === "tasks") return { ...w, visible: true, x: 0.14, y: 0.52 };
+          if (w.id === "quote") return { ...w, visible: true };
+          return w;
+        }),
+        {
+          id: "clock-tokyo",
+          kind: "clock",
+          title: "Tokyo Time",
+          showTitle: true,
+          visible: true,
+          x: 0.138,
+          y: 0.21,
+          width: 240,
+          height: 82,
+          zIndex: 25,
+          sizePreset: "S",
+          locked: false,
+        },
+      ],
     },
   },
   {
@@ -748,7 +789,6 @@ export const QUICK_SCENE_PRESETS: Array<{
       fontChoice: "editorial-serif",
       companionId: "fox",
       activeCompanions: ["fox", "cat"],
-      showReelsGuide: false,
       background: {
         ...INITIAL_STUDIO_STATE.background,
         kind: "scene",
@@ -766,14 +806,13 @@ export const QUICK_SCENE_PRESETS: Array<{
   {
     id: "pixel-pet-desk",
     label: "Pixel Desk + Trio",
-    description: "Retro pixel library shelves with Totoro on the ring and Fox reading & Raccoon coding below.",
+    description: "Retro pixel library shelves with Totoro on the ring and Fox & Raccoon below.",
     patch: {
       themeId: "midnight-slate",
       fontChoice: "flocus-modern",
       companionId: "totoro",
       activeCompanions: ["fox", "raccoon"],
       showCompanionBiomes: false,
-      showReelsGuide: false,
       background: {
         ...INITIAL_STUDIO_STATE.background,
         kind: "scene",
@@ -787,10 +826,10 @@ export const QUICK_SCENE_PRESETS: Array<{
       },
       widgets: DEFAULT_WIDGETS.map((w) => {
         if (w.id === "tasks") {
-          return { ...w, visible: true, xPct: 3, yPct: 22, width: 300, height: 350 };
+          return { ...w, visible: true, x: 0.14, y: 0.48, width: 300, height: 350 };
         }
         if (w.id === "sound") {
-          return { ...w, visible: true, xPct: 74, yPct: 22, width: 290, height: 340 };
+          return { ...w, visible: true, x: 0.85, y: 0.48, width: 290, height: 340 };
         }
         return w;
       }),

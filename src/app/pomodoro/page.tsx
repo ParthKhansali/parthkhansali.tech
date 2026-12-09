@@ -33,6 +33,10 @@ const FAQS = [
     a: "Everything stays strictly inside your browser. Lightweight preferences, tasks, quotes, and study logs live in localStorage, while larger uploaded videos, scenes, companions, audio tracks, and fonts are stored locally in IndexedDB under study-studio-vault-v1 with zero server uploads.",
   },
   {
+    q: "How do multiple timers, Smart Snapping, and mobile Arrange Mode work?",
+    a: "Click Add Widget or open Arrange Mode (E on desktop, Arrange in the bottom dock on phones and tablets) to add extra Pomodoro timers, countdowns, stopwatches, or world clocks. Canva-style alignment guides snap cleanly to canvas centers and other widgets (hold Alt on desktop to place freely), and mobile edits save separately without overwriting your desktop arrangement.",
+  },
+  {
     q: "How do shortcuts and Film Mode work inside the portfolio navigation?",
     a: "Press E to rearrange or resize any widget, Space to start or pause the active timer, H for clean Film Mode (which temporarily hides both studio controls and the top portfolio header), F or Shift+F for fullscreen, and ? to inspect the full keyboard shortcut guide.",
   },
@@ -64,10 +68,10 @@ export default function PomodoroPage() {
               Study Studio: Pomodoro, Flowtime &amp; 24h Marathon Timer
             </h1>
             <p className="lede">
-              A customizable focus environment built for real study blocks,
-              long coding marathons, and clean 9:16 study-with-me recordings.
-              Every setting, custom wallpaper, font file, and focus streak stays
-              local to your device.
+              A customizable focus canvas built for real study blocks,
+              long coding marathons, and multi-timezone desk setups.
+              Every timer, custom wallpaper, font file, and layout adapts
+              across desktop fullscreen and mobile screens cleanly.
             </p>
           </div>
 

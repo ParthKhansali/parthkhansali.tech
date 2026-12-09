@@ -54,11 +54,19 @@ function loadStudioHelpersFromSource() {
     return outPath;
   };
 
-  transpileFile("src/lib/studio/presets.ts", "presets.cjs");
+  const rewriteAll = (src) =>
+    src
+      .replaceAll("@/lib/studio/presets", "./presets.cjs")
+      .replaceAll("@/lib/studio/canvasCoords", "./canvasCoords.cjs")
+      .replaceAll("@/lib/studio/widgetRegistry", "./widgetRegistry.cjs");
+
+  transpileFile("src/lib/studio/canvasCoords.ts", "canvasCoords.cjs", rewriteAll);
+  transpileFile("src/lib/studio/widgetRegistry.ts", "widgetRegistry.cjs", rewriteAll);
+  transpileFile("src/lib/studio/presets.ts", "presets.cjs", rewriteAll);
   const helpersPath = transpileFile(
     "src/lib/studio/useStudioStoreHelpers.ts",
     "helpers.cjs",
-    (src) => src.replaceAll("@/lib/studio/presets", "./presets.cjs")
+    rewriteAll
   );
   const req = createRequire(import.meta.url);
   return {

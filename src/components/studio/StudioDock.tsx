@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CompanionScene } from "@/components/studio/companions/CompanionScene";
+import { WidgetAddMenu } from "@/components/studio/WidgetAddMenu";
 import {
   ArrangeIcon,
   BallIcon,
@@ -12,7 +13,6 @@ import {
   CursorIcon,
   EyeIcon,
   EyeOffIcon,
-  FrameGuideIcon,
   FullscreenEnterIcon,
   FullscreenExitIcon,
   KeyboardIcon,
@@ -21,6 +21,7 @@ import {
   MuteIcon,
   PawIcon,
   PencilIcon,
+  PlusIcon,
   SlidersIcon,
   SparklesIcon,
   TrophyIcon,
@@ -43,7 +44,6 @@ interface StudioDockProps {
   muted: boolean;
   soundActiveCount: number;
   batteryTelemetry: LiveBatterySnapshot;
-  showReelsGuide: boolean;
   followCursor: boolean;
   todayHoursLabel: string;
   user: LoungeUser | null;
@@ -57,7 +57,7 @@ interface StudioDockProps {
   onToggleFilmMode: () => void;
   onToggleFullscreen: () => void;
   onToggleArrangeMode: () => void;
-  onToggleReelsGuide: () => void;
+  onAddBlueprint: (templateId: string) => void;
   onTossToy: () => void;
   onToggleFollowCursor: () => void;
   onToggleWidget: (id: string) => void;
@@ -119,7 +119,6 @@ export function StudioDock({
   muted,
   soundActiveCount,
   batteryTelemetry,
-  showReelsGuide,
   followCursor,
   todayHoursLabel,
   user,
@@ -133,7 +132,7 @@ export function StudioDock({
   onToggleFilmMode,
   onToggleFullscreen,
   onToggleArrangeMode,
-  onToggleReelsGuide,
+  onAddBlueprint,
   onTossToy,
   onToggleFollowCursor,
   onToggleWidget,
@@ -144,19 +143,21 @@ export function StudioDock({
   onOpenFoodSupport,
 }: StudioDockProps) {
   const [widgetsMenuOpen, setWidgetsMenuOpen] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [storyMenuOpen, setStoryMenuOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const storyContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!widgetsMenuOpen && !storyMenuOpen) return;
+    if (!widgetsMenuOpen && !storyMenuOpen && !addMenuOpen) return;
     const onPointerDown = (e: PointerEvent) => {
       if (
-        widgetsMenuOpen &&
+        (widgetsMenuOpen || addMenuOpen) &&
         menuContainerRef.current &&
         !menuContainerRef.current.contains(e.target as Node)
       ) {
         setWidgetsMenuOpen(false);
+        setAddMenuOpen(false);
       }
       if (
         storyMenuOpen &&
@@ -169,6 +170,7 @@ export function StudioDock({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setWidgetsMenuOpen(false);
+        setAddMenuOpen(false);
         setStoryMenuOpen(false);
       }
     };
@@ -178,7 +180,7 @@ export function StudioDock({
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [widgetsMenuOpen, storyMenuOpen]);
+  }, [widgetsMenuOpen, storyMenuOpen, addMenuOpen]);
 
   // True borderless mode: zero visible controls during clean recordings unless hovered directly
   if (filmMode) {
@@ -218,28 +220,52 @@ export function StudioDock({
   const batteryOpen = widgets.find((w) => w.id === "battery")?.visible ?? false;
 
   return (
-    <div className="pointer-events-none sticky bottom-3 z-50 mx-3 -mt-14 flex items-center justify-between gap-2 pb-3 sm:mx-4 md:absolute md:inset-x-4 md:bottom-4 md:mx-0 md:mt-0 md:pb-0">
+    <div className="pointer-events-none absolute inset-x-2 bottom-2.5 z-50 flex items-center justify-between gap-1.5 sm:inset-x-4 sm:bottom-4">
       {/* Bottom-Left Quiet Utility Cluster */}
       <div
         ref={menuContainerRef}
         className="pointer-events-auto relative flex items-center"
       >
+        {addMenuOpen && (
+          <div className="absolute bottom-12 left-0 z-50">
+            <WidgetAddMenu
+              widgets={widgets}
+              onAddBlueprint={(tid) => {
+                onAddBlueprint(tid);
+                setAddMenuOpen(false);
+              }}
+              onClose={() => setAddMenuOpen(false)}
+            />
+          </div>
+        )}
         {widgetsMenuOpen && (
           <div className="studio-panel-solid absolute bottom-12 left-0 z-50 w-64 rounded-2xl p-2 shadow-2xl">
-            <div className="flex items-center justify-between px-2.5 py-1.5">
+            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] opacity-65">
                 Canvas Widgets
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setWidgetsMenuOpen(false);
-                  onOpenCustomizer();
-                }}
-                className="text-[10px] font-medium text-[var(--st-accent)] hover:underline"
-              >
-                All Settings
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWidgetsMenuOpen(false);
+                    setAddMenuOpen(true);
+                  }}
+                  className="text-[10px] font-medium text-[var(--st-accent)] hover:underline"
+                >
+                  + Add
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWidgetsMenuOpen(false);
+                    onOpenCustomizer();
+                  }}
+                  className="text-[10px] font-medium opacity-75 hover:opacity-100 hover:underline"
+                >
+                  Settings
+                </button>
+              </div>
             </div>
             <div className="mt-0.5 flex flex-col divide-y divide-white/[0.06]">
               {widgets.map((w) => (
@@ -322,7 +348,7 @@ export function StudioDock({
             aria-pressed={notesOpen}
             aria-label="Toggle Notes Scratchpad"
             title="Scratchpad Notes"
-            className={`studio-icon-btn !min-h-8 !min-w-8 !rounded-xl ${
+            className={`studio-icon-btn hidden !min-h-8 !min-w-8 !rounded-xl sm:inline-flex ${
               notesOpen ? "bg-white/15 opacity-100 text-[var(--st-accent)]" : ""
             }`}
           >
@@ -369,7 +395,26 @@ export function StudioDock({
 
           <button
             type="button"
-            onClick={() => setWidgetsMenuOpen((o) => !o)}
+            onClick={() => {
+              setAddMenuOpen((o) => !o);
+              setWidgetsMenuOpen(false);
+            }}
+            aria-expanded={addMenuOpen}
+            aria-label="Add widget"
+            title="Add Timer, Clock, or Widget"
+            className={`studio-icon-btn !min-h-8 !min-w-8 !rounded-xl ${
+              addMenuOpen ? "bg-white/15 opacity-100 text-[var(--st-accent)]" : ""
+            }`}
+          >
+            <PlusIcon className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setWidgetsMenuOpen((o) => !o);
+              setAddMenuOpen(false);
+            }}
             aria-expanded={widgetsMenuOpen}
             aria-label="Toggle more widgets"
             title="All Canvas Widgets"
@@ -497,7 +542,7 @@ export function StudioDock({
             type="button"
             onClick={onOpenScience}
             title="Study Science & Focus Heatmap"
-            className="inline-flex h-8 items-center gap-1.5 rounded-xl px-2 text-xs font-medium opacity-90 hover:bg-white/12 hover:opacity-100"
+            className="hidden h-8 items-center gap-1.5 rounded-xl px-2 text-xs font-medium opacity-90 hover:bg-white/12 hover:opacity-100 min-[420px]:inline-flex"
           >
             <CompanionScene
               companionId={companionId}
@@ -556,30 +601,19 @@ export function StudioDock({
 
           <button
             type="button"
+            data-testid="dock-arrange-btn"
             onClick={onToggleArrangeMode}
             aria-pressed={arrangeMode}
+            aria-label={arrangeMode ? "Done arranging widgets" : "Arrange widgets"}
             title="Move & resize anything on canvas (E)"
-            className={`hidden h-8 items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium transition-colors md:inline-flex ${
+            className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-2 text-[11px] font-medium transition-colors sm:px-2.5 ${
               arrangeMode
                 ? "bg-[var(--st-accent)] text-[var(--st-on-accent)] font-semibold"
                 : "opacity-85 hover:bg-white/12 hover:opacity-100"
             }`}
           >
-            <ArrangeIcon active={arrangeMode} className="h-3.5 w-3.5" />
-            <span>{arrangeMode ? "Done" : "Arrange"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleReelsGuide}
-            aria-pressed={showReelsGuide}
-            aria-label="Toggle 9:16 Reels safe frame"
-            title="9:16 Instagram Reels Guide (9)"
-            className={`studio-icon-btn hidden !min-h-8 !min-w-8 !rounded-xl md:inline-flex ${
-              showReelsGuide ? "bg-white/20 opacity-100 text-[var(--st-accent)]" : ""
-            }`}
-          >
-            <FrameGuideIcon active={showReelsGuide} className="h-4 w-4" />
+            <ArrangeIcon active={arrangeMode} className="h-3.5 w-3.5 shrink-0" />
+            <span className="max-[359px]:hidden">{arrangeMode ? "Done" : "Arrange"}</span>
           </button>
 
           <button
@@ -598,7 +632,7 @@ export function StudioDock({
             aria-pressed={filmMode}
             aria-label="Borderless clean UI mode (H)"
             title="Clean Recording / Borderless Mode (H)"
-            className="studio-icon-btn !min-h-8 !min-w-8 !rounded-xl"
+            className="studio-icon-btn hidden !min-h-8 !min-w-8 !rounded-xl sm:inline-flex"
           >
             <EyeOffIcon className="h-4 w-4" />
           </button>

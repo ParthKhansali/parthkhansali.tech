@@ -8,10 +8,13 @@ import {
 import { NumericDraftInput } from "@/components/studio/NumericDraftInput";
 import { StudioDialog } from "@/components/studio/StudioDialog";
 import { CompanionEmptyState } from "@/components/studio/StudioStates";
+import { WidgetAddMenu } from "@/components/studio/WidgetAddMenu";
 import { WidgetAppearanceEditor } from "@/components/studio/WidgetAppearanceEditor";
+import { canDeleteWidgetInstance } from "@/lib/studio/widgetRegistry";
 import {
   ChevronDownIcon,
   ClockIcon,
+  CopyIcon,
   ImageIcon,
   LayoutGridIcon,
   PaletteIcon,
@@ -59,9 +62,12 @@ interface StudioCustomizerDialogProps {
   onUpdateWidget: (id: string, patch: Partial<WidgetLayoutItem>) => void;
   onUpdateWidgetAppearance: (id: string, patch: Partial<WidgetAppearance> | null) => void;
   onApplyAppearanceToAll: (appearance: WidgetAppearance) => void;
-  onAddExtraClock: () => void;
+  onAddBlueprint: (templateId: string) => void;
+  onDuplicateWidget: (id: string) => void;
+  onDeleteWidget: (id: string) => void;
+  onRenameWidget: (id: string, title: string) => void;
+  onUpdateTimerCountsTowardStudy: (timerId: string, enabled: boolean) => void;
   onToggleSnap: () => void;
-  onToggleReelsGuide: () => void;
   onResetLayout: () => void;
   onApplyScenePreset: (presetId: string) => void;
   onExportJson: () => string;
@@ -133,7 +139,7 @@ const NAV_ITEMS: Array<{
     label: "Canvas & Presets",
     title: "Canvas & Presets",
     subtitle: "Switch studio layouts cleanly, customize battery readout, or back up JSON.",
-    keywords: "preset layout widgets clock battery charging speed percentage power reels snap export import json",
+    keywords: "preset layout widgets clock timer duplicate battery charging speed percentage power smart snap guides alignment export import json",
   },
   {
     id: "scenes",
@@ -238,9 +244,12 @@ export function StudioCustomizerDialog({
   onUpdateWidget,
   onUpdateWidgetAppearance,
   onApplyAppearanceToAll,
-  onAddExtraClock,
+  onAddBlueprint,
+  onDuplicateWidget,
+  onDeleteWidget,
+  onRenameWidget,
+  onUpdateTimerCountsTowardStudy,
   onToggleSnap,
-  onToggleReelsGuide,
   onResetLayout,
   onApplyScenePreset,
   onExportJson,
@@ -269,6 +278,7 @@ export function StudioCustomizerDialog({
   const [sceneFolder, setSceneFolder] = useState<SceneFolderId>("scenery");
   const [searchQuery, setSearchQuery] = useState("");
   const [showAdvancedJson, setShowAdvancedJson] = useState(false);
+  const [addWidgetMenuOpen, setAddWidgetMenuOpen] = useState(false);
   const [editingWidgetStyleId, setEditingWidgetStyleId] = useState<string | null>(null);
   const [showExternalBg, setShowExternalBg] = useState(false);
   const [importDraft, setImportDraft] = useState("");
@@ -475,14 +485,15 @@ export function StudioCustomizerDialog({
                         <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--st-ink-muted)]">
                           Active Canvas Widgets
                         </h4>
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="relative flex flex-wrap items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={onAddExtraClock}
-                            className="studio-btn !min-h-7 !px-3 text-[11px]"
+                            onClick={() => setAddWidgetMenuOpen((o) => !o)}
+                            aria-expanded={addWidgetMenuOpen}
+                            className="studio-btn studio-btn-primary !min-h-7 !px-3 text-[11px]"
                           >
                             <PlusIcon className="h-3 w-3" />
-                            <span>Add World Clock</span>
+                            <span>Add Widget</span>
                           </button>
                           <button
                             type="button"
@@ -491,19 +502,42 @@ export function StudioCustomizerDialog({
                           >
                             Reset Positions
                           </button>
+                          {addWidgetMenuOpen && (
+                            <div className="absolute right-0 top-9 z-40">
+                              <WidgetAddMenu
+                                widgets={state.widgets}
+                                onAddBlueprint={(tid) => {
+                                  onAddBlueprint(tid);
+                                  setAddWidgetMenuOpen(false);
+                                }}
+                                onClose={() => setAddWidgetMenuOpen(false)}
+                              />
+                            </div>
+                          )}
                         </div>
                       </div>
 
                       <div className="divide-y divide-white/[0.06] rounded-2xl border border-[var(--st-border)] bg-black/20 p-1.5">
                         {state.widgets.map((w) => {
                           const styleOpen = editingWidgetStyleId === w.id;
+                          const timerInst =
+                            w.kind === "timer" ? state.timers[w.id] : undefined;
+                          const deletable = canDeleteWidgetInstance(w, state.widgets);
                           return (
                             <div key={w.id} className="rounded-xl">
-                              <div className="flex items-center gap-2 pr-2">
-                                <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5 pr-2">
+                                <div className="min-w-[160px] flex-1">
                                   <SettingSwitchRow
                                     label={w.title}
-                                    hint={w.id === "timer" ? "Always active on stage" : undefined}
+                                    hint={
+                                      w.id === "timer"
+                                        ? "Primary timer stage widget"
+                                        : w.kind === "timer"
+                                        ? timerInst?.countsTowardStudy
+                                          ? "Counts toward study stats"
+                                          : "Personal timer (excluded from stats)"
+                                        : undefined
+                                    }
                                     checked={w.visible}
                                     disabled={w.id === "timer"}
                                     onToggle={() =>
@@ -511,22 +545,78 @@ export function StudioCustomizerDialog({
                                     }
                                   />
                                 </div>
-                                <button
-                                  type="button"
-                                  aria-expanded={styleOpen}
-                                  aria-label={`Customize surface of ${w.title}`}
-                                  onClick={() =>
-                                    setEditingWidgetStyleId(styleOpen ? null : w.id)
-                                  }
-                                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-medium transition-colors ${
-                                    styleOpen
-                                      ? "border-[var(--st-accent)] bg-[var(--st-accent)] text-[var(--st-on-accent)] font-semibold"
-                                      : "border-[var(--st-border)] opacity-75 hover:opacity-100"
-                                  }`}
-                                >
-                                  <PaletteIcon className="h-3 w-3" />
-                                  <span>Surface</span>
-                                </button>
+                                <div className="flex flex-wrap items-center gap-1 py-1">
+                                  {w.kind === "timer" && timerInst && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onUpdateTimerCountsTowardStudy(
+                                          w.id,
+                                          !timerInst.countsTowardStudy
+                                        )
+                                      }
+                                      className={`inline-flex shrink-0 items-center rounded-full border px-2 py-1 text-[10px] font-medium transition-colors ${
+                                        timerInst.countsTowardStudy
+                                          ? "border-[var(--st-accent)]/60 bg-[var(--st-accent)]/15 text-[var(--st-ink)]"
+                                          : "border-[var(--st-border)] opacity-70 hover:opacity-100"
+                                      }`}
+                                      title="Toggle whether this timer logs study sessions"
+                                    >
+                                      {timerInst.countsTowardStudy
+                                        ? "Study Log: On"
+                                        : "Personal"}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const next = window.prompt(
+                                        "Rename widget:",
+                                        w.title
+                                      );
+                                      if (next !== null) onRenameWidget(w.id, next);
+                                    }}
+                                    className="inline-flex shrink-0 items-center rounded-full border border-[var(--st-border)] px-2 py-1 text-[10px] font-medium opacity-75 hover:opacity-100"
+                                  >
+                                    Rename
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onDuplicateWidget(w.id)}
+                                    aria-label={`Duplicate ${w.title}`}
+                                    title="Duplicate widget"
+                                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--st-border)] px-2 py-1 text-[10px] font-medium opacity-75 hover:opacity-100"
+                                  >
+                                    <CopyIcon className="h-3 w-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-expanded={styleOpen}
+                                    aria-label={`Customize surface of ${w.title}`}
+                                    onClick={() =>
+                                      setEditingWidgetStyleId(styleOpen ? null : w.id)
+                                    }
+                                    className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10px] font-medium transition-colors ${
+                                      styleOpen
+                                        ? "border-[var(--st-accent)] bg-[var(--st-accent)] text-[var(--st-on-accent)] font-semibold"
+                                        : "border-[var(--st-border)] opacity-75 hover:opacity-100"
+                                    }`}
+                                  >
+                                    <PaletteIcon className="h-3 w-3" />
+                                    <span>Surface</span>
+                                  </button>
+                                  {deletable && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onDeleteWidget(w.id)}
+                                      aria-label={`Delete ${w.title}`}
+                                      title="Delete widget"
+                                      className="inline-flex shrink-0 items-center rounded-full border border-[var(--st-border)] px-2 py-1 text-[10px] text-rose-300 opacity-80 hover:border-rose-400/50 hover:opacity-100"
+                                    >
+                                      <TrashIcon className="h-3 w-3" />
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                               {styleOpen && (
                                 <div className="mx-3 mb-2.5 rounded-xl border border-white/10 bg-black/30 p-3">
@@ -550,16 +640,10 @@ export function StudioCustomizerDialog({
 
                     <section className="divide-y divide-white/[0.06] rounded-2xl border border-[var(--st-border)] bg-black/20 p-1.5">
                       <SettingSwitchRow
-                        label="Snap widgets to 16px grid"
-                        hint="Helps line up clocks, tasks, and timer cleanly while arranging"
+                        label="Smart alignment snapping"
+                        hint="Canva-style guides snap widgets to canvas centers, margins, thirds, and sibling edges (hold Alt on desktop to bypass)"
                         checked={state.snapToGrid}
                         onToggle={onToggleSnap}
-                      />
-                      <SettingSwitchRow
-                        label="9:16 Instagram Reels framing overlay"
-                        hint="Shows a vertical safe-zone guide for camera recordings"
-                        checked={state.showReelsGuide}
-                        onToggle={onToggleReelsGuide}
                       />
                     </section>
 

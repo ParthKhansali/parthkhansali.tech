@@ -156,7 +156,7 @@ export function ClockWidget({
   const hourDeg = ((h24 % 12) + minNum / 60) * 30;
 
   return (
-    <div className="group/clk flex flex-col gap-0.5">
+    <div data-widget-visual="true" className="group/clk flex w-fit max-w-full flex-col gap-0.5">
       {config.style === "flip" ? (
         <div onClick={handleReadoutClick} className="cursor-pointer">
           <div className={`flex items-center ${effW < 230 ? "gap-1" : "gap-1.5"}`}>
@@ -334,13 +334,13 @@ export function ClockWidget({
         </div>
       )}
 
-      {/* Subtle hover-only clock format / style actions */}
+      {/* Subtle hover-only / mobile-friendly clock format & style actions */}
       {!filmMode && (
         <div
-          className={`relative mt-1 hidden flex-wrap items-center gap-1.5 transition-opacity md:flex ${
+          className={`relative mt-1 flex flex-wrap items-center gap-1.5 transition-opacity ${
             showPrefs
               ? "opacity-100"
-              : "opacity-0 group-hover/clk:opacity-100 focus-within:opacity-100"
+              : "md:opacity-0 md:group-hover/clk:opacity-100 focus-within:opacity-100"
           }`}
         >
           <button

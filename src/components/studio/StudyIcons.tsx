@@ -362,22 +362,29 @@ export function UnlockIcon(props: IconProps) {
   );
 }
 
-export function FrameGuideIcon({
-  active = false,
-  ...rest
-}: IconProps & { active?: boolean }) {
+export function CopyIcon(props: IconProps) {
   return (
-    <IconBase {...rest}>
-      <rect
-        x="7"
-        y="2"
-        width="10"
-        height="20"
-        rx="2"
-        fill={active ? "currentColor" : "none"}
-        fillOpacity={active ? "0.2" : undefined}
-      />
-      <line x1="11" y1="18" x2="13" y2="18" />
+    <IconBase {...props}>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </IconBase>
+  );
+}
+
+export function UndoIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M3 7v6h6" />
+      <path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" />
+    </IconBase>
+  );
+}
+
+export function RedoIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M21 7v6h-6" />
+      <path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13" />
     </IconBase>
   );
 }

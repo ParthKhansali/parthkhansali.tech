@@ -218,17 +218,30 @@ export function buildSyncStateSnapshot(state: StudioPersistedState): {
 } {
   let keepCount = 420;
   let folded = foldExcessLogsIntoArchive(state.logs, state.dailyArchive, keepCount);
-  const buildJson = (kept: StudySessionLog[], archive: StudioPersistedState["dailyArchive"]) =>
-    JSON.stringify({
+  const buildJson = (kept: StudySessionLog[], archive: StudioPersistedState["dailyArchive"]) => {
+    const cleanTimers: StudioPersistedState["timers"] = {};
+    for (const [id, t] of Object.entries(state.timers ?? {})) {
+      cleanTimers[id] = {
+        ...t,
+        runtime: {
+          ...t.runtime,
+          running: false,
+          startedAtMs: null,
+        },
+      };
+    }
+    return JSON.stringify({
       ...state,
       logs: kept,
       dailyArchive: archive,
+      timers: cleanTimers,
       runtime: {
         ...state.runtime,
         running: false,
         startedAtMs: null,
       },
     });
+  };
 
   let stateJson = buildJson(folded.logs, folded.dailyArchive);
   while (stateJson.length > MAX_PROFILE_WRITE_JSON_BYTES && keepCount > 60) {

@@ -45,9 +45,10 @@ import type {
   WorldPropId,
 } from "@/lib/studio/companionSimEngine";
 import { FONT_CHOICES, STUDIO_THEMES } from "@/lib/studio/presets";
+import type { StageDimensions } from "@/lib/studio/canvasCoords";
 import { soundEngine } from "@/lib/studio/soundEngine";
 import { getLocalDateKey } from "@/lib/studio/studyScience";
-import { useStudioStore } from "@/lib/studio/useStudioStore";
+import { computeTimerMetrics, useStudioStore } from "@/lib/studio/useStudioStore";
 import type { WidgetLayoutItem } from "@/types/studio";
 
 const subscribeNoop = () => () => {};
@@ -61,6 +62,11 @@ export function StudyStudio() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [foodOpen, setFoodOpen] = useState(false);
   const [arrangeMode, setArrangeMode] = useState(false);
+  const handleExitArrange = useCallback(() => setArrangeMode(false), []);
+  const [stageSize, setStageSize] = useState<StageDimensions>({
+    width: 1280,
+    height: 800,
+  });
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [pipActive, setPipActive] = useState(false);
   const batteryTelemetry = useBatteryTelemetry();
@@ -259,17 +265,16 @@ export function StudyStudio() {
           store.setFilmMode(true);
         }
         void toggleFullscreen();
-      } else if (e.key === "e" || e.key === "E") {
+      } else if ((e.key === "e" || e.key === "E") && !e.metaKey && !e.ctrlKey) {
         setArrangeMode((a) => !a);
+      } else if ((e.metaKey || e.ctrlKey) && (e.key === "z" || e.key === "Z") && arrangeMode) {
+        e.preventDefault();
+        if (e.shiftKey) store.redoLayout();
+        else store.undoLayout();
       } else if (e.key === "r" || e.key === "R") {
         store.resetTimer();
       } else if (e.key === "m" || e.key === "M") {
         store.updateSound({ muted: !store.state.sound.muted });
-      } else if (e.key === "9") {
-        store.setState((prev) => ({
-          ...prev,
-          showReelsGuide: !prev.showReelsGuide,
-        }));
       } else if (e.key === "t" || e.key === "T") {
         setTossSignal((s) => s + 1);
       } else if (e.key === "?") {
@@ -278,7 +283,16 @@ export function StudyStudio() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [customizerOpen, scienceOpen, shortcutsOpen, accountOpen, foodOpen, store, toggleFullscreen]);
+  }, [
+    arrangeMode,
+    customizerOpen,
+    scienceOpen,
+    shortcutsOpen,
+    accountOpen,
+    foodOpen,
+    store,
+    toggleFullscreen,
+  ]);
 
   if (store.booting) {
     return (
@@ -325,46 +339,90 @@ export function StudyStudio() {
 
   const renderWidget = (widget: WidgetLayoutItem) => {
     if (widget.kind === "timer") {
+      const instance = store.state.timers[widget.id] ?? {
+        id: widget.id,
+        title: widget.title,
+        subject: store.state.science.currentSubject,
+        countsTowardStudy: widget.id === "timer",
+        settings: store.state.timerSettings,
+        runtime: store.state.runtime,
+      };
+      const metrics = computeTimerMetrics(
+        instance.settings,
+        instance.runtime,
+        store.nowMs
+      );
       return (
         <TimerWidget
+          timerId={widget.id}
           width={widget.width}
           height={widget.height}
           filmMode={store.filmMode}
-          timerSettings={store.state.timerSettings}
-          phase={store.state.runtime.phase}
-          running={store.state.runtime.running}
-          pomodoroCycle={store.state.runtime.pomodoroCycle}
-          displaySeconds={store.timerMetrics.displaySeconds}
-          progress={store.timerMetrics.progress}
-          isCountUp={store.timerMetrics.isCountUp}
-          earnedBreakSeconds={store.timerMetrics.earnedBreakSeconds}
+          timerSettings={instance.settings}
+          phase={instance.runtime.phase}
+          running={instance.runtime.running}
+          pomodoroCycle={instance.runtime.pomodoroCycle}
+          displaySeconds={metrics.displaySeconds}
+          progress={metrics.progress}
+          isCountUp={metrics.isCountUp}
+          earnedBreakSeconds={metrics.earnedBreakSeconds}
           companionId={store.state.companionId}
           customCompanionUrl={store.activeCompanionUrl}
-          subject={store.state.science.currentSubject}
-          onChangeSubject={(subject) => store.updateScience({ currentSubject: subject })}
+          subject={
+            widget.id === "timer"
+              ? store.state.science.currentSubject
+              : instance.subject
+          }
+          countsTowardStudy={instance.countsTowardStudy}
+          isActiveTimer={store.activeTimerId === widget.id}
+          onSelectActive={() => store.setActiveTimerId(widget.id)}
+          onChangeSubject={(subject) => {
+            if (widget.id === "timer") {
+              store.updateScience({ currentSubject: subject });
+            } else {
+              store.updateTimerInstanceSubject(widget.id, subject);
+            }
+          }}
+          onToggleCountsTowardStudy={(enabled) =>
+            store.updateTimerInstanceCountsTowardStudy(widget.id, enabled)
+          }
           onToggleRunning={() => {
+            store.setActiveTimerId(widget.id);
             soundEngine.playUiTap(
               store.state.sound.masterVolume,
               store.state.sound.muted,
-              store.state.runtime.running ? "pause" : "start"
+              instance.runtime.running ? "pause" : "start"
             );
-            store.toggleRunning();
+            store.toggleTimerRunning(widget.id);
           }}
-          onReset={store.resetTimer}
-          onTogglePip={() => void handleTogglePip()}
+          onReset={() => store.resetTimerInstance(widget.id)}
+          onTogglePip={() => {
+            store.setActiveTimerId(widget.id);
+            void handleTogglePip();
+          }}
           onSetMode={(nextMode) => {
             soundEngine.playUiTap(
               store.state.sound.masterVolume,
               store.state.sound.muted,
               "mode"
             );
-            store.setTimerMode(nextMode);
+            store.setTimerInstanceMode(widget.id, nextMode);
           }}
-          onSetMarathonDuration={store.setMarathonDuration}
-          onUpdateSettings={store.updateTimerSettings}
-          onSwitchPhase={store.switchPhase}
-          onStartEarnedBreak={store.startEarnedFlowBreak}
-          onFinishStopwatch={store.finishStopwatchAndLog}
+          onSetMarathonDuration={(secs) =>
+            store.setTimerInstanceMarathonDuration(widget.id, secs)
+          }
+          onUpdateSettings={(patch, reset) =>
+            store.updateTimerInstanceSettings(widget.id, patch, reset)
+          }
+          onSwitchPhase={(phase) =>
+            store.switchTimerInstancePhase(widget.id, phase)
+          }
+          onStartEarnedBreak={() =>
+            store.startTimerInstanceEarnedBreak(widget.id)
+          }
+          onFinishStopwatch={() =>
+            store.finishTimerInstanceStopwatch(widget.id)
+          }
         />
       );
     }
@@ -484,37 +542,36 @@ export function StudyStudio() {
     }
 
     if (widget.kind === "notes") {
+      const noteValue =
+        widget.id === "notes"
+          ? store.state.notesText
+          : store.state.notesByWidget?.[widget.id] ?? "";
       return (
         <NotesWidget
-          notesText={store.state.notesText}
-          onChange={(val) =>
-            store.setState((prev) => ({ ...prev, notesText: val }))
-          }
+          widgetId={widget.id}
+          notesText={noteValue}
+          onChange={(val) => store.updateNotesForWidget(widget.id, val)}
         />
       );
     }
 
+    const qState =
+      widget.id === "quote"
+        ? { quotes: store.state.quotes, activeIndex: store.state.activeQuoteIndex }
+        : store.state.quotesByWidget?.[widget.id] ?? {
+            quotes: store.state.quotes,
+            activeIndex: 0,
+          };
+
     return (
       <QuoteWidget
-        quotes={store.state.quotes}
-        activeIndex={store.state.activeQuoteIndex}
+        quotes={qState.quotes}
+        activeIndex={qState.activeIndex}
         width={widget.width}
         height={widget.height}
         filmMode={store.filmMode}
-        onNext={() =>
-          store.setState((prev) => ({
-            ...prev,
-            activeQuoteIndex:
-              (prev.activeQuoteIndex + 1) % Math.max(1, prev.quotes.length),
-          }))
-        }
-        onSaveCustom={(quote) =>
-          store.setState((prev) => ({
-            ...prev,
-            quotes: [quote, ...prev.quotes],
-            activeQuoteIndex: 0,
-          }))
-        }
+        onNext={() => store.advanceQuoteForWidget(widget.id)}
+        onSaveCustom={(quote) => store.saveCustomQuoteForWidget(widget.id, quote)}
       />
     );
   };
@@ -607,17 +664,29 @@ export function StudyStudio() {
           widgets={store.state.widgets}
           filmMode={store.filmMode}
           arrangeMode={arrangeMode}
-          snapToGrid={store.state.snapToGrid}
-          showReelsGuide={store.state.showReelsGuide}
+          smartSnap={store.state.snapToGrid}
+          canUndo={store.canUndoLayout}
+          canRedo={store.canRedoLayout}
+          onUndo={store.undoLayout}
+          onRedo={store.redoLayout}
+          onPushUndoSnapshot={store.pushLayoutUndoSnapshot}
+          onStageSizeChange={setStageSize}
+          onAddBlueprint={store.addWidgetFromBlueprint}
+          onDuplicateWidget={store.duplicateWidget}
+          onDeleteWidget={store.deleteWidgetInstance}
           onUpdateWidget={store.updateWidget}
+          onRenameWidget={store.renameWidget}
           onUpdateWidgetAppearance={store.updateWidgetAppearance}
           onApplyAppearanceToAll={store.applyWidgetAppearanceToAll}
           onBringToFront={store.bringWidgetToFront}
+          onSendToBack={store.sendWidgetToBack}
           onSetPreset={store.setWidgetSizePreset}
           onDockWidget={store.dockWidget}
+          onRecoverOffscreen={store.recoverOffscreen}
           onToggleSnap={() =>
             store.setState((prev) => ({ ...prev, snapToGrid: !prev.snapToGrid }))
           }
+          onExitArrange={handleExitArrange}
           renderWidget={renderWidget}
         />
 
@@ -660,7 +729,6 @@ export function StudyStudio() {
           muted={store.state.sound.muted}
           soundActiveCount={soundActiveCount}
           batteryTelemetry={batteryTelemetry}
-          showReelsGuide={store.state.showReelsGuide}
           followCursor={store.state.followCursor}
           todayHoursLabel={todayHoursLabel}
           user={store.user}
@@ -674,12 +742,7 @@ export function StudyStudio() {
           onToggleFilmMode={() => store.setFilmMode((f) => !f)}
           onToggleFullscreen={() => void toggleFullscreen()}
           onToggleArrangeMode={() => setArrangeMode((a) => !a)}
-          onToggleReelsGuide={() =>
-            store.setState((prev) => ({
-              ...prev,
-              showReelsGuide: !prev.showReelsGuide,
-            }))
-          }
+          onAddBlueprint={(tid) => store.addWidgetFromBlueprint(tid, stageSize)}
           onTossToy={() => setTossSignal((s) => s + 1)}
           onToggleFollowCursor={store.toggleFollowCursor}
           onToggleWidget={(id) => {
@@ -705,17 +768,15 @@ export function StudyStudio() {
         onUpdateWidget={store.updateWidget}
         onUpdateWidgetAppearance={store.updateWidgetAppearance}
         onApplyAppearanceToAll={store.applyWidgetAppearanceToAll}
-        onAddExtraClock={store.addExtraClock}
+        onAddBlueprint={(tid) => store.addWidgetFromBlueprint(tid, stageSize)}
+        onDuplicateWidget={(id) => store.duplicateWidget(id, stageSize)}
+        onDeleteWidget={store.deleteWidgetInstance}
+        onRenameWidget={store.renameWidget}
+        onUpdateTimerCountsTowardStudy={store.updateTimerInstanceCountsTowardStudy}
         onToggleSnap={() =>
           store.setState((prev) => ({ ...prev, snapToGrid: !prev.snapToGrid }))
         }
-        onToggleReelsGuide={() =>
-          store.setState((prev) => ({
-            ...prev,
-            showReelsGuide: !prev.showReelsGuide,
-          }))
-        }
-        onResetLayout={store.resetCanvasLayout}
+        onResetLayout={() => store.resetCanvasLayout()}
         onApplyScenePreset={store.applyScenePreset}
         onExportJson={store.exportSceneJson}
         onImportJson={store.importSceneJson}
@@ -822,7 +883,9 @@ export function StudyStudio() {
             ["Shift + F", "Borderless Fullscreen (no UI)"],
             ["H", "Hide UI chrome cleanly"],
             ["E", "Toggle Arrange Mode (drag & resize anything)"],
-            ["9", "Toggle 9:16 Instagram Reels safe-zone guide"],
+            ["Ctrl / Cmd + Z", "Undo canvas layout change"],
+            ["Alt (hold)", "Bypass smart snapping while dragging"],
+            ["Esc", "Deselect widget or exit Arrange Mode"],
             ["T", "Toss a ball for your study companions"],
             ["R", "Reset current timer block"],
             ["M", "Mute / Unmute ambient soundscapes"],

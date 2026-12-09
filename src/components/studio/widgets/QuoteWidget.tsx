@@ -29,7 +29,10 @@ export function QuoteWidget({
   );
 
   return (
-    <div className="group/q flex flex-col items-end gap-1 text-right max-md:items-start max-md:text-left">
+    <div
+      data-widget-visual="true"
+      className="group/q flex flex-col items-end gap-1 text-right max-md:items-start max-md:text-left"
+    >
       {!editing ? (
         <>
           <p

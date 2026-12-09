@@ -1,3 +1,4 @@
+import { migrateLegacyWidgetCoords } from "@/lib/studio/canvasCoords";
 import {
   BUILTIN_SCENES,
   COMPANION_ROSTER,
@@ -11,6 +12,7 @@ import type {
   StudioPersistedState,
   StudySessionLog,
   TaskItem,
+  TimerInstanceConfig,
   WidgetLayoutItem,
 } from "@/types/studio";
 
@@ -20,12 +22,125 @@ export function studioStorageKeyForUser(uid?: string | null): string {
   return uid ? `${STUDIO_STORAGE_KEY}_uid_${uid}` : STUDIO_STORAGE_KEY;
 }
 
+export function normalizeAndMigrateWidgets(
+  rawWidgets: Array<Partial<WidgetLayoutItem> & { id: string }>
+): WidgetLayoutItem[] {
+  const byId = new Map<string, WidgetLayoutItem>();
+  for (const raw of rawWidgets) {
+    if (!raw || typeof raw.id !== "string" || !raw.kind) continue;
+    const coords = migrateLegacyWidgetCoords(raw);
+    const width =
+      typeof raw.width === "number" && Number.isFinite(raw.width) && raw.width > 40
+        ? raw.width
+        : 300;
+    const height =
+      typeof raw.height === "number" && Number.isFinite(raw.height) && raw.height > 40
+        ? raw.height
+        : 140;
+    byId.set(raw.id, {
+      id: raw.id,
+      kind: raw.kind,
+      title: typeof raw.title === "string" && raw.title.trim() ? raw.title : raw.kind,
+      showTitle: typeof raw.showTitle === "boolean" ? raw.showTitle : undefined,
+      visible: typeof raw.visible === "boolean" ? raw.visible : true,
+      x: coords.x,
+      y: coords.y,
+      width,
+      height,
+      zIndex: typeof raw.zIndex === "number" ? raw.zIndex : 20,
+      sizePreset: raw.sizePreset ?? "M",
+      locked: Boolean(raw.locked),
+      appearance: raw.appearance,
+      mobile:
+        raw.mobile &&
+        typeof raw.mobile.x === "number" &&
+        typeof raw.mobile.y === "number"
+          ? {
+              x: raw.mobile.x,
+              y: raw.mobile.y,
+              width: raw.mobile.width || width,
+              height: raw.mobile.height || height,
+              visible:
+                typeof raw.mobile.visible === "boolean" ? raw.mobile.visible : undefined,
+            }
+          : undefined,
+    });
+  }
+  for (const def of DEFAULT_WIDGETS) {
+    if (!byId.has(def.id)) {
+      byId.set(def.id, def);
+    }
+  }
+  return Array.from(byId.values());
+}
+
 export function mergeMissingDefaultWidgets(
   saved: WidgetLayoutItem[]
 ): WidgetLayoutItem[] {
-  const existingIds = new Set(saved.map((w) => w.id));
-  const missing = DEFAULT_WIDGETS.filter((w) => !existingIds.has(w.id));
-  return [...saved, ...missing];
+  return normalizeAndMigrateWidgets(saved);
+}
+
+export function normalizeTimersMap(
+  parsed: Partial<StudioPersistedState>,
+  widgets: WidgetLayoutItem[],
+  mergedSettings: StudioPersistedState["timerSettings"],
+  mergedRuntime: StudioPersistedState["runtime"]
+): Record<string, TimerInstanceConfig> {
+  const result: Record<string, TimerInstanceConfig> = {};
+  const rawTimers = parsed.timers && typeof parsed.timers === "object" ? parsed.timers : {};
+
+  for (const w of widgets) {
+    if (w.kind !== "timer") continue;
+    const candidate = rawTimers[w.id] as Partial<TimerInstanceConfig> | undefined;
+    if (candidate && candidate.settings && candidate.runtime) {
+      result[w.id] = {
+        id: w.id,
+        settings: { ...INITIAL_STUDIO_STATE.timerSettings, ...candidate.settings },
+        subject:
+          typeof candidate.subject === "string"
+            ? candidate.subject
+            : w.id === "timer"
+            ? parsed.science?.currentSubject || INITIAL_STUDIO_STATE.science.currentSubject
+            : w.title,
+        countsTowardStudy:
+          typeof candidate.countsTowardStudy === "boolean"
+            ? candidate.countsTowardStudy
+            : true,
+        runtime: { ...INITIAL_STUDIO_STATE.runtime, ...candidate.runtime },
+      };
+    } else if (w.id === "timer") {
+      result[w.id] = {
+        id: "timer",
+        settings: mergedSettings,
+        subject:
+          parsed.science?.currentSubject || INITIAL_STUDIO_STATE.science.currentSubject,
+        countsTowardStudy: true,
+        runtime: mergedRuntime,
+      };
+    } else {
+      result[w.id] = {
+        id: w.id,
+        settings: { ...INITIAL_STUDIO_STATE.timerSettings },
+        subject: w.title,
+        countsTowardStudy: true,
+        runtime: { ...INITIAL_STUDIO_STATE.runtime },
+      };
+    }
+  }
+  if (!result.timer && widgets.some((w) => w.kind === "timer")) {
+    const firstTimer = widgets.find((w) => w.kind === "timer")!;
+    if (!result[firstTimer.id]) {
+      result[firstTimer.id] = {
+        id: firstTimer.id,
+        settings: mergedSettings,
+        subject:
+          parsed.science?.currentSubject || INITIAL_STUDIO_STATE.science.currentSubject,
+        countsTowardStudy: true,
+        runtime: mergedRuntime,
+      };
+    }
+  }
+  return result;
 }
 
 export function safeParseState(raw: string | null): StudioPersistedState {
@@ -61,9 +176,37 @@ export function safeParseState(raw: string | null): StudioPersistedState {
       mergedBg.sceneId = INITIAL_STUDIO_STATE.background.sceneId;
     }
 
+    const mergedTimerSettings = {
+      ...INITIAL_STUDIO_STATE.timerSettings,
+      ...parsed.timerSettings,
+    };
+    const mergedRuntime = {
+      ...INITIAL_STUDIO_STATE.runtime,
+      ...parsed.runtime,
+    };
+    const migratedWidgets =
+      Array.isArray(parsed.widgets) && parsed.widgets.length > 0
+        ? normalizeAndMigrateWidgets(parsed.widgets)
+        : INITIAL_STUDIO_STATE.widgets;
+
+    const mergedTimers = normalizeTimersMap(
+      parsed,
+      migratedWidgets,
+      mergedTimerSettings,
+      mergedRuntime
+    );
+
+    const parsedLayoutVersion =
+      typeof parsed.layoutVersion === "number" ? parsed.layoutVersion : 1;
+    const { showReelsGuide: _legacyReels, ...sanitizedParsed } = parsed as Partial<StudioPersistedState> & {
+      showReelsGuide?: unknown;
+    };
+    void _legacyReels;
+
     return {
       ...INITIAL_STUDIO_STATE,
-      ...parsed,
+      ...sanitizedParsed,
+      layoutVersion: 2,
       themeId: validTheme,
       fontChoice: validFont,
       companionId: validCompanion,
@@ -85,10 +228,8 @@ export function safeParseState(raw: string | null): StudioPersistedState {
         Number.isFinite(parsed.companionDialogueOpacity)
           ? Math.max(0, Math.min(1, parsed.companionDialogueOpacity))
           : INITIAL_STUDIO_STATE.companionDialogueOpacity,
-      timerSettings: {
-        ...INITIAL_STUDIO_STATE.timerSettings,
-        ...parsed.timerSettings,
-      },
+      timerSettings: mergedTimerSettings,
+      timers: mergedTimers,
       background: mergedBg,
       sound: {
         ...INITIAL_STUDIO_STATE.sound,
@@ -102,10 +243,7 @@ export function safeParseState(raw: string | null): StudioPersistedState {
         ...INITIAL_STUDIO_STATE.science,
         ...parsed.science,
       },
-      runtime: {
-        ...INITIAL_STUDIO_STATE.runtime,
-        ...parsed.runtime,
-      },
+      runtime: mergedRuntime,
       clockConfigs:
         Array.isArray(parsed.clockConfigs) && parsed.clockConfigs.length > 0
           ? parsed.clockConfigs
@@ -114,20 +252,29 @@ export function safeParseState(raw: string | null): StudioPersistedState {
         ...INITIAL_STUDIO_STATE.batterySettings,
         ...parsed.batterySettings,
       },
-      widgets:
-        Array.isArray(parsed.widgets) && parsed.widgets.length > 0
-          ? mergeMissingDefaultWidgets(parsed.widgets)
-          : INITIAL_STUDIO_STATE.widgets,
+      widgets: migratedWidgets,
       tasks: Array.isArray(parsed.tasks) ? parsed.tasks : INITIAL_STUDIO_STATE.tasks,
       quotes:
         Array.isArray(parsed.quotes) && parsed.quotes.length > 0
           ? parsed.quotes
           : INITIAL_STUDIO_STATE.quotes,
+      notesByWidget:
+        parsed.notesByWidget && typeof parsed.notesByWidget === "object"
+          ? parsed.notesByWidget
+          : {},
+      quotesByWidget:
+        parsed.quotesByWidget && typeof parsed.quotesByWidget === "object"
+          ? parsed.quotesByWidget
+          : {},
       logs: Array.isArray(parsed.logs) ? parsed.logs : [],
       dailyArchive:
         parsed.dailyArchive && typeof parsed.dailyArchive === "object"
           ? parsed.dailyArchive
           : {},
+      snapToGrid:
+        parsedLayoutVersion >= 2 && typeof parsed.snapToGrid === "boolean"
+          ? parsed.snapToGrid
+          : true,
     };
   } catch {
     return INITIAL_STUDIO_STATE;
@@ -239,6 +386,20 @@ export function foldExcessLogsIntoArchive(
   return { logs: keptPart, dailyArchive: nextArchive };
 }
 
+export function mergeWidgetsById(
+  remoteWidgets: WidgetLayoutItem[],
+  localWidgets: WidgetLayoutItem[]
+): WidgetLayoutItem[] {
+  const byId = new Map<string, WidgetLayoutItem>();
+  for (const w of remoteWidgets) {
+    if (w && typeof w.id === "string") byId.set(w.id, w);
+  }
+  for (const w of localWidgets) {
+    if (w && typeof w.id === "string") byId.set(w.id, w);
+  }
+  return normalizeAndMigrateWidgets(Array.from(byId.values()));
+}
+
 /** Merge remote and local workspaces without blindly clobbering multi-device logs or tasks. */
 export function mergeStudioStates(
   baseRemote: StudioPersistedState,
@@ -253,10 +414,25 @@ export function mergeStudioStates(
   const mergedQuotes = Array.from(
     new Set([...(baseRemote.quotes ?? []), ...(overlayLocal.quotes ?? [])])
   ).slice(0, 60);
+  const mergedWidgets = mergeWidgetsById(
+    baseRemote.widgets ?? [],
+    overlayLocal.widgets ?? []
+  );
 
   return {
     ...baseRemote,
     ...overlayLocal,
+    layoutVersion: 2,
+    widgets: mergedWidgets,
+    timers: { ...(baseRemote.timers ?? {}), ...(overlayLocal.timers ?? {}) },
+    notesByWidget: {
+      ...(baseRemote.notesByWidget ?? {}),
+      ...(overlayLocal.notesByWidget ?? {}),
+    },
+    quotesByWidget: {
+      ...(baseRemote.quotesByWidget ?? {}),
+      ...(overlayLocal.quotesByWidget ?? {}),
+    },
     quotes: mergedQuotes.length > 0 ? mergedQuotes : baseRemote.quotes,
     tasks: mergedTasks,
     logs: mergedLogs,

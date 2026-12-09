@@ -3,13 +3,33 @@
 import { useEffect, useRef, useState } from "react";
 import {
   CloseIcon,
+  CopyIcon,
   DragHandleIcon,
   LockIcon,
   PaletteIcon,
+  PencilIcon,
   ResizeGripIcon,
+  TrashIcon,
   UnlockIcon,
 } from "@/components/studio/StudyIcons";
 import { WidgetAppearanceEditor } from "@/components/studio/WidgetAppearanceEditor";
+import {
+  clampRenderedBox,
+  getWidgetMinDimensions,
+  isMobileStage,
+  normalizedCenterToPixels,
+  pixelsToNormalizedCenter,
+  type StageDimensions,
+} from "@/lib/studio/canvasCoords";
+import {
+  computeSmartSnap,
+  ZERO_INSETS,
+  type AlignmentGuide,
+  type SnapSessionState,
+  type SnapTargetBox,
+  type SpacingGuide,
+  type VisibleInsets,
+} from "@/lib/studio/snappingEngine";
 import {
   hexToRgba,
   isCardDefaultKind,
@@ -20,36 +40,112 @@ import type { SizePreset, WidgetAppearance, WidgetLayoutItem } from "@/types/stu
 
 interface CanvasWidgetProps {
   widget: WidgetLayoutItem;
-  stageSize: { width: number; height: number };
+  allWidgets: WidgetLayoutItem[];
+  stageSize: StageDimensions;
   filmMode: boolean;
   arrangeMode: boolean;
-  snapToGrid: boolean;
-  onUpdate: (id: string, patch: Partial<WidgetLayoutItem>) => void;
+  smartSnap: boolean;
+  selected: boolean;
+  onSelect: (id: string) => void;
+  onPushUndoSnapshot: () => void;
+  onUpdate: (
+    id: string,
+    patch: Partial<WidgetLayoutItem>,
+    stage?: StageDimensions
+  ) => void;
+  onRename: (id: string, title: string) => void;
+  onDuplicate: (id: string) => void;
+  onDelete: (id: string) => void;
   onUpdateAppearance: (id: string, patch: Partial<WidgetAppearance> | null) => void;
   onApplyAppearanceToAll: (appearance: WidgetAppearance) => void;
   onBringToFront: (id: string) => void;
-  onSetPreset: (id: string, preset: SizePreset) => void;
+  onSendToBack: (id: string) => void;
+  onSetPreset: (id: string, preset: SizePreset, stage?: StageDimensions) => void;
   onDock: (
     id: string,
-    spot: "center" | "top-left" | "top-right" | "bottom-left" | "bottom-right"
+    spot: "center" | "top-left" | "top-right" | "bottom-left" | "bottom-right",
+    stage?: StageDimensions
   ) => void;
   onDragStateChange: (dragging: boolean) => void;
+  onSnapGuidesChange: (guides: AlignmentGuide[], spacing: SpacingGuide[]) => void;
   children: React.ReactNode;
+}
+
+function measureVisualInsets(el: HTMLElement | null): VisibleInsets {
+  if (!el) return ZERO_INSETS;
+  const visual = el.querySelector<HTMLElement>('[data-widget-visual="true"]');
+  if (!visual) return ZERO_INSETS;
+  const outerRect = el.getBoundingClientRect();
+  const visRect = visual.getBoundingClientRect();
+  if (outerRect.width < 10 || outerRect.height < 10 || visRect.width < 10) {
+    return ZERO_INSETS;
+  }
+  return {
+    left: Math.max(0, Math.min(outerRect.width * 0.45, visRect.left - outerRect.left)),
+    top: Math.max(0, Math.min(outerRect.height * 0.45, visRect.top - outerRect.top)),
+    right: Math.max(0, Math.min(outerRect.width * 0.45, outerRect.right - visRect.right)),
+    bottom: Math.max(0, Math.min(outerRect.height * 0.45, outerRect.bottom - visRect.bottom)),
+  };
+}
+
+function measureStageSiblingBoxes(
+  allWidgets: WidgetLayoutItem[],
+  excludeId: string,
+  stage: StageDimensions
+): SnapTargetBox[] {
+  const stageEl = document.getElementById("studio-canvas");
+  const stageRect = stageEl?.getBoundingClientRect();
+  const result: SnapTargetBox[] = [];
+
+  for (const sib of allWidgets) {
+    if (sib.id === excludeId) continue;
+    const box = normalizedCenterToPixels(sib, stage);
+    if (!box.visible) continue;
+
+    let insets = ZERO_INSETS;
+    if (stageEl && stageRect) {
+      const sibEl = stageEl.querySelector<HTMLElement>(
+        `[data-widget-id="${CSS.escape(sib.id)}"]`
+      );
+      if (sibEl) {
+        insets = measureVisualInsets(sibEl);
+      }
+    }
+
+    result.push({
+      id: sib.id,
+      left: box.left,
+      top: box.top,
+      width: box.width,
+      height: box.height,
+      insets,
+    });
+  }
+  return result;
 }
 
 export function CanvasWidget({
   widget,
+  allWidgets,
   stageSize,
   filmMode,
   arrangeMode,
-  snapToGrid,
+  smartSnap,
+  selected,
+  onSelect,
+  onPushUndoSnapshot,
   onUpdate,
+  onRename,
+  onDuplicate,
+  onDelete,
   onUpdateAppearance,
   onApplyAppearanceToAll,
   onBringToFront,
+  onSendToBack,
   onSetPreset,
   onDock,
   onDragStateChange,
+  onSnapGuidesChange,
   children,
 }: CanvasWidgetProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -59,13 +155,29 @@ export function CanvasWidget({
   const [resizing, setResizing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [styleMenuOpen, setStyleMenuOpen] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(widget.title);
 
-  const dragOriginRef = useRef<{
+  const snapSessionRef = useRef<SnapSessionState>({ lockX: null, lockY: null });
+  const dragCacheRef = useRef<{
     startX: number;
     startY: number;
     initLeftPx: number;
     initTopPx: number;
-  }>({ startX: 0, startY: 0, initLeftPx: 0, initTopPx: 0 });
+    width: number;
+    height: number;
+    insets: VisibleInsets;
+    siblings: SnapTargetBox[];
+  }>({
+    startX: 0,
+    startY: 0,
+    initLeftPx: 0,
+    initTopPx: 0,
+    width: 300,
+    height: 300,
+    insets: ZERO_INSETS,
+    siblings: [],
+  });
 
   const surfaceDragRef = useRef<{
     pointerId: number;
@@ -73,8 +185,13 @@ export function CanvasWidget({
     startY: number;
     initLeftPx: number;
     initTopPx: number;
+    width: number;
+    height: number;
+    insets: VisibleInsets;
+    siblings: SnapTargetBox[];
     active: boolean;
   } | null>(null);
+
   const suppressNextClickRef = useRef(false);
   const [dragLockedBelow, setDragLockedBelow] = useState<boolean | null>(null);
 
@@ -83,46 +200,44 @@ export function CanvasWidget({
     startY: number;
     initW: number;
     initH: number;
-  }>({ startX: 0, startY: 0, initW: 300, initH: 300 });
-
-  const stageW = Math.max(320, stageSize.width);
-  const stageH = Math.max(480, stageSize.height);
-  const clampedWidth = Math.min(widget.width, stageW - 16);
-  const clampedHeight = Math.min(widget.height, stageH - 16);
-
-  // Allow free edge-bleed (including negative top/left space so content can pin flush to screen edges)
-  // while keeping at least a small grabbable strip inside the viewport.
-  const minVisibleX = Math.min(40, Math.round(clampedWidth * 0.35));
-  const minVisibleY = Math.min(28, Math.round(clampedHeight * 0.35));
-  const minLeft = -(clampedWidth - minVisibleX);
-  const maxLeft = stageW - minVisibleX;
-  const minTop = -(clampedHeight - minVisibleY);
-  const maxTop = stageH - minVisibleY;
-
-  const clampPosition = (nextL: number, nextT: number) => ({
-    left: Math.max(minLeft, Math.min(nextL, maxLeft)),
-    top: Math.max(minTop, Math.min(nextT, maxTop)),
+    initLeft: number;
+    initTop: number;
+    pushedUndo: boolean;
+  }>({
+    startX: 0,
+    startY: 0,
+    initW: 300,
+    initH: 300,
+    initLeft: 0,
+    initTop: 0,
+    pushedUndo: false,
   });
 
-  const rawLeftPx = Math.max(minLeft, Math.min((widget.xPct / 100) * stageW, maxLeft));
-  const leftPx =
-    !arrangeMode && !dragging && stageW >= 768 && widget.xPct >= 0 && widget.xPct <= 85
-      ? Math.min(rawLeftPx, Math.max(12, stageW - clampedWidth - 16))
-      : rawLeftPx;
-  const topPx = Math.max(minTop, Math.min((widget.yPct / 100) * stageH, maxTop));
+  const stage: StageDimensions = {
+    width: Math.max(300, stageSize.width),
+    height: Math.max(360, stageSize.height),
+  };
+  const mobileStage = isMobileStage(stage);
+  const renderedBox = normalizedCenterToPixels(widget, stage);
+  const { left: leftPx, top: topPx, width: clampedWidth, height: clampedHeight } = renderedBox;
 
   useEffect(() => {
-    if (!styleMenuOpen && !menuOpen) return;
+    if (!styleMenuOpen && !menuOpen && !editingTitle) return;
     const handleOutsideDown = (e: PointerEvent) => {
       if (sectionRef.current && !sectionRef.current.contains(e.target as Node)) {
         setStyleMenuOpen(false);
         setMenuOpen(false);
+        if (editingTitle) {
+          onRename(widget.id, titleDraft);
+          setEditingTitle(false);
+        }
       }
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setStyleMenuOpen(false);
         setMenuOpen(false);
+        setEditingTitle(false);
       }
     };
     window.addEventListener("pointerdown", handleOutsideDown, true);
@@ -131,74 +246,128 @@ export function CanvasWidget({
       window.removeEventListener("pointerdown", handleOutsideDown, true);
       window.removeEventListener("keydown", handleKey);
     };
-  }, [styleMenuOpen, menuOpen]);
+  }, [styleMenuOpen, menuOpen, editingTitle, onRename, widget.id, titleDraft]);
 
-  const applyDragPosition = (dx: number, dy: number, baseL: number, baseT: number) => {
-    let nextLeft = baseL + dx;
-    let nextTop = baseT + dy;
+  const applyDragPosition = (
+    dx: number,
+    dy: number,
+    baseL: number,
+    baseT: number,
+    boxW: number,
+    boxH: number,
+    insets: VisibleInsets,
+    siblings: SnapTargetBox[],
+    bypassSnap: boolean
+  ) => {
+    const rawLeft = baseL + dx;
+    const rawTop = baseT + dy;
 
-    if (snapToGrid) {
-      nextLeft = Math.round(nextLeft / 16) * 16;
-      nextTop = Math.round(nextTop / 16) * 16;
-    }
-
-    const clamped = clampPosition(nextLeft, nextTop);
-    onUpdate(widget.id, {
-      xPct: Number(((clamped.left / stageW) * 100).toFixed(2)),
-      yPct: Number(((clamped.top / stageH) * 100).toFixed(2)),
+    const snap = computeSmartSnap({
+      draggedBox: {
+        id: widget.id,
+        left: rawLeft,
+        top: rawTop,
+        width: boxW,
+        height: boxH,
+        insets,
+      },
+      rawLeft,
+      rawTop,
+      siblings,
+      stage,
+      enabled: smartSnap,
+      bypassSnap,
+      sessionState: snapSessionRef.current,
     });
+    snapSessionRef.current = snap.nextState;
+    onSnapGuidesChange(snap.guides, snap.spacingGuides);
+
+    const clamped = clampRenderedBox(snap.left, snap.top, boxW, boxH, stage);
+    const norm = pixelsToNormalizedCenter(clamped.left, clamped.top, boxW, boxH, stage);
+    onUpdate(widget.id, { x: norm.x, y: norm.y }, stage);
+  };
+
+  const beginDragSession = (clientX: number, clientY: number) => {
+    onPushUndoSnapshot();
+    snapSessionRef.current = { lockX: null, lockY: null };
+    const insets = measureVisualInsets(sectionRef.current);
+    const siblings = measureStageSiblingBoxes(allWidgets, widget.id, stage);
+    const nextLockedBelow = topPx < 44;
+    setDragLockedBelow(nextLockedBelow);
+    dragCacheRef.current = {
+      startX: clientX,
+      startY: clientY,
+      initLeftPx: leftPx,
+      initTopPx: topPx,
+      width: clampedWidth,
+      height: clampedHeight,
+      insets,
+      siblings,
+    };
+  };
+
+  const endDragSession = () => {
+    setDragging(false);
+    setDragLockedBelow(null);
+    snapSessionRef.current = { lockX: null, lockY: null };
+    onDragStateChange(false);
+    onSnapGuidesChange([], []);
   };
 
   const handleDragDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     onBringToFront(widget.id);
-    if (widget.locked || e.button !== 0) return;
+    onSelect(widget.id);
+    if (widget.locked || (e.pointerType === "mouse" && e.button !== 0)) return;
     e.preventDefault();
-    const nextLockedBelow = topPx < 36 && stageW >= 768;
-    setDragLockedBelow(nextLockedBelow);
-    dragOriginRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      initLeftPx: leftPx,
-      initTopPx: topPx,
-    };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    beginDragSession(e.clientX, e.clientY);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
     setDragging(true);
     onDragStateChange(true);
   };
 
   const handleDragMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const c = dragCacheRef.current;
     applyDragPosition(
-      e.clientX - dragOriginRef.current.startX,
-      e.clientY - dragOriginRef.current.startY,
-      dragOriginRef.current.initLeftPx,
-      dragOriginRef.current.initTopPx
+      e.clientX - c.startX,
+      e.clientY - c.startY,
+      c.initLeftPx,
+      c.initTopPx,
+      c.width,
+      c.height,
+      c.insets,
+      c.siblings,
+      e.altKey
     );
-  };
-
-  const handleDragEnd = () => {
-    setDragging(false);
-    setDragLockedBelow(null);
-    onDragStateChange(false);
   };
 
   const handleSurfacePointerDown = (e: React.PointerEvent<HTMLElement>) => {
     onBringToFront(widget.id);
-    if (!showArrangeChrome || widget.locked || e.button !== 0) return;
+    if (!showArrangeChrome) return;
+    onSelect(widget.id);
+    if (widget.locked || (e.pointerType === "mouse" && e.button !== 0)) return;
     const targetEl = e.target as HTMLElement | null;
     if (
       targetEl?.closest(
-        'button, input, select, textarea, a, label, [role="button"], [role="dialog"], [role="menu"], .studio-resize-handle'
+        '[data-arrange-chrome="true"], input, select, textarea, [role="dialog"], [role="menu"], .studio-resize-handle'
       )
     ) {
       return;
     }
+    const insets = measureVisualInsets(sectionRef.current);
+    const siblings = measureStageSiblingBoxes(allWidgets, widget.id, stage);
     surfaceDragRef.current = {
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       initLeftPx: leftPx,
       initTopPx: topPx,
+      width: clampedWidth,
+      height: clampedHeight,
+      insets,
+      siblings,
       active: false,
     };
   };
@@ -212,16 +381,26 @@ export function CanvasWidget({
       if (Math.hypot(dx, dy) < 5) return;
       pending.active = true;
       suppressNextClickRef.current = true;
-      setDragLockedBelow(pending.initTopPx < 36 && stageW >= 768);
+      onPushUndoSnapshot();
+      snapSessionRef.current = { lockX: null, lockY: null };
+      setDragLockedBelow(pending.initTopPx < 44);
       setDragging(true);
       onDragStateChange(true);
       try {
         e.currentTarget.setPointerCapture(e.pointerId);
-      } catch {
-        // Ignore if pointer already released
-      }
+      } catch {}
     }
-    applyDragPosition(dx, dy, pending.initLeftPx, pending.initTopPx);
+    applyDragPosition(
+      dx,
+      dy,
+      pending.initLeftPx,
+      pending.initTopPx,
+      pending.width,
+      pending.height,
+      pending.insets,
+      pending.siblings,
+      e.altKey
+    );
   };
 
   const handleSurfacePointerUp = (e: React.PointerEvent<HTMLElement>) => {
@@ -232,81 +411,91 @@ export function CanvasWidget({
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
           e.currentTarget.releasePointerCapture(e.pointerId);
         }
-      } catch {
-        // Ignore capture cleanup failure
-      }
-      setDragging(false);
-      setDragLockedBelow(null);
-      onDragStateChange(false);
+      } catch {}
+      endDragSession();
     }
     surfaceDragRef.current = null;
   };
 
   const handleDragKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>) => {
-    if (widget.locked) return;
-    const stepPct = e.shiftKey ? 4 : 1.5;
-    let nextX = widget.xPct;
-    let nextY = widget.yPct;
-
-    if (e.key === "ArrowLeft") nextX -= stepPct;
-    else if (e.key === "ArrowRight") nextX += stepPct;
-    else if (e.key === "ArrowUp") nextY -= stepPct;
-    else if (e.key === "ArrowDown") nextY += stepPct;
+    if (widget.locked || editingTitle) return;
+    const stepPx = e.shiftKey ? 16 : 4;
+    let dxPx = 0;
+    let dyPx = 0;
+    if (e.key === "ArrowLeft") dxPx = -stepPx;
+    else if (e.key === "ArrowRight") dxPx = stepPx;
+    else if (e.key === "ArrowUp") dyPx = -stepPx;
+    else if (e.key === "ArrowDown") dyPx = stepPx;
     else return;
 
     e.preventDefault();
-    const minPctX = (minLeft / stageW) * 100;
-    const maxPctX = (maxLeft / stageW) * 100;
-    const minPctY = (minTop / stageH) * 100;
-    const maxPctY = (maxTop / stageH) * 100;
-    onUpdate(widget.id, {
-      xPct: Math.max(minPctX, Math.min(maxPctX, Number(nextX.toFixed(2)))),
-      yPct: Math.max(minPctY, Math.min(maxPctY, Number(nextY.toFixed(2)))),
-    });
+    onPushUndoSnapshot();
+    const clamped = clampRenderedBox(
+      leftPx + dxPx,
+      topPx + dyPx,
+      clampedWidth,
+      clampedHeight,
+      stage
+    );
+    const norm = pixelsToNormalizedCenter(
+      clamped.left,
+      clamped.top,
+      clampedWidth,
+      clampedHeight,
+      stage
+    );
+    onUpdate(widget.id, { x: norm.x, y: norm.y }, stage);
   };
 
   const handleResizeDown = (e: React.PointerEvent<HTMLButtonElement>) => {
     onBringToFront(widget.id);
-    if (widget.locked || e.button !== 0) return;
+    onSelect(widget.id);
+    if (widget.locked || (e.pointerType === "mouse" && e.button !== 0)) return;
     e.preventDefault();
     resizeOriginRef.current = {
       startX: e.clientX,
       startY: e.clientY,
-      initW: widget.width,
-      initH: widget.height,
+      initW: clampedWidth,
+      initH: clampedHeight,
+      initLeft: leftPx,
+      initTop: topPx,
+      pushedUndo: false,
     };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {}
     setResizing(true);
   };
 
   const handleResizeMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
-    const dx = e.clientX - resizeOriginRef.current.startX;
-    const dy = e.clientY - resizeOriginRef.current.startY;
-    const minW = widget.kind === "timer" ? 240 : 140;
-    const minH =
-      widget.kind === "clock" ||
-      widget.kind === "quote" ||
-      widget.kind === "study-anchor" ||
-      widget.kind === "battery"
-        ? 56
-        : 110;
-    const maxW = Math.max(minW, stageW - 16);
-    const maxH = Math.max(minH, stageH - 16);
+    const r = resizeOriginRef.current;
+    if (!r.pushedUndo) {
+      r.pushedUndo = true;
+      onPushUndoSnapshot();
+    }
+    const dx = e.clientX - r.startX;
+    const dy = e.clientY - r.startY;
+    const { minW, minH } = getWidgetMinDimensions(widget.kind);
+    const maxW = Math.max(minW, stage.width - 16);
+    const maxH = Math.max(minH, stage.height - 16);
 
-    const nextW = Math.max(minW, Math.min(maxW, Math.round(resizeOriginRef.current.initW + dx)));
-    const nextH = Math.max(minH, Math.min(maxH, Math.round(resizeOriginRef.current.initH + dy)));
-    const nextMinLeft = -(nextW - Math.min(40, Math.round(nextW * 0.35)));
-    const nextMinTop = -(nextH - Math.min(28, Math.round(nextH * 0.35)));
-    const adjLeft = Math.max(nextMinLeft, Math.min(leftPx, stageW - Math.min(40, Math.round(nextW * 0.35))));
-    const adjTop = Math.max(nextMinTop, Math.min(topPx, stageH - Math.min(28, Math.round(nextH * 0.35))));
-    onUpdate(widget.id, {
-      xPct: Number(((adjLeft / stageW) * 100).toFixed(2)),
-      yPct: Number(((adjTop / stageH) * 100).toFixed(2)),
-      width: nextW,
-      height: nextH,
-      sizePreset: "custom",
-    });
+    const nextW = Math.max(minW, Math.min(maxW, Math.round(r.initW + dx)));
+    const nextH = Math.max(minH, Math.min(maxH, Math.round(r.initH + dy)));
+    const clamped = clampRenderedBox(r.initLeft, r.initTop, nextW, nextH, stage);
+    const norm = pixelsToNormalizedCenter(clamped.left, clamped.top, nextW, nextH, stage);
+
+    onUpdate(
+      widget.id,
+      {
+        x: norm.x,
+        y: norm.y,
+        width: nextW,
+        height: nextH,
+        sizePreset: "custom",
+      },
+      stage
+    );
   };
 
   const handleResizeEnd = () => {
@@ -315,6 +504,9 @@ export function CanvasWidget({
 
   const isUtilityCard = isCardDefaultKind(widget.kind);
   const showArrangeChrome = arrangeMode && !filmMode;
+  const showCardTitleHeader =
+    !filmMode &&
+    ((isUtilityCard && widget.showTitle !== false) || widget.showTitle === true);
 
   const appearance = resolveWidgetAppearance(widget);
   const hasVisibleBg = appearance.bgOpacity > 0.01;
@@ -326,27 +518,37 @@ export function CanvasWidget({
       ? hexToRgba(appearance.tintColor || "#101114", effectiveBgOpacity)
       : "transparent";
   const computedBlur =
-    (hasVisibleBg || showArrangeChrome) && (showArrangeChrome ? Math.max(8, appearance.bgBlurPx) : appearance.bgBlurPx) > 0
-      ? `blur(${showArrangeChrome ? Math.max(8, appearance.bgBlurPx) : appearance.bgBlurPx}px)`
+    (hasVisibleBg || showArrangeChrome) &&
+    (showArrangeChrome ? Math.max(8, appearance.bgBlurPx) : appearance.bgBlurPx) > 0
+      ? `blur(${
+          showArrangeChrome ? Math.max(8, appearance.bgBlurPx) : appearance.bgBlurPx
+        }px)`
       : undefined;
   const computedBorder = showArrangeChrome
-    ? "rgba(255, 255, 255, 0.36)"
+    ? selected
+      ? "var(--st-accent)"
+      : "rgba(255, 255, 255, 0.36)"
     : appearance.borderOpacity > 0.01
     ? `rgba(255, 255, 255, ${appearance.borderOpacity})`
     : "transparent";
   const computedRadius = WIDGET_RADIUS_PX[appearance.radius];
 
-  const isPopupOpen = showArrangeChrome && (styleMenuOpen || menuOpen);
+  const isPopupOpen = showArrangeChrome && (styleMenuOpen || menuOpen || editingTitle);
   const resolvedZIndex = isPopupOpen
     ? Math.max(widget.zIndex, 9999)
     : dragging || resizing
     ? Math.max(widget.zIndex, 9998)
+    : showArrangeChrome && selected
+    ? Math.max(widget.zIndex, 40)
     : widget.zIndex;
 
   const transparentPassThrough =
     !showArrangeChrome &&
     widget.kind === "timer" &&
     appearance.bgOpacity <= 0.02;
+
+  const canDeleteInstance =
+    widget.id !== "timer" && widget.id !== "clock-primary";
 
   return (
     <section
@@ -356,7 +558,11 @@ export function CanvasWidget({
       data-widget-id={widget.id}
       data-widget-kind={widget.kind}
       data-widget-locked={widget.locked ? "true" : "false"}
-      onPointerDownCapture={() => onBringToFront(widget.id)}
+      data-widget-selected={showArrangeChrome && selected ? "true" : "false"}
+      onPointerDownCapture={() => {
+        onBringToFront(widget.id);
+        if (showArrangeChrome) onSelect(widget.id);
+      }}
       onFocusCapture={() => onBringToFront(widget.id)}
       onPointerDown={handleSurfacePointerDown}
       onPointerMove={handleSurfacePointerMove}
@@ -382,77 +588,99 @@ export function CanvasWidget({
         borderRadius: computedRadius,
         backdropFilter: computedBlur,
         WebkitBackdropFilter: computedBlur,
+        touchAction: showArrangeChrome && !widget.locked ? "none" : undefined,
         boxShadow:
           !showArrangeChrome && appearance.bgOpacity > 0.08
             ? "0 16px 40px rgba(0, 0, 0, 0.28)"
             : undefined,
       }}
-      className={`group absolute flex flex-col ${
-        dragging || resizing
-          ? "transition-[border-color,background-color] duration-150"
-          : "transition-[left,top,border-color,background-color] duration-300 ease-out"
-      } ${showArrangeChrome && !widget.locked ? "cursor-grab active:cursor-grabbing" : ""} ${
+      className={`group absolute flex flex-col transition-[border-color,background-color] duration-150 ${showArrangeChrome && !widget.locked ? "cursor-grab active:cursor-grabbing" : ""} ${
         transparentPassThrough
           ? "pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_form]:pointer-events-auto [&_input]:pointer-events-auto [&_nav]:pointer-events-auto [&_select]:pointer-events-auto"
           : ""
       } ${
-        isUtilityCard || widget.kind === "timer"
-          ? "max-md:!static max-md:!w-full max-md:!min-h-0"
-          : "max-md:!static max-md:!w-fit max-md:!max-w-full max-md:!min-h-0"
-      } ${showArrangeChrome && (dragging || resizing) ? "ring-2 ring-[var(--st-accent)]" : ""}`}
+        showArrangeChrome && (dragging || resizing || selected)
+          ? "ring-2 ring-[var(--st-accent)]/80"
+          : ""
+      }`}
     >
-      {/* Drag / Size Toolbar ONLY visible when Arrange Mode is active (external on desktop so widget contents never jump!) */}
-      {showArrangeChrome && (
+      {/* Arrange Mode Chrome (desktop + mobile touch-friendly floating bar when selected/active) */}
+      {showArrangeChrome && (selected || dragging || resizing || !mobileStage) && (
         (() => {
-          const isDesktopStage = stageW >= 768;
-          const compactChrome = clampedWidth < 390;
-          const defaultBelow = topPx < 36 && isDesktopStage;
+          const compactChrome = clampedWidth < 410;
+          const defaultBelow = topPx < 48;
           const dockChromeAtBottom =
             dragLockedBelow !== null ? dragLockedBelow : defaultBelow;
-          const pillH = compactChrome ? "h-5" : "h-6";
-          const chromeAnchorY = isDesktopStage
-            ? dockChromeAtBottom
-              ? topPx + clampedHeight + 4
-              : Math.max(8, topPx - 36)
-            : topPx;
-          const openUpward = chromeAnchorY > stageH * 0.56;
+          const pillH = mobileStage ? "h-7" : compactChrome ? "h-5" : "h-6";
+          const chromeAnchorY = dockChromeAtBottom
+            ? topPx + clampedHeight + 4
+            : Math.max(8, topPx - 40);
+          const openUpward = chromeAnchorY > stage.height * 0.56;
           const popoverVertical = openUpward ? "bottom-full mb-1" : "top-full mt-1";
           const clampPopoverLeft = (popWidth: number, preferRight: boolean) => {
-            const w = Math.min(popWidth, Math.max(140, stageW - 16));
+            const w = Math.min(popWidth, Math.max(150, stage.width - 16));
             const preferred = preferRight ? clampedWidth - w : 0;
             const minRel = 8 - leftPx;
-            const maxRel = stageW - w - 8 - leftPx;
+            const maxRel = stage.width - w - 8 - leftPx;
             return Math.max(minRel, Math.min(preferred, maxRel));
           };
-          const styleLeft = clampPopoverLeft(288, leftPx + 296 > stageW);
-          const dockLeft = clampPopoverLeft(168, leftPx + clampedWidth >= 176);
-          const toolbarContainerCls = isDesktopStage
-            ? dockChromeAtBottom
-              ? "studio-panel-solid absolute left-0 right-0 top-[calc(100%+4px)] z-20 flex max-w-full flex-wrap items-center justify-between gap-1 rounded-2xl p-1 shadow-xl"
-              : "studio-panel-solid absolute left-0 right-0 bottom-[calc(100%+4px)] z-20 flex max-w-full flex-wrap items-center justify-between gap-1 rounded-2xl p-1 shadow-xl"
-            : "relative flex max-w-full flex-wrap items-center justify-between gap-1 px-2 pt-2 pb-1";
+          const styleLeft = clampPopoverLeft(288, leftPx + 296 > stage.width);
+          const dockLeft = clampPopoverLeft(210, leftPx + clampedWidth >= 216);
 
           return (
-            <div className={toolbarContainerCls}>
-              <button
-                ref={dragHandleRef}
-                type="button"
-                disabled={widget.locked}
-                onPointerDown={handleDragDown}
-                onPointerMove={handleDragMove}
-                onPointerUp={handleDragEnd}
-                onLostPointerCapture={handleDragEnd}
-                onKeyDown={handleDragKeyDown}
-                aria-label={`Move ${widget.title}. Drag or use arrow keys.`}
-                className={`studio-drag-handle inline-flex min-w-0 ${
-                  compactChrome ? "max-w-[92px] px-2 text-[10px]" : "max-w-full px-2.5 text-[11px]"
-                } shrink items-center gap-1 rounded-full bg-black/45 py-0.5 font-medium text-white ${
-                  dragging ? "is-dragging" : ""
-                }`}
-              >
-                <DragHandleIcon className="h-3.5 w-3.5 shrink-0" />
-                <span className="truncate">{widget.title}</span>
-              </button>
+            <div
+              data-arrange-chrome="true"
+              className={`studio-panel-solid pointer-events-auto absolute left-0 right-0 ${
+                dockChromeAtBottom ? "top-[calc(100%+4px)]" : "bottom-[calc(100%+4px)]"
+              } z-30 flex max-w-full flex-wrap items-center justify-between gap-1 rounded-2xl p-1 shadow-xl`}
+            >
+              {editingTitle ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onRename(widget.id, titleDraft);
+                    setEditingTitle(false);
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-1"
+                >
+                  <input
+                    autoFocus
+                    type="text"
+                    value={titleDraft}
+                    onChange={(e) => setTitleDraft(e.target.value)}
+                    aria-label="Widget name"
+                    className="min-w-0 flex-1 rounded-lg bg-black/50 px-2 py-0.5 text-[11px] text-white"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-full bg-[var(--st-accent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--st-on-accent)]"
+                  >
+                    Save
+                  </button>
+                </form>
+              ) : (
+                <button
+                  ref={dragHandleRef}
+                  type="button"
+                  disabled={widget.locked}
+                  onPointerDown={handleDragDown}
+                  onPointerMove={handleDragMove}
+                  onPointerUp={endDragSession}
+                  onLostPointerCapture={endDragSession}
+                  onKeyDown={handleDragKeyDown}
+                  aria-label={`Move ${widget.title}. Drag or use arrow keys.`}
+                  className={`studio-drag-handle inline-flex min-w-0 ${
+                    compactChrome
+                      ? "max-w-[116px] px-2 text-[10px]"
+                      : "max-w-[190px] px-2.5 text-[11px]"
+                  } shrink items-center gap-1 rounded-full bg-black/45 py-0.5 font-medium text-white ${
+                    dragging ? "is-dragging" : ""
+                  }`}
+                >
+                  <DragHandleIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span className="truncate">{widget.title}</span>
+                </button>
+              )}
 
               <div
                 className={`flex max-w-full flex-wrap items-center ${
@@ -464,7 +692,7 @@ export function CanvasWidget({
                     <button
                       key={sz}
                       type="button"
-                      onClick={() => onSetPreset(widget.id, sz)}
+                      onClick={() => onSetPreset(widget.id, sz, stage)}
                       aria-label={`Set ${widget.title} size ${sz}`}
                       className={`hidden ${pillH} min-w-6 items-center justify-center rounded-full px-1.5 text-[10px] font-semibold sm:inline-flex ${
                         widget.sizePreset === sz
@@ -475,6 +703,34 @@ export function CanvasWidget({
                       {sz}
                     </button>
                   ))}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onBringToFront(widget.id);
+                    setTitleDraft(widget.title);
+                    setEditingTitle((v) => !v);
+                    setStyleMenuOpen(false);
+                    setMenuOpen(false);
+                  }}
+                  aria-label={`Rename ${widget.title}`}
+                  title="Rename Widget"
+                  className={`inline-flex ${pillH} ${
+                    compactChrome ? "w-6" : "w-6"
+                  } items-center justify-center rounded-full bg-black/40 text-white/80 hover:text-white`}
+                >
+                  <PencilIcon className="h-3 w-3" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onDuplicate(widget.id)}
+                  aria-label={`Duplicate ${widget.title}`}
+                  title="Duplicate Widget"
+                  className={`hidden ${pillH} w-6 items-center justify-center rounded-full bg-black/40 text-white/80 hover:text-white sm:inline-flex`}
+                >
+                  <CopyIcon className="h-3 w-3" />
+                </button>
 
                 <button
                   type="button"
@@ -495,19 +751,18 @@ export function CanvasWidget({
                   }`}
                 >
                   <PaletteIcon className="h-3 w-3 shrink-0" />
-                  <span>Style</span>
+                  <span className="hidden sm:inline">Style</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => onUpdate(widget.id, { locked: !widget.locked })}
                   aria-label={widget.locked ? `Unlock ${widget.title}` : `Lock ${widget.title}`}
-                  className={`inline-flex ${pillH} ${
-                    compactChrome ? "w-5" : "w-6"
-                  } items-center justify-center rounded-full bg-black/40 text-white/80 hover:text-white`}
+                  title={widget.locked ? "Unlock widget" : "Lock position"}
+                  className={`inline-flex ${pillH} w-6 items-center justify-center rounded-full bg-black/40 text-white/80 hover:text-white`}
                 >
                   {widget.locked ? (
-                    <LockIcon className="h-3 w-3" />
+                    <LockIcon className="h-3 w-3 text-[var(--st-accent)]" />
                   ) : (
                     <UnlockIcon className="h-3 w-3" />
                   )}
@@ -521,25 +776,35 @@ export function CanvasWidget({
                     setStyleMenuOpen(false);
                   }}
                   aria-expanded={menuOpen}
-                  aria-label={`Dock options for ${widget.title}`}
+                  aria-label={`Widget actions and alignment for ${widget.title}`}
                   className={`inline-flex ${pillH} items-center rounded-full bg-black/40 ${
                     compactChrome ? "px-1.5 text-[10px]" : "px-2 text-[11px]"
-                  } text-white/80 hover:text-white`}
+                  } text-white/85 hover:text-white`}
                 >
-                  Dock
+                  {mobileStage ? "Edit" : "Align"}
                 </button>
 
-                {widget.id !== "timer" && (
+                {canDeleteInstance ? (
                   <button
                     type="button"
-                    onClick={() => onUpdate(widget.id, { visible: false })}
-                    aria-label={`Hide ${widget.title}`}
-                    className={`inline-flex ${pillH} ${
-                      compactChrome ? "w-5" : "w-6"
-                    } items-center justify-center rounded-full bg-black/40 text-white/80 hover:text-white`}
+                    onClick={() => onDelete(widget.id)}
+                    aria-label={`Delete ${widget.title}`}
+                    title={`Delete ${widget.title}`}
+                    className={`inline-flex ${pillH} w-6 items-center justify-center rounded-full bg-black/40 text-rose-300 hover:bg-rose-500/25`}
                   >
-                    <CloseIcon className="h-3 w-3" />
+                    <TrashIcon className="h-3 w-3" />
                   </button>
+                ) : (
+                  widget.id !== "timer" && (
+                    <button
+                      type="button"
+                      onClick={() => onUpdate(widget.id, { visible: false }, stage)}
+                      aria-label={`Hide ${widget.title}`}
+                      className={`inline-flex ${pillH} w-6 items-center justify-center rounded-full bg-black/40 text-white/80 hover:text-white`}
+                    >
+                      <CloseIcon className="h-3 w-3" />
+                    </button>
+                  )
                 )}
               </div>
 
@@ -576,50 +841,103 @@ export function CanvasWidget({
               {menuOpen && (
                 <div
                   style={{ left: `${dockLeft}px` }}
-                  className={`studio-panel-solid absolute ${popoverVertical} z-50 flex w-44 max-w-[calc(100vw-1rem)] flex-col gap-0.5 rounded-2xl p-1.5 text-xs shadow-xl`}
+                  className={`studio-panel-solid absolute ${popoverVertical} z-50 flex w-52 max-w-[calc(100vw-1rem)] flex-col gap-1 rounded-2xl p-2 text-xs shadow-xl`}
                   role="menu"
                 >
-                  {compactChrome && (
-                    <div className="mb-1 flex items-center justify-between gap-1 border-b border-white/10 pb-1.5">
-                      {(["S", "M", "L", "XL"] as const).map((sz) => (
-                        <button
-                          key={sz}
-                          type="button"
-                          onClick={() => onSetPreset(widget.id, sz)}
-                          aria-label={`Set ${widget.title} size ${sz}`}
-                          className={`flex-1 rounded-lg py-1 text-center text-[10px] font-semibold ${
-                            widget.sizePreset === sz
-                              ? "bg-[var(--st-accent)] text-[var(--st-on-accent)]"
-                              : "bg-white/10 text-white/85 hover:bg-white/15"
-                          }`}
-                        >
-                          {sz}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                  {(
-                    [
-                      ["center", "Center Stage"],
-                      ["top-left", "Top Left"],
-                      ["top-right", "Top Right"],
-                      ["bottom-left", "Bottom Left"],
-                      ["bottom-right", "Bottom Right"],
-                    ] as const
-                  ).map(([spot, text]) => (
+                  <div className="flex items-center justify-between gap-1 border-b border-white/10 pb-1.5">
+                    {(["S", "M", "L", "XL"] as const).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => onSetPreset(widget.id, sz, stage)}
+                        aria-label={`Set ${widget.title} size ${sz}`}
+                        className={`flex-1 rounded-lg py-1 text-center text-[10px] font-semibold ${
+                          widget.sizePreset === sz
+                            ? "bg-[var(--st-accent)] text-[var(--st-on-accent)]"
+                            : "bg-white/10 text-white/85 hover:bg-white/15"
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1">
+                    {(
+                      [
+                        ["center", "Center"],
+                        ["top-left", "Top Left"],
+                        ["top-right", "Top Right"],
+                        ["bottom-left", "Bottom Left"],
+                        ["bottom-right", "Bottom Right"],
+                      ] as const
+                    ).map(([spot, text]) => (
+                      <button
+                        key={spot}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          onDock(widget.id, spot, stage);
+                          setMenuOpen(false);
+                        }}
+                        className="rounded-lg bg-white/[0.05] px-2 py-1 text-left text-[11px] hover:bg-white/12"
+                      >
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex flex-col gap-0.5 border-t border-white/10 pt-1">
                     <button
-                      key={spot}
                       type="button"
                       role="menuitem"
                       onClick={() => {
-                        onDock(widget.id, spot);
+                        const currentlyShown = isUtilityCard
+                          ? widget.showTitle !== false
+                          : widget.showTitle === true;
+                        onUpdate(widget.id, { showTitle: !currentlyShown });
                         setMenuOpen(false);
                       }}
-                      className="rounded-xl px-2.5 py-1.5 text-left hover:bg-white/10"
+                      className="rounded-lg px-2 py-1 text-left text-[11px] hover:bg-white/10"
                     >
-                      {text}
+                      {(isUtilityCard ? widget.showTitle !== false : widget.showTitle === true)
+                        ? "Hide Title Label"
+                        : "Show Title Label"}
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onDuplicate(widget.id);
+                        setMenuOpen(false);
+                      }}
+                      className="rounded-lg px-2 py-1 text-left text-[11px] hover:bg-white/10"
+                    >
+                      Duplicate Widget
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onBringToFront(widget.id);
+                        setMenuOpen(false);
+                      }}
+                      className="rounded-lg px-2 py-1 text-left text-[11px] hover:bg-white/10"
+                    >
+                      Bring Forward
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        onSendToBack(widget.id);
+                        setMenuOpen(false);
+                      }}
+                      className="rounded-lg px-2 py-1 text-left text-[11px] hover:bg-white/10"
+                    >
+                      Send Backward
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -627,20 +945,20 @@ export function CanvasWidget({
         })()
       )}
 
-      {/* Subtle header on utility panels (Tasks / Sound / Notes), kept stable in Arrange Mode so contents stay aligned */}
-      {isUtilityCard && !filmMode && (
-        <div className="flex min-h-8 items-center justify-between gap-2 px-4 pt-3 pb-1">
-          <span className="min-w-0 truncate text-[11px] font-semibold uppercase tracking-[0.14em] opacity-75">
+      {/* Subtle header on utility panels OR widgets whose custom title badge is turned on */}
+      {showCardTitleHeader && (
+        <div className="flex min-h-7 items-center justify-between gap-2 px-4 pt-2.5 pb-0.5">
+          <span className="min-w-0 truncate text-[10px] font-semibold uppercase tracking-[0.14em] opacity-75">
             {widget.title}
           </span>
-          {!showArrangeChrome && (
+          {!showArrangeChrome && widget.id !== "timer" && (
             <button
               type="button"
-              onClick={() => onUpdate(widget.id, { visible: false })}
+              onClick={() => onUpdate(widget.id, { visible: false }, stage)}
               aria-label={`Close ${widget.title}`}
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full opacity-65 hover:bg-white/10 hover:opacity-100"
+              className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full opacity-60 hover:bg-white/10 hover:opacity-100"
             >
-              <CloseIcon className="h-3.5 w-3.5" />
+              <CloseIcon className="h-3 w-3" />
             </button>
           )}
         </div>
@@ -650,25 +968,24 @@ export function CanvasWidget({
       <div
         style={{ opacity: appearance.textOpacity }}
         className={`flex flex-1 flex-col justify-center transition-opacity ${
-          isUtilityCard || appearance.bgOpacity > 0.08
-            ? "px-4 py-3"
-            : "p-2"
+          isUtilityCard || appearance.bgOpacity > 0.08 ? "px-4 py-3" : "p-2"
         }`}
       >
         {children}
       </div>
 
-      {/* Bottom-Right Free Resize Handle (Arrange Mode only) */}
-      {showArrangeChrome && !widget.locked && (
+      {/* Bottom-Right Touch & Mouse Resize Handle (Arrange Mode only) */}
+      {showArrangeChrome && !widget.locked && (selected || !mobileStage) && (
         <button
           ref={resizeHandleRef}
+          data-arrange-chrome="true"
           type="button"
           onPointerDown={handleResizeDown}
           onPointerMove={handleResizeMove}
           onPointerUp={handleResizeEnd}
           onLostPointerCapture={handleResizeEnd}
           aria-label={`Resize ${widget.title}`}
-          className="studio-resize-handle absolute bottom-1.5 right-1.5 hidden h-5 w-5 cursor-nwse-resize items-center justify-center rounded-full bg-black/50 text-white md:inline-flex"
+          className="studio-resize-handle inline-flex absolute bottom-1 right-1 h-7 w-7 cursor-nwse-resize items-center justify-center rounded-full bg-black/55 text-white shadow md:bottom-1.5 md:right-1.5 md:h-5 md:w-5"
         >
           <ResizeGripIcon className="h-3.5 w-3.5" />
         </button>
