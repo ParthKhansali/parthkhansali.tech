@@ -86,9 +86,10 @@
       "pillar": "Local-First Web Apps & Free-Tier Architecture",
       "targetKeywords": ["24 hour study timer", "zero server indexeddb pomodoro", "firebase spark free tier architecture"],
       "canonicalUrl": "https://www.parthkhansali.tech/notes/study-studio-zero-server-architecture/",
-      "status": "queued_for_syndication",
-      "syndicateTo": ["devto", "hashnode", "medium", "linkedin"],
-      "priority": 85
+      "status": "partially_syndicated",
+      "publishedOn": ["hashnode", "linkedin"],
+      "syndicateTo": ["devto"],
+      "priority": 82
     }
   ]
 }

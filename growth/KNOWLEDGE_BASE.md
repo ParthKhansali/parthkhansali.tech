@@ -46,10 +46,11 @@ Internal operations memory for SEO, AEO, GEO, technical publishing, and organic 
   * **Google Analytics 4** (`a407135812p553088666`)
   * **Bing Webmaster Tools** (`parthkhansali.tech/`, sitemap `https://www.parthkhansali.tech/sitemap.xml` submitted `2026-12-09`)
   * **DEV Community** (`dev.to/parth_khansali`, verified live publish with `<link rel="canonical">`)
-  * **Hashnode** (`hashnode.com`, authenticated)
-  * **Medium** (`medium.com`, authenticated)
-  * **LinkedIn** (`linkedin.com/in/parth-khansali/`, authenticated — note headline lists FlyRank AI; keep personal profile untouched unless requested)
+  * **Hashnode** (`parthkhansali.hashnode.dev`, created & verified live publish with CDN cover + `<link rel="canonical">`)
+  * **Medium** (`medium.com/@parthkhansali`, verified live publish via import with `<link rel="canonical">`)
+  * **LinkedIn** (`linkedin.com/in/parth-khansali/`, verified live publish with multi-image Study Studio carousel)
   * **Reddit** (`reddit.com`, authenticated)
+  * **Permanent Editorial System**: `growth/PERSONAL_BRAND.md`, `growth/VOICE_AND_STYLE.md`, `growth/PLATFORM_STRATEGY.md`, `growth/PUBLISHING_CHECKLIST.md`, plus global skill `parth-editorial-voice` (loaded by both `parth-growth-agent` and scheduled sidecars).
 * **External Publishing Rules & Canonical Policy**:
   * Always publish canonical originals on `https://www.parthkhansali.tech/notes/<slug>/` FIRST, deploy, verify HTTP `200`, and wait before syndicating externally with explicit `canonical_url` / `originalArticleURL`.
   * **DEV.to & Hashnode**: Free official APIs (`DEVTO_API_KEY`, `HASHNODE_TOKEN`) or Brave CDP; always set canonical URL to `parthkhansali.tech`.

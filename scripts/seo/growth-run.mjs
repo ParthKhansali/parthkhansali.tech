@@ -108,6 +108,16 @@ function main() {
     }
 
     const published = JSON.parse(fs.readFileSync(PUBLISHED_PATH, "utf8"));
+    const brandDocs = [
+      "KNOWLEDGE_BASE.md",
+      "PERSONAL_BRAND.md",
+      "VOICE_AND_STYLE.md",
+      "PLATFORM_STRATEGY.md",
+      "PUBLISHING_CHECKLIST.md",
+    ];
+    const missingBrandDocs = brandDocs.filter(
+      (f) => !fs.existsSync(path.join(GROWTH_DIR, f))
+    );
     const pendingItems = (queue.items || [])
       .filter((it) => it.status !== "published")
       .sort((a, b) => (b.priority || 0) - (a.priority || 0));
@@ -130,6 +140,8 @@ function main() {
       paused: queue.paused,
       dryRun,
       mode: executeMode ? "execute" : "monitor",
+      brandSystemReady: missingBrandDocs.length === 0,
+      missingBrandDocs,
       liveAeo: aeo,
       apisConfigured: statusObj?.apisConfigured || null,
       browserSessions: statusObj?.browserSessions || null,
