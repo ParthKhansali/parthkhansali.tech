@@ -17,7 +17,34 @@
       "canonicalUrl": "https://www.parthkhansali.tech/notes/netwich-socket-pitfalls/",
       "project": "netwich",
       "publishedAt": "2026-11-10T22:01:50+05:30",
-      "gscStatus": "Discovered - currently not indexed (queued for Request Indexing)"
+      "gscStatus": "Indexing requested on 2026-12-09"
+    },
+    {
+      "id": "site-meghavyuha",
+      "platform": "parthkhansali.tech",
+      "url": "https://www.parthkhansali.tech/projects/meghavyuha/",
+      "canonicalUrl": "https://www.parthkhansali.tech/projects/meghavyuha/",
+      "project": "meghavyuha",
+      "publishedAt": "2026-11-10T23:47:01+05:30",
+      "gscStatus": "Indexing requested on 2026-12-09"
+    },
+    {
+      "id": "site-orvess-pat",
+      "platform": "parthkhansali.tech",
+      "url": "https://www.parthkhansali.tech/projects/orvess-pat/",
+      "canonicalUrl": "https://www.parthkhansali.tech/projects/orvess-pat/",
+      "project": "orvess-pat",
+      "publishedAt": "2026-11-10T22:01:50+05:30",
+      "gscStatus": "Indexing requested on 2026-12-09"
+    },
+    {
+      "id": "note-netwich-ip-bound-if-guide",
+      "platform": "parthkhansali.tech",
+      "url": "https://www.parthkhansali.tech/notes/bond-wifi-ethernet-usb-tethering-macos-ip-bound-if/",
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/bond-wifi-ethernet-usb-tethering-macos-ip-bound-if/",
+      "project": "netwich",
+      "publishedAt": "2026-12-09T18:45:00+05:30",
+      "gscStatus": "Live HTTP 200; Indexing requested on 2026-12-09"
     }
   ]
 }

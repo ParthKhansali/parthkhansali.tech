@@ -257,10 +257,10 @@ async function cmdStatus() {
     };`);
   });
   const bingAuth = await withTempTab("https://www.bing.com/webmasters", async (page) => {
-    await sleep(3500);
+    await sleep(4500);
     return await page.evalJs(`return {
       url: location.href,
-      authenticated: !location.pathname.includes("/about") && !/Sign In/i.test((document.body?.innerText || "").slice(0, 400)),
+      authenticated: location.hostname.includes("bing.com") && !location.pathname.includes("/about") && !/Sign In/i.test((document.body?.innerText || "").slice(0, 400)),
       title: document.title,
     };`);
   });
