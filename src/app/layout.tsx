@@ -133,17 +133,17 @@ export default function RootLayout({
       <body>
         <JsonLd data={identityGraph()} />
         <PerformanceBoot />
-        <BootScreen />
         <ParticleBackground />
         <ScrollProgress />
         <SpotlightCardListener />
-        <ProjectCursorBadge />
         <a className="skip-link" href="#main">
           Skip to content
         </a>
         <SiteHeader />
         <main id="main">{children}</main>
         <SiteFooter />
+        <BootScreen />
+        <ProjectCursorBadge />
         {/*
          * Prefetch the next page on likely navigation. Chrome-only, ignored
          * everywhere else, and cheap: it fetches HTML, it does not boot a
