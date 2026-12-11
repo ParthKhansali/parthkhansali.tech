@@ -287,6 +287,18 @@ async function cmdStatus() {
   );
 }
 
+async function waitForGscReady(page, maxWaitMs = 9000) {
+  const start = Date.now();
+  while (Date.now() - start < maxWaitMs) {
+    const auth = await page.evalJs(
+      `return location.hostname === "search.google.com" && !location.pathname.includes("/about");`
+    );
+    if (auth) return true;
+    await sleep(750);
+  }
+  return false;
+}
+
 async function cmdGscSitemaps(submitUrl) {
   const token = await getGoogleServiceAccountToken([
     "https://www.googleapis.com/auth/webmasters",
@@ -311,8 +323,7 @@ async function cmdGscSitemaps(submitUrl) {
   const out = await withTempTab(
     `https://search.google.com/search-console/sitemaps?resource_id=${encodeURIComponent(GSC_RESOURCE)}`,
     async (page) => {
-      await sleep(3500);
-      const auth = await page.evalJs(`return location.hostname === "search.google.com" && !location.pathname.includes("/about");`);
+      const auth = await waitForGscReady(page);
       if (!auth) throw new Error("Not signed in to Google Search Console in Brave profile.");
       if (submitUrl) {
         await page.evalJs(`
@@ -366,9 +377,9 @@ async function cmdGscInspect(targetUrl, requestIndexing) {
   const out = await withTempTab(
     `https://search.google.com/search-console?resource_id=${encodeURIComponent(GSC_RESOURCE)}`,
     async (page) => {
-      await sleep(3500);
-      const auth = await page.evalJs(`return location.hostname === "search.google.com" && !location.pathname.includes("/about");`);
+      const auth = await waitForGscReady(page);
       if (!auth) throw new Error("Not signed in to Google Search Console in Brave profile.");
+      await sleep(1200);
       const pt = await page.evalJs(`
         const inp = Array.from(document.querySelectorAll("input")).find((el) => /inspect/i.test(el.placeholder || el.getAttribute("aria-label") || "")) || document.querySelector("input");
         if (!inp) return null;
@@ -435,6 +446,105 @@ async function cmdGscInspect(targetUrl, requestIndexing) {
     }
   );
   console.log(JSON.stringify(out, null, 2));
+}
+
+async function cmdGscPerformance() {
+  const token = await getGoogleServiceAccountToken([
+    "https://www.googleapis.com/auth/webmasters.readonly",
+  ]);
+  if (token) {
+    const endDate = new Date().toISOString().slice(0, 10);
+    const startDate = new Date(Date.now() - 28 * 86400_000).toISOString().slice(0, 10);
+    const encodedSite = encodeURIComponent(GSC_RESOURCE);
+    const queries = curlJson(
+      `https://www.googleapis.com/webmasters/v3/sites/${encodedSite}/searchAnalytics/query`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: { startDate, endDate, dimensions: ["query"], rowLimit: 25 },
+      }
+    );
+    const pages = curlJson(
+      `https://www.googleapis.com/webmasters/v3/sites/${encodedSite}/searchAnalytics/query`,
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: { startDate, endDate, dimensions: ["page"], rowLimit: 25 },
+      }
+    );
+    if (queries.status === 200 && pages.status === 200) {
+      console.log(
+        JSON.stringify(
+          { mode: "api", queries: queries.json?.rows || [], pages: pages.json?.rows || [] },
+          null,
+          2
+        )
+      );
+      return;
+    }
+  }
+
+  const out = await withTempTab(
+    `https://search.google.com/search-console/performance/search-analytics?resource_id=${encodeURIComponent(GSC_RESOURCE)}`,
+    async (page) => {
+      const auth = await waitForGscReady(page);
+      if (!auth) throw new Error("Not signed in to Google Search Console in Brave profile.");
+      await sleep(2500);
+      const queryText = await page.evalJs(`return document.body?.innerText || "";`);
+      await page.evalJs(`
+        Array.from(document.querySelectorAll("[role=tab], button")).find((el) => /^PAGES$/i.test((el.textContent || "").trim()))?.click();
+      `);
+      await sleep(1800);
+      const pageText = await page.evalJs(`return document.body?.innerText || "";`);
+      return {
+        mode: "browser-cdp",
+        queriesSection: queryText.slice(queryText.indexOf("Top queries") > -1 ? queryText.indexOf("Top queries") : -900).slice(0, 800),
+        pagesSection: pageText.slice(pageText.indexOf("Top pages") > -1 ? pageText.indexOf("Top pages") : -900).slice(0, 1000),
+      };
+    }
+  );
+  console.log(JSON.stringify(out, null, 2));
+}
+
+function cmdVerifyPublished() {
+  const pubPath = path.resolve(process.cwd(), "growth", "published.json");
+  const data = JSON.parse(fs.readFileSync(pubPath, "utf8"));
+  const results = [];
+  for (const entry of data.entries || []) {
+    if (!entry.url || entry.platform === "bing-webmaster" || !/^https?:\/\//i.test(entry.url)) continue;
+    try {
+      const raw = execFileSync(
+        "curl",
+        ["-sSL", "--max-time", "12", "-A", "Mozilla/5.0", "-w", "\n%{http_code}\t%{url_effective}", entry.url],
+        { encoding: "utf8" }
+      );
+      const idx = raw.lastIndexOf("\n");
+      const html = idx >= 0 ? raw.slice(0, idx) : raw;
+      const meta = (idx >= 0 ? raw.slice(idx + 1) : "").trim().split("\t");
+      const status = Number(meta[0] || 0);
+      const finalUrl = meta[1] || entry.url;
+      const cloudflareGate = status === 403 && /Cloudflare|Just a moment/i.test(html);
+      const canonMatch = html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i);
+      const robotsMatch = html.match(/<meta[^>]+name=["']robots["'][^>]+content=["']([^"']+)["']/i);
+      const hasNoindex = Boolean(robotsMatch && /noindex/i.test(robotsMatch[1]));
+      const linksToSite = /https:\/\/(www\.)?parthkhansali\.tech/i.test(html);
+      results.push({
+        id: entry.id,
+        platform: entry.platform,
+        status,
+        finalUrl,
+        cloudflareGate,
+        canonical: canonMatch ? canonMatch[1] : null,
+        canonicalMatchesExpected:
+          Boolean(canonMatch && entry.canonicalUrl && canonMatch[1].replace(/\/$/, "") === entry.canonicalUrl.replace(/\/$/, "")),
+        hasNoindex,
+        linksToSite,
+      });
+    } catch (err) {
+      results.push({ id: entry.id, platform: entry.platform, status: 0, error: err.message });
+    }
+  }
+  console.log(JSON.stringify({ checkedAt: new Date().toISOString(), results }, null, 2));
 }
 
 async function cmdGa4Report(days = 7) {
@@ -687,6 +797,8 @@ Commands:
   status                         Check Brave CDP auth & configured API keys
   gsc-sitemaps [submitUrl]       List or submit sitemaps in Google Search Console
   gsc-inspect <url> [--request-indexing]  Inspect URL and optionally request indexing
+  gsc-performance                Fetch real Search Console queries, pages, and clicks
+  verify-published               Audit live HTTP status, canonicals, and site links across published.json
   ga4-report [days]              Read Google Analytics 4 home/report summary
   pagespeed <url> [mobile|desktop]        Run PageSpeed Insights (API or web fallback)
   rich-results <url>             Run Google Rich Results Test on URL
@@ -703,6 +815,8 @@ Commands:
     const url = rest.find((a) => !a.startsWith("--"));
     return await cmdGscInspect(url, reqIdx);
   }
+  if (cmd === "gsc-performance") return await cmdGscPerformance();
+  if (cmd === "verify-published") return cmdVerifyPublished();
   if (cmd === "ga4-report") return await cmdGa4Report(Number(rest[0] || 7));
   if (cmd === "pagespeed") {
     const strategy = rest.includes("desktop") ? "desktop" : "mobile";

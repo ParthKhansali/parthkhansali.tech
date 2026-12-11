@@ -29,15 +29,20 @@ Internal operations memory for SEO, AEO, GEO, technical publishing, and organic 
 6. **ORVESS-PAT** (`/projects/orvess-pat/`):
    * Optical tracking simulation workbench under smoke, fog, and degraded visibility comparing CSRT/KCF classical trackers and shared perceptor setups. Currently `"Discovered - currently not indexed"`.
 
-## 2. Live Search & Analytics Baseline (Observed 2026-12-09)
+## 2. Live Search & Analytics Baseline (Observed 2026-12-11)
 
 * **Google Search Console (`sc-domain:parthkhansali.tech`)**:
-  * Last 3 months: `5` clicks, `459` impressions, `1.1%` CTR, avg position `4.7`.
-  * Top queries: `netwich` (`347` impr, `2` clicks, pos `3.8`), `gehu notes` (`3` impr, `0` clicks, pos `9.7`), `geospatial hackathon` (`2` impr, `0` clicks, pos `15.0`).
-  * Indexing baseline (`12/4/26`): `11` indexed, `8` not indexed (`4` expected redirects `http/non-www/trailing-slash`, `4` `"Discovered - currently not indexed"`: `/notes/netwich-socket-pitfalls/`, `/projects/meghavyuha/`, `/projects/orvess-pat/`, `/terms/`).
-  * Sitemap: `https://www.parthkhansali.tech/sitemap.xml` (`Success`, `18` URLs).
+  * Last 3 months: `6` clicks, `627` impressions, `1%` CTR, avg position `4.6`.
+  * Top queries: `netwich` (`486` impr, `3` clicks), `gehu notes` (`3` impr, `0` clicks), `geospatial hackathon` (`2` impr, `0` clicks).
+  * Top pages: `/projects/netwich/` (`3` clicks, `559` impr), `/` (`3` clicks, `34` impr), `/notes/` (`17` impr), `/resume/` (`14` + `6` non-slash impr), `/projects/` (`14` impr).
+  * Indexing baseline: `11` indexed, `9` not indexed (`4` expected redirects `http/non-www/trailing-slash`, `1` `"Crawled - currently not indexed"`, `4` `"Discovered - currently not indexed"`).
+  * **`/pomodoro/` live verification (`2026-12-11`)**: `URL is on Google` (`Page is indexed`), `2 valid items detected` in Rich Results Test, `FCP 100ms`, `LCP 100ms`, `CLS 0`, clean `H1 -> H2 -> H3` outline.
+  * Sitemap: `https://www.parthkhansali.tech/sitemap.xml` (`Success`, `19` URLs pre-`ORVESS-PAT` addition; `20` URLs post-deploy).
 * **Google Analytics 4 (`a407135812p553088666` / `portfolio-2addd`)**:
-  * 7-day baseline: `12` active users, `56` events, `14` views (`India: 9`, `United States: 2`, `Ireland: 1`).
+  * 7-day baseline: `20` active users, `93` events, `23` views (`India: 13`, `United States: 5`, `Georgia: 1`, `Ireland: 1`). Note: `~1,500 daily syncs` documented on `/notes/study-studio-zero-server-architecture/` is strictly a theoretical Spark-tier quota capacity estimate, never current daily traffic.
+* **IndexNow & Bing Webmaster Tools (`2026-12-11`)**:
+  * Bing Sitemaps: `https://www.parthkhansali.tech/sitemap.xml` (`Success`, crawled `12/9/2026`, `19` URLs discovered, `0` errors).
+  * IndexNow verification key file added at `public/e6c07c0af081d137f938aa97a1e04e68.txt` + `.env.local` (`INDEXNOW_KEY`) for instant INR 0 Bing/Yandex pings after deploy.
 
 ## 3. Channel Capabilities, Policies & Constraints
 
@@ -61,7 +66,7 @@ Internal operations memory for SEO, AEO, GEO, technical publishing, and organic 
     * `r/macos`: Rule 7 allows promotional posts **ONLY on Saturdays (UTC)** for established GitHub/App Store apps; Rule 8 explicitly bans bots.
     * `r/swift`: Rule V requires `< 5%` self-promotion and active helpful participation.
     * Always inspect rules via Brave before drafting; disclose authorship transparently; never automate mass posting.
-  * **IndexNow**: Blocked cleanly until `/<key>.txt` static verification file is added.
+  * **IndexNow**: Enabled (`INR 0`) with static verification file `public/e6c07c0af081d137f938aa97a1e04e68.txt` and `INDEXNOW_KEY` in `.env.local`.
   * **PageSpeed API**: Unauthenticated calls hit daily quota `429`; resolves once free `PSI_API_KEY` is added to `.env.local`.
 
 ## 4. Execution Constraints & Safety Controls

@@ -7,8 +7,9 @@
       "canonicalUrl": "https://www.parthkhansali.tech/pomodoro/",
       "project": "study-studio",
       "publishedAt": "2026-12-08T06:38:28+05:30",
-      "gscStatus": "Indexing requested on 2026-12-09 (was Discovered - currently not indexed)",
-      "richResultsStatus": "Valid (Breadcrumbs + Software Apps verified 2026-12-09)"
+      "updatedAt": "2026-12-11T16:15:00+05:30",
+      "gscStatus": "Indexed on Google (verified 2026-12-11 via Search Console URL Inspection)",
+      "richResultsStatus": "Valid (2 valid items detected verified 2026-12-11)"
     },
     {
       "id": "site-netwich-pitfalls",
@@ -47,14 +48,31 @@
       "gscStatus": "Live HTTP 200; Indexing requested on 2026-12-09"
     },
     {
+      "id": "note-orvess-pat-shared-perceptor",
+      "platform": "parthkhansali.tech",
+      "url": "https://www.parthkhansali.tech/notes/orvess-pat-degraded-visibility-tracking/",
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/orvess-pat-degraded-visibility-tracking/",
+      "project": "orvess-pat",
+      "publishedAt": "2026-12-11T16:15:00+05:30",
+      "gscStatus": "Authored 2026-12-11; ready for indexing submission post-deploy"
+    },
+    {
       "id": "devto-netwich-ip-bound-if-guide",
       "platform": "dev.to",
       "url": "https://dev.to/parth_khansali/how-to-bond-wi-fi-ethernet-and-iphone-usb-tethering-on-macos-locally-with-ipboundif-and-1hpg",
       "canonicalUrl": "https://www.parthkhansali.tech/notes/bond-wifi-ethernet-usb-tethering-macos-ip-bound-if/",
       "project": "netwich",
       "publishedAt": "2026-12-09T19:20:00+05:30",
-      "updatedAt": "2026-12-09T22:30:00+05:30",
-      "status": "Live HTTP 200 with canonical rel=link, netwich-1440.jpg cover+inline image, and Parth editorial voice verified"
+      "updatedAt": "2026-12-11T16:07:00+05:30",
+      "verifiedAt": "2026-12-11T16:07:30+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "canonicalOk": true,
+        "targetLinksOk": true,
+        "disclosureOk": true,
+        "googleIndexed": true
+      },
+      "status": "Live HTTP 200, indexed by Google, clickable Netwich + canonical links, netwich-1440.jpg cover+inline image, and AI-assisted editing disclosure verified publicly"
     },
     {
       "id": "medium-pomodoro-flowtime-marathon-guide",
@@ -63,17 +81,33 @@
       "canonicalUrl": "https://www.parthkhansali.tech/notes/pomodoro-vs-flowtime-vs-24h-marathon/",
       "project": "study-studio",
       "publishedAt": "2026-12-09T19:41:00+05:30",
-      "updatedAt": "2026-12-09T22:35:00+05:30",
-      "status": "Live with Study Studio canvas screenshot, Parth narrative voice, and canonical rel=link verified"
+      "updatedAt": "2026-12-11T16:06:00+05:30",
+      "verifiedAt": "2026-12-11T16:06:30+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "canonicalOk": true,
+        "targetLinksOk": true,
+        "disclosureOk": true,
+        "googleIndexed": true
+      },
+      "status": "Live publicly (verified logged-out): clickable Study Studio links to /pomodoro/, clickable original-source link to /notes/pomodoro-vs-flowtime-vs-24h-marathon/, duplicate OG card removed (700x394 workspace shot retained), AI-assisted editing disclosure added"
     },
     {
       "id": "linkedin-study-studio-multi-widget-launch",
       "platform": "linkedin",
-      "url": "https://www.linkedin.com/feed/update/urn:li:activity:7536433942854332416/",
+      "url": "https://www.linkedin.com/posts/parth-khansali_webdevelopment-productivity-nextjs-activity-7536433942854332416-3Zly",
+      "alternateUrl": "https://www.linkedin.com/feed/update/urn:li:activity:7536433942854332416/",
       "canonicalUrl": "https://www.parthkhansali.tech/pomodoro/",
       "project": "study-studio",
       "publishedAt": "2026-12-09T19:48:00+05:30",
-      "status": "Live on Parth's LinkedIn activity feed with 2 Study Studio workspace screenshots verified"
+      "verifiedAt": "2026-12-11T15:56:00+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "canonicalOk": true,
+        "targetLinksOk": true,
+        "note": "External link wrapped by LinkedIn as https://lnkd.in/dPAMPxWA"
+      },
+      "status": "Live HTTP 200 on LinkedIn public post slug with Study Studio link verified logged-out"
     },
     {
       "id": "hashnode-study-studio-zero-server-spark",
@@ -83,7 +117,14 @@
       "project": "study-studio",
       "publishedAt": "2026-12-09T22:32:00+05:30",
       "updatedAt": "2026-12-09T22:39:00+05:30",
-      "status": "Live HTTP 200 on parthkhansali.hashnode.dev with CDN cover + inline screenshot and canonical rel=link verified"
+      "verifiedAt": "2026-12-11T15:56:00+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "canonicalOk": true,
+        "targetLinksOk": true,
+        "disclosureOk": true
+      },
+      "status": "Live HTTP 200 on parthkhansali.hashnode.dev with CDN cover (1920x1080) + inline screenshot (1440x900), clickable Study Studio & canonical links verified logged-out"
     },
     {
       "id": "x-netwich-ip-bound-if",
@@ -92,16 +133,30 @@
       "canonicalUrl": "https://www.parthkhansali.tech/projects/netwich/",
       "project": "netwich",
       "publishedAt": "2026-12-09T22:52:00+05:30",
-      "status": "Live on @KhansaliParth with netwich-1440.jpg screenshot verified"
+      "verifiedAt": "2026-12-11T15:56:00+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "targetLinksOk": true
+      },
+      "status": "Live publicly on @KhansaliParth with Netwich screenshot and t.co link to /projects/netwich/"
     },
     {
-      "id": "producthunt-study-studio-draft",
+      "id": "producthunt-study-studio-launch",
       "platform": "producthunt",
-      "url": "https://www.producthunt.com/posts/study-studio/edit",
+      "url": "https://www.producthunt.com/products/study-studio?launch=study-studio",
+      "productHubUrl": "https://www.producthunt.com/products/study-studio",
+      "editUrl": "https://www.producthunt.com/posts/study-studio/edit",
       "canonicalUrl": "https://www.parthkhansali.tech/pomodoro/",
       "project": "study-studio",
-      "updatedAt": "2026-12-09T23:22:00+05:30",
-      "status": "Ready launch draft saved (10/15, 7/7 required items complete, 3 landscape screenshots, Free pricing, Maker first comment, tags); currently Not scheduled in /my/products"
+      "publishedAt": "2026-12-09T23:30:00+05:30",
+      "verifiedAt": "2026-12-11T15:56:00+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "noindex": true,
+        "targetLinksOk": true,
+        "engagement": "2 points, 2 followers, not featured on homepage"
+      },
+      "status": "Live publicly on Product Hunt (unfeatured, robots=noindex,nofollow, links to /pomodoro/?ref=producthunt)"
     },
     {
       "id": "bing-sitemap-main",

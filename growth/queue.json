@@ -59,14 +59,14 @@
     },
     {
       "id": "write-orvess-pat-sensor-fusion",
-      "title": "Evaluating Classical CV Trackers vs Shared Neural Perceptors Under Smoke and Fog (ORVESS-PAT)",
+      "title": "Why a shared tracker Perceptor hid optical lock failure under fog (ORVESS-PAT)",
       "project": "orvess-pat",
       "pillar": "Computer Vision & Simulation Experiments",
-      "targetKeywords": ["optical tracking degraded visibility", "ORVESS-PAT", "CSRT KCF optical tracker fog benchmark"],
+      "targetKeywords": ["optical tracking degraded visibility", "ORVESS-PAT", "Adaptive-R Extended Kalman Filter", "sub-pixel centroiding"],
       "canonicalUrl": "https://www.parthkhansali.tech/notes/orvess-pat-degraded-visibility-tracking/",
-      "status": "planned",
+      "status": "queued_for_syndication",
       "syndicateTo": ["devto", "hashnode"],
-      "priority": 76
+      "priority": 90
     },
     {
       "id": "write-aranya-cesium-corridors",

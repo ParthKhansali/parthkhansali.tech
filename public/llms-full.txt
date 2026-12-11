@@ -18,7 +18,7 @@
 ## Primary Site Routes
 - `/` (`https://www.parthkhansali.tech/`): Main portfolio overview, projects showcase, engineering journey, practical domain skills, workbench, bug museum, consolidated leadership & recognition, and contact.
 - `/projects/` (`https://www.parthkhansali.tech/projects/`): Project index split by deployed flagship (GEHU Connect), completed builds (Netwich, Study Studio), and in-progress prototypes.
-- `/notes/` (`https://www.parthkhansali.tech/notes/`): Grounded engineering articles covering Netwich socket bugs, GEHU Connect R2/cache internals, zero-server Study Studio architecture (`/notes/study-studio-zero-server-architecture/`), and Pomodoro vs Flowtime protocols (`/notes/pomodoro-vs-flowtime-vs-24h-marathon/`).
+- `/notes/` (`https://www.parthkhansali.tech/notes/`): Grounded engineering articles covering Netwich socket bugs, GEHU Connect R2/cache internals, zero-server Study Studio architecture (`/notes/study-studio-zero-server-architecture/`), Pomodoro vs Flowtime protocols (`/notes/pomodoro-vs-flowtime-vs-24h-marathon/`), and ORVESS-PAT optical tracking simulation bugs (`/notes/orvess-pat-degraded-visibility-tracking/`).
 - `/resume/` (`https://www.parthkhansali.tech/resume/`): Status notice explaining the resume is temporarily offline while daily project milestones are updated.
 - `/lounge/` (`https://www.parthkhansali.tech/lounge/`): Interactive visitor board (Google Auth via Firebase) and CRT workstation.
 - `/pomodoro/` (`https://www.parthkhansali.tech/pomodoro/`): Interactive browser Study Studio with 24-hour Marathon, Pomodoro, Flowtime, Stopwatch, local IndexedDB media/fonts vault, Web Audio soundscapes, study heatmaps, Active Recall prompts, and animated companions.

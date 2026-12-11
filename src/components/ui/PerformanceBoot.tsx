@@ -25,10 +25,10 @@ declare global {
 
 /**
  * Synchronous head bootstrap: tags slow hardware/networks as `data-perf="lite"`
- * and reveals `#pk-boot` ONLY for constrained connections, slow hydration (>180ms),
- * or explicit `?boot=1` / `#boot` preview — leaving fast loads & crawlers untouched.
+ * and reveals `#pk-boot` ONLY when hydration exceeds 450ms or explicit `?boot=1` / `#boot` preview,
+ * leaving SSR first-paint, 3G mobile users, and crawlers unblocked.
  */
-export const PERF_BOOTSTRAP_SCRIPT = `(function(){try{var d=document.documentElement,n=navigator,c=n.connection||n.mozConnection||n.webkitConnection,e=c&&c.effectiveType?c.effectiveType:"",sd=Boolean(c&&c.saveData),sn=sd||e==="slow-2g"||e==="2g"||e==="3g",lm=typeof n.deviceMemory==="number"&&n.deviceMemory<=2,lc=typeof n.hardwareConcurrency==="number"&&n.hardwareConcurrency<=2,rm=Boolean(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);if(sn||lm||lc||rm)d.dataset.perf="lite";var ua=(n.userAgent||"").toLowerCase(),bot=Boolean(n.webdriver)||/bot|crawl|spider|slurp|lighthouse|pagespeed|ptst|headlesschrome/.test(ua),q=location.search||"",h=location.hash||"",pv=/[?&]boot=1(?:&|$)/.test(q)||h==="#boot",slowElapsed=typeof performance!=="undefined"&&performance.now()>500;if(!bot&&(pv||sn||slowElapsed)){d.dataset.booting="true";d.dataset.bootReason=pv?"preview":sn?"slow-net":"slow-load";}else if(!bot){window.__pkBootTimer=setTimeout(function(){if(!window.__pkHydrated&&document.readyState!=="complete"){d.dataset.booting="true";d.dataset.bootReason="slow-load";}},350);}window.__pkBootFailSafe=setTimeout(function(){d.removeAttribute("data-booting");d.removeAttribute("data-boot-closing");},4500);}catch(x){}})();`;
+export const PERF_BOOTSTRAP_SCRIPT = `(function(){try{var d=document.documentElement,n=navigator,c=n.connection||n.mozConnection||n.webkitConnection,e=c&&c.effectiveType?c.effectiveType:"",sd=Boolean(c&&c.saveData),sn=sd||e==="slow-2g"||e==="2g"||e==="3g",lm=typeof n.deviceMemory==="number"&&n.deviceMemory<=2,lc=typeof n.hardwareConcurrency==="number"&&n.hardwareConcurrency<=2,rm=Boolean(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches);if(sn||lm||lc||rm)d.dataset.perf="lite";var ua=(n.userAgent||"").toLowerCase(),bot=Boolean(n.webdriver)||/bot|crawl|spider|slurp|lighthouse|pagespeed|ptst|headlesschrome/.test(ua),q=location.search||"",h=location.hash||"",pv=/[?&]boot=1(?:&|$)/.test(q)||h==="#boot",slowElapsed=typeof performance!=="undefined"&&performance.now()>650;function showBoot(r){d.dataset.booting="true";d.dataset.bootReason=r;var el=document.getElementById("pk-boot");if(el)el.setAttribute("aria-hidden","false");}if(!bot&&(pv||slowElapsed)){showBoot(pv?"preview":"slow-load");}else if(!bot){window.__pkBootTimer=setTimeout(function(){if(!window.__pkHydrated&&document.readyState!=="complete"){showBoot("slow-load");}},450);}window.__pkBootFailSafe=setTimeout(function(){d.removeAttribute("data-booting");d.removeAttribute("data-boot-closing");var el=document.getElementById("pk-boot");if(el)el.setAttribute("aria-hidden","true");},4500);}catch(x){}})();`;
 
 function computeDeviceProfile(): { isLite: boolean; badge: string } {
   const nav = navigator as NavigatorWithDeviceInfo;
@@ -165,10 +165,12 @@ export default function PerformanceBoot() {
 
       if (!root.hasAttribute("data-booting")) return;
 
+      const bootEl = document.getElementById("pk-boot");
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (immediate || reduced) {
         root.removeAttribute("data-booting");
         root.removeAttribute("data-boot-closing");
+        bootEl?.setAttribute("aria-hidden", "true");
         return;
       }
 
@@ -176,6 +178,7 @@ export default function PerformanceBoot() {
       root.removeAttribute("data-booting");
       closeTimerRef.current = window.setTimeout(() => {
         root.removeAttribute("data-boot-closing");
+        bootEl?.setAttribute("aria-hidden", "true");
       }, 280);
     };
 
@@ -194,6 +197,7 @@ export default function PerformanceBoot() {
 
       root.removeAttribute("data-boot-closing");
       root.dataset.booting = "true";
+      document.getElementById("pk-boot")?.setAttribute("aria-hidden", "false");
 
       const startAt = performance.now();
       let currentPct = document.readyState === "interactive" ? 36 : 18;
@@ -305,6 +309,7 @@ export default function PerformanceBoot() {
         stopProgressTicker();
         root.removeAttribute("data-boot-closing");
         root.dataset.booting = "true";
+        document.getElementById("pk-boot")?.setAttribute("aria-hidden", "false");
         let routePct = 24;
         updateBootDom({
           title: "Loading route",

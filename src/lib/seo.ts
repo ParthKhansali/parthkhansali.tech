@@ -321,9 +321,9 @@ export function pomodoroAppNode() {
     "@type": "WebApplication",
     "@id": `${url}#app`,
     name: "Study Studio",
-    alternateName: "Parth Khansali Pomodoro & 24h Marathon Timer",
+    alternateName: "Free Customizable Online Pomodoro, Flowtime & 24h Study Timer",
     description:
-      "Browser-based study timer and ambient workspace supporting 24-hour Marathon, Pomodoro, Flowtime, Stopwatch, local custom media/fonts via IndexedDB, Web Audio ambient synthesizer, Active Recall prompts, and animated companions.",
+      "Free customizable online study timer and multi-widget focus canvas supporting 24-hour Marathon, Pomodoro, Flowtime, Stopwatch, world clocks, Canva-style widget snapping, local IndexedDB video/image/font uploads, Web Audio ambient soundscapes, Active Recall prompts, and animated pixel companions.",
     url,
     mainEntityOfPage: { "@id": `${url}#webpage` },
     applicationCategory: "ProductivityApplication",
@@ -343,7 +343,7 @@ export function pomodoroAppNode() {
       "24-hour Marathon, Pomodoro, Flowtime, and Stopwatch timer modes",
       "Free-canvas multi-widget workspace with Canva-style smart snapping, Film Mode, and full mobile arrange support",
       "Built-in photography and video study scenes plus local IndexedDB wallpaper, font, and audio uploads",
-      "Synthesized Web Audio ambient mixer with rain, brown noise, cafe murmers, fireplace, and wind",
+      "Synthesized Web Audio ambient mixer with rain, brown noise, cafe murmurs, fireplace, and wind",
       "Interactive roaming study companions, 16-week focus heatmap, and Active Recall logging",
     ],
   };
@@ -385,9 +385,9 @@ export function pomodoroGraph(faqs?: { q: string; a: string }[]) {
     "@graph": [
       pageNode({
         path: "/pomodoro/",
-        name: "Study Studio: 24h Marathon & Pomodoro Focus Timer",
+        name: "Study Studio: Free Customizable Online Pomodoro & 24h Study Timer",
         description:
-          "Interactive study workspace and Pomodoro timer by Parth Khansali with 24h Marathon, Flowtime, custom wallpapers, Web Audio soundscapes, heatmaps, and roaming companions.",
+          "Free customizable online study timer with Pomodoro, Flowtime, 24h marathon & stopwatch widgets, custom video/image backgrounds, ambient sound & local storage.",
         type: "WebPage",
       }),
       breadcrumbNode([

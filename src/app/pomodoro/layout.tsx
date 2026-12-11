@@ -57,12 +57,15 @@ const studioFontVars = [
   studioSyne.variable,
 ].join(" ");
 
-export const metadata: Metadata = pageMetadata({
-  title: "Study Studio: 24h Marathon & Pomodoro Focus Timer",
-  description:
-    "Interactive browser study studio by Parth Khansali featuring 24-hour Marathon, Pomodoro, Flowtime, custom wallpapers, Web Audio soundscapes, study heatmaps, Active Recall prompts, and animated companions.",
-  path: "/pomodoro/",
-});
+export const metadata: Metadata = {
+  ...pageMetadata({
+    title: "Study Studio: Free Customizable Online Pomodoro & 24h Study Timer",
+    description:
+      "Free customizable online study timer with Pomodoro, Flowtime, 24h marathon & stopwatch widgets, custom video/image backgrounds, ambient sound & local storage.",
+    path: "/pomodoro/",
+  }),
+  title: { absolute: "Study Studio: Free Customizable Online Pomodoro & 24h Study Timer" },
+};
 
 export default function PomodoroLayout({
   children,

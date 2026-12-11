@@ -16,6 +16,8 @@ const GROWTH_DIR = path.join(ROOT, "growth");
 const QUEUE_PATH = path.join(GROWTH_DIR, "queue.json");
 const PUBLISHED_PATH = path.join(GROWTH_DIR, "published.json");
 const AUDIT_LOG_PATH = path.join(GROWTH_DIR, "audit-log.jsonl");
+const METRICS_LOG_PATH = path.join(GROWTH_DIR, "metrics-history.jsonl");
+const STATE_PATH = path.join(GROWTH_DIR, "state.json");
 const LOCK_PATH = path.join(GROWTH_DIR, ".lock");
 
 function appendAudit(entry) {
@@ -25,6 +27,20 @@ function appendAudit(entry) {
     JSON.stringify({ ts: new Date().toISOString(), ...entry }) + "\n",
     "utf8"
   );
+}
+
+function appendMetrics(entry) {
+  fs.mkdirSync(GROWTH_DIR, { recursive: true });
+  fs.appendFileSync(
+    METRICS_LOG_PATH,
+    JSON.stringify({ ts: new Date().toISOString(), ...entry }) + "\n",
+    "utf8"
+  );
+}
+
+function writeCheckpoint(checkpoint) {
+  fs.mkdirSync(GROWTH_DIR, { recursive: true });
+  fs.writeFileSync(STATE_PATH, JSON.stringify(checkpoint, null, 2) + "\n", "utf8");
 }
 
 function acquireLock() {
@@ -91,14 +107,21 @@ function main() {
     const dryRun = args.includes("--dry-run");
     const executeMode = args.includes("--execute");
 
-    // 1. Always audit live SEO/AEO health first (₹0 curl check)
+    // 1. Audit live SEO/AEO health first (INR 0 curl check)
     const aeoRaw = runScript("scripts/seo/seo-ops.mjs", [
       "live-aeo",
       "https://www.parthkhansali.tech/pomodoro/",
     ]);
     const aeo = JSON.parse(aeoRaw);
 
-    // 2. Check channel / auth readiness safely (never crashes if Brave isn't open unless needed)
+    // 2. Verify all public external URLs in published.json (never assume prior Publish clicks succeeded)
+    const pubVerifyRaw = runScript("scripts/seo/seo-ops.mjs", ["verify-published"]);
+    const pubVerify = JSON.parse(pubVerifyRaw);
+    const brokenExternal = (pubVerify.results || []).filter(
+      (r) => !r.cloudflareGate && (r.status === 0 || r.status >= 400)
+    );
+
+    // 3. Check channel / auth readiness safely (never crashes if Brave isn't open)
     let statusObj = null;
     try {
       const statusRaw = runScript("scripts/seo/seo-ops.mjs", ["status"]);
@@ -122,14 +145,39 @@ function main() {
       .filter((it) => it.status !== "published")
       .sort((a, b) => (b.priority || 0) - (a.priority || 0));
 
+    // Enforce minDaysBetweenExternalPosts spacing before queuing new external drops
+    const externalEntries = (published.entries || []).filter(
+      (e) =>
+        ["dev.to", "hashnode", "medium", "linkedin", "x", "producthunt"].includes(e.platform) &&
+        e.publishedAt
+    );
+    const latestExternalMs = externalEntries.reduce((max, e) => {
+      const ms = Date.parse(e.publishedAt);
+      return Number.isFinite(ms) && ms > max ? ms : max;
+    }, 0);
+    const minDays = Number(queue.cadence?.minDaysBetweenExternalPosts || 3);
+    const daysSinceLastExternal = latestExternalMs
+      ? (Date.now() - latestExternalMs) / 86400_000
+      : 999;
+    const pacingBlocked = daysSinceLastExternal < minDays;
+
     let actionTaken = "monitor_only";
     const notes = [];
+    if (brokenExternal.length > 0) {
+      notes.push(
+        `Public verification flagged ${brokenExternal.length} URL(s): ${brokenExternal.map((x) => `${x.platform}:${x.status}`).join(", ")}`
+      );
+    }
 
     if (executeMode && pendingItems.length > 0 && !dryRun) {
       const top = pendingItems[0];
       notes.push(`Top opportunity: ${top.id} (${top.title})`);
-      if (top.status === "queued_for_syndication" && statusObj?.apisConfigured?.DEVTO_API_KEY) {
-        // Additional API-driven publishing handled cleanly when keys exist
+      if (pacingBlocked) {
+        actionTaken = "skipped_cooldown";
+        notes.push(
+          `External cadence guard active (${daysSinceLastExternal.toFixed(1)}d < ${minDays}d since last post).`
+        );
+      } else if (top.status === "queued_for_syndication" && statusObj?.apisConfigured?.DEVTO_API_KEY) {
         actionTaken = "ready_for_api_publish";
       } else {
         actionTaken = "queued_verified";
@@ -143,6 +191,16 @@ function main() {
       brandSystemReady: missingBrandDocs.length === 0,
       missingBrandDocs,
       liveAeo: aeo,
+      publicVerificationSummary: {
+        checked: (pubVerify.results || []).length,
+        brokenCount: brokenExternal.length,
+        cloudflareGated: (pubVerify.results || []).filter((r) => r.cloudflareGate).map((r) => r.platform),
+      },
+      pacing: {
+        minDaysBetweenExternalPosts: minDays,
+        daysSinceLastExternal: Number(daysSinceLastExternal.toFixed(2)),
+        pacingBlocked,
+      },
       apisConfigured: statusObj?.apisConfigured || null,
       browserSessions: statusObj?.browserSessions || null,
       pendingQueueCount: pendingItems.length,
@@ -152,11 +210,28 @@ function main() {
       notes,
     };
 
+    writeCheckpoint({
+      lastRunAt: new Date().toISOString(),
+      mode: executeMode ? "execute" : "monitor",
+      lastCompletedStep: "public_verify_and_queue_check",
+      nextPriorityId: pendingItems[0]?.id || null,
+      pacingBlocked,
+      brokenExternalCount: brokenExternal.length,
+    });
+
+    appendMetrics({
+      pomodoroStatus: aeo.pageStatus,
+      sitemapUrlCount: aeo.sitemapXml?.urlCount || 0,
+      publishedChecked: (pubVerify.results || []).length,
+      brokenExternalCount: brokenExternal.length,
+    });
+
     appendAudit({
       action: executeMode ? "growth_execute" : "growth_monitor",
-      status: "ok",
+      status: brokenExternal.length > 0 ? "warn" : "ok",
       pendingCount: pendingItems.length,
       nextId: pendingItems[0]?.id || null,
+      pacingBlocked,
     });
 
     console.log(JSON.stringify(summary, null, 2));

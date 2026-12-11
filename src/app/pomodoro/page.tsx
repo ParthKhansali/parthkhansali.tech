@@ -65,16 +65,18 @@ export default function PomodoroPage() {
           <div className="section-head">
             <span className="eyebrow">01 / WORKSPACE GUIDE</span>
             <h1 id="pomodoro-guide-title" className="page-title">
-              Study Studio: Pomodoro, Flowtime &amp; 24h Marathon Timer
+              Study Studio: Free Customizable Online Pomodoro, Flowtime &amp; 24h Study Timer
             </h1>
             <p className="lede">
-              A customizable focus canvas built for real study blocks,
-              long coding marathons, and multi-timezone desk setups.
-              Every timer, custom wallpaper, font file, and layout adapts
-              across desktop fullscreen and mobile screens cleanly.
+              A free customizable focus canvas built for Pomodoro cycles, Flowtime sprints,
+              24-hour endurance blocks, and multi-timezone desk setups. Drag widgets freely
+              with Canva-style snapping, upload custom video or image wallpapers and fonts
+              locally, mix ambient soundscapes, and keep everything private inside your
+              browser with zero login wall.
             </p>
           </div>
 
+          <h2 className="visually-hidden">Focus timer modes</h2>
           <div className="pomodoro-guide__grid">
             {MODES.map((mode) => (
               <article key={mode.name} className="pomodoro-guide__card">
@@ -84,6 +86,7 @@ export default function PomodoroPage() {
             ))}
           </div>
 
+          <h2 className="visually-hidden">Common questions</h2>
           <div className="pomodoro-faq" aria-label="Study Studio questions">
             {FAQS.map((item) => (
               <details key={item.q} className="pomodoro-faq__item">
@@ -96,17 +99,31 @@ export default function PomodoroPage() {
           <PomodoroCommunitySection />
 
           <div className="trail" style={{ marginTop: "2.25rem" }}>
-            <Link className="trail-row" href="/projects/">
+            <Link className="trail-row" href="/notes/pomodoro-vs-flowtime-vs-24h-marathon/">
               <div>
-                <h3>Explore my software projects</h3>
-                <p>GEHU Connect, Netwich, and technical case studies</p>
+                <h3>Pomodoro vs. Flowtime vs. 24-Hour Marathon</h3>
+                <p>When to use rigid blocks, earned breaks, or open endurance timing</p>
               </div>
               <span aria-hidden="true">→</span>
             </Link>
-            <Link className="trail-row" href="/lounge/">
+            <Link className="trail-row" href="/notes/study-studio-zero-server-architecture/">
               <div>
-                <h3>Visit The Lounge</h3>
-                <p>Leave a doodle on the pinboard or boot the CRT workstation</p>
+                <h3>Zero-Server Study Studio Architecture</h3>
+                <p>How epoch timing, IndexedDB media vaults, and Spark rules work</p>
+              </div>
+              <span aria-hidden="true">→</span>
+            </Link>
+            <Link className="trail-row" href="/projects/study-studio/">
+              <div>
+                <h3>Read the Study Studio Case Study</h3>
+                <p>Multi-widget canvas engineering, coordinate normalization, and security</p>
+              </div>
+              <span aria-hidden="true">→</span>
+            </Link>
+            <Link className="trail-row" href="/projects/">
+              <div>
+                <h3>Explore all software projects</h3>
+                <p>GEHU Connect, Netwich, MeghaVyuha, ORVESS-PAT, and ARANYA</p>
               </div>
               <span aria-hidden="true">→</span>
             </Link>

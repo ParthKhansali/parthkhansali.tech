@@ -116,9 +116,9 @@ export const notes: EngineeringNote[] = [
     title: "Building a zero-server Pomodoro & 24h Focus Studio on Firebase Spark",
     seoTitle: "Zero-Server Pomodoro Study Studio Architecture",
     summary:
-      "How Study Studio at /pomodoro/ runs drift-free timers, stores gigabytes of user videos/audio/fonts in browser IndexedDB, and syncs ~1,500 daily users inside Firestore's free Spark tier.",
+      "How Study Studio at /pomodoro/ runs drift-free timers, stores user videos/audio/fonts in browser IndexedDB, and budgets Firestore Spark quotas for an estimated ~1,500 daily syncs.",
     published: "2026-12-07T18:25:00+05:30",
-    updated: "2026-12-08T07:10:00+05:30",
+    updated: "2026-12-11T16:15:00+05:30",
     readingTime: "5 min read",
     projectSlug: "study-studio",
     projectName: "Study Studio",
@@ -145,10 +145,11 @@ export const notes: EngineeringNote[] = [
         ],
       },
       {
-        heading: "4. Conflict-safe multi-device sync, anti-cheat rules & free-tier resilience",
+        heading: "4. Conflict-safe multi-device sync, anti-cheat rules & capacity math",
         paragraphs: [
           "Signed-in Google accounts sync preferences, notes, tasks, quotes, and study logs across devices without expensive realtime listeners. Cloud writes are gated until initial UID hydration succeeds, conflicts resolve through optimistic revision transactions merging unique session IDs and tasks cleanly, and detailed logs beyond 420 fold into compact dailyArchive summaries instead of truncating long-term heatmaps.",
           "Server-side firestore.rules and atomic write batches bind every counter and leaderboard change strictly to real events: studio_registrations/{uid} deduplicates unique learner counts once per account, studio_sessions/{uid}_{sessionId} enforces timestamp/duration bounds and replay protection, studio_leaderboard stays opt-in off by default with daily self-reported limits (<= 1440 minutes and <= 48 sessions/day) plus weekKey-first cohort queries, and guest community counters share a 15-minute localStorage cache paired with a 30-minute offline circuit breaker if Spark quotas pause.",
+          "Capacity planning vs actual traffic: on Firebase Spark's free 20,000 daily writes and 50,000 daily reads budget, keeping workspace drags local and coalescing cloud syncs into ~13 writes and ~20-30 reads per active account gives a theoretical capacity estimate of roughly 1,500 daily syncs inside INR 0/month limits. That number is a Spark quota ceiling calculation, not claimed live daily traffic (early GA4 usage is roughly 20 active visitors per week as Study Studio rolls out).",
         ],
       },
     ],
@@ -272,6 +273,54 @@ export const notes: EngineeringNote[] = [
     ],
     takeaway:
       "For multi-link laptops, per-socket IP_BOUND_IF binding through a local SOCKS5 server eliminates cloud relay hops, subscriptions, and telemetry while putting every connected adapter to work.",
+  },
+  {
+    slug: "orvess-pat-degraded-visibility-tracking",
+    title: "Why a shared tracker Perceptor hid optical lock failure under fog (ORVESS-PAT)",
+    seoTitle: "Optical Beacon Tracking Simulation Bugs (ORVESS-PAT)",
+    summary:
+      "Debugging our Python/PySide6 FSOC optical tracking simulator: isolating tracker Perceptor state, Adaptive-R Kalman filtering, and PID windup bounds.",
+    published: "2026-12-11T16:15:00+05:30",
+    updated: "2026-12-11T16:15:00+05:30",
+    readingTime: "4 min read",
+    projectSlug: "orvess-pat",
+    projectName: "ORVESS-PAT",
+    tags: ["Python", "PySide6", "Kalman Filter", "Simulation", "Optics"],
+    sections: [
+      {
+        heading: "1. Simulating degraded free-space optical acquisition without a laser bench",
+        paragraphs: [
+          "For Smart India Hackathon problem SIH26169, we needed to test how coarse optical beacon tracking behaves through atmospheric fog fade, Poisson shot noise, and pan/tilt gimbal speed limits without owning collimated optical benches.",
+          "In ORVESS-PAT, the Python simulator models a 640x480 monochrome focal-plane array moving across a 2000x2000 virtual coordinate scene, pairing Airy/Gaussian point-spread optics with Beer-Lambert attenuation and intensity-weighted sub-pixel centroiding.",
+        ],
+      },
+      {
+        heading: "2. The shared-Perceptor state bug that flattered baseline trackers",
+        paragraphs: [
+          "Early side-by-side runs comparing a baseline fixed-noise filter against an Adaptive-R Extended Kalman Filter looked suspiciously close during heavy fog dropouts. Tracing the test loop revealed both trackers were pulling observations from the same Perceptor instance.",
+          "Whenever one tracker's ROI window kept target lock intact, the baseline tracker benefited from that shared observation path instead of failing cleanly under low signal-to-noise frames. Giving each BaseTracker plugin its own isolated Perceptor state exposed the real divergence immediately.",
+        ],
+      },
+      {
+        heading: "3. Clamping PID integrator windup and synthetic simulation limits",
+        paragraphs: [
+          "Once fog caused momentary target loss, unclamped integral error in the pan/tilt controller kept winding up until the virtual 640x480 camera view flew completely outside the 2000x2000 world bounds. Adding physical gimbal travel clamps and coast velocity damping stopped runaway slew recovery.",
+          "Everything in ORVESS-PAT remains an active synthetic optical simulation workbench in Python and PySide6, not hardware-validated flight optics.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        q: "Why does ORVESS-PAT use intensity-weighted sub-pixel centroiding instead of bounding-box detectors?",
+        a: "Distant optical beacons span only a few pixels across the 640x480 focal-plane array; intensity-weighted centroiding preserves sub-pixel precision and provides quality scoring q_t to scale Kalman measurement covariance dynamically.",
+      },
+      {
+        q: "Is ORVESS-PAT tested on physical free-space optical hardware?",
+        a: "No. It is strictly an in-progress desktop simulation workbench for comparing acquisition and tracking algorithms under synthetic noise, fog fade, and gimbal limits.",
+      },
+    ],
+    takeaway:
+      "Shared benchmark plumbing creates fake parity: isolating perception state and clamping physical bounds reveals real estimator failure modes fast.",
   },
 ];
 

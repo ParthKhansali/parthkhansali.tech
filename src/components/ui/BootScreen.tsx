@@ -16,6 +16,7 @@ export default function BootScreen() {
         className="pk-boot"
         role="region"
         aria-label="Workspace loading status"
+        aria-hidden="true"
         aria-live="polite"
       >
         <div className="pk-boot__backdrop" aria-hidden="true" />

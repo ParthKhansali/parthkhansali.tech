@@ -193,7 +193,7 @@ export function TimerWidget({
                   setEditingCustom(false);
                   onSetMode(m);
                 }}
-                className={`pb-0.5 transition-opacity ${
+                className={`min-h-[28px] px-1 pb-0.5 transition-opacity ${
                   timerSettings.mode === m
                     ? "border-b-2 border-[var(--st-ink)] opacity-100"
                     : "opacity-55 hover:opacity-90"
@@ -205,7 +205,7 @@ export function TimerWidget({
           </nav>
 
           {/* Uniform-height mode sub-bar keeps the timer ring vertically anchored across mode switches */}
-          <div className="flex max-w-full min-h-[28px] flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-black/28 px-3 py-0.5 text-[11px] opacity-90">
+          <div className="flex max-w-full min-h-[30px] flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-black/28 px-3 py-0.5 text-[11px] opacity-90">
             {timerSettings.mode === "marathon" && (
               <>
                 {[
@@ -222,7 +222,7 @@ export function TimerWidget({
                       setEditingCustom(false);
                       onSetMarathonDuration(p.sec);
                     }}
-                    className={`rounded-full px-2 py-0.5 transition-colors ${
+                    className={`min-h-[26px] rounded-full px-2.5 py-0.5 transition-colors ${
                       timerSettings.marathonDurationSeconds === p.sec
                         ? "bg-white/18 font-semibold text-white"
                         : "opacity-70 hover:bg-white/10 hover:opacity-100"

@@ -24,18 +24,23 @@ export function StudioDialog({
   const titleId = useId();
 
   useEffect(() => {
+    if (!open) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
 
-    if (open && !dialog.open) {
+    if (!dialog.open) {
       dialog.showModal();
-    } else if (!open && dialog.open) {
-      dialog.close();
     }
+    return () => {
+      if (dialog.open) {
+        dialog.close();
+      }
+    };
   }, [open]);
 
   // Safari fallback for declarative closedby="any" light-dismiss
   useEffect(() => {
+    if (!open) return;
     const dialog = dialogRef.current;
     if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
 
@@ -54,7 +59,9 @@ export function StudioDialog({
 
     dialog.addEventListener("click", handleClick);
     return () => dialog.removeEventListener("click", handleClick);
-  }, []);
+  }, [open]);
+
+  if (!open) return null;
 
   return (
     <dialog
