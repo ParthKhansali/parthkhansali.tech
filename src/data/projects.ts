@@ -245,7 +245,7 @@ export const projects: Project[] = [
       "Duke Memory remembers Bluetooth headphone volume on Android, corrects sudden increases and lets you set a different maximum for each device.",
     body: [
       "I disconnected my phone from a pair of ZEB-DUKE headphones while the Mac stayed connected. The Mac volume went from 19% to 88%. Walking away from the laptop meant any fix running there would stop helping.",
-      "I built a separate Android app. It watches the active media output and keeps a saved level for each enrolled device. The screen shows what Android reports now and what the headphones last used, even when those numbers differ.",
+      "I built an Android app that learns the volume I use on each device. After I allow Nearby devices, Duke sets up the first compatible Bluetooth output. The large number follows Android’s media level. The smaller one tells me what Duke remembers for my headphones.",
     ],
     stack: ["Java", "Android SDK", "AudioManager", "Bluetooth A2DP"],
     links: [
@@ -264,14 +264,14 @@ export const projects: Project[] = [
         "The app checks the active route again before lowering volume. It skips calls, fixed-volume outputs and ambiguous routes.",
       ],
       decisions: [
-        "Allow gradual adjustments and leave quieter settings alone. Make the maximum optional.",
-        "Use the system volume index. A percentage on a phone cannot tell you sound pressure at your ear.",
+        "Keep a pinned reconnect target separate from the level I’m using now. If I turn the volume down, the next jump should return to that quieter level.",
+        "Put Quiet now on the main screen and in an optional Quick Settings tile. Keep per-device limits and the opt-in autoplay pause inside device controls.",
       ],
       whatBroke: [
         "An early build showed only the remembered level. It looked wrong when the phone was playing through a different output.",
-        "Android can delay background events. A manual refresh lets you check the current reading without changing it.",
+        "A pinned target initially made small volume changes add up to a false alarm. I now compare each change to the last accepted step during a session.",
       ],
-      results: "In the Android emulator, the app returned a simulated jump from 13 of 15 steps to 3 of 15 while in the background. The rule tests cover 349,590 combinations.",
+      results: "With Duke Memory 4.0 in the background, I moved the Android emulator slider from step 4 to 13 out of 15. Duke brought it back to 4. The rule tests cover 559,344 combinations.",
       honestLimits: "Corrections happen after the increase. A burst can still get through. The emulator cannot measure battery drain or firmware behavior on a real headset.",
       whatNext: ["Compare the reported steps on more Samsung and Pixel phones, then measure idle and playback battery use on hardware."],
     },

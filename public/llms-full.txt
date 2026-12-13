@@ -74,7 +74,7 @@
 
 - https://www.parthkhansali.tech/projects/duke-memory/
 - https://github.com/ParthKhansali/Duke-Memory
-- Parth Khansali built this Java utility for Android 13+ to remember Bluetooth media levels per A2DP device and correct abrupt increases. An optional ceiling applies per device. It cannot suppress the initial burst or control headset firmware.
+- Parth Khansali built this Java utility for Android 13+ to remember Bluetooth media levels per A2DP device and correct abrupt increases. Version 4.0 adds first-device setup after permission, a pinned reconnect target, a Quiet now shortcut and an optional pause for unwanted autoplay. Each device can have its own maximum. It cannot suppress the initial burst or control headset firmware.
 - The UI separates live media steps from saved volume. The monitor reacts to audio events without a periodic polling loop. Battery consumption has not been measured on hardware.
 
 ## Leadership, MUN & Hackathon Recognition

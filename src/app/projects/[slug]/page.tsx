@@ -112,7 +112,7 @@ export default async function ProjectPage({ params }: PageProps) {
         <div className="shell">
           <figure className="detail-media">
             <div className="detail-media__frame"><DukePreview /></div>
-            <figcaption>Android emulator. On the left, a simulated Bluetooth route after a correction. On the right, a different output with the headset level saved.</figcaption>
+            <figcaption>Android emulator. The simulated headset returned to step 4 after a jump to 13. The phone speaker stayed at step 5 while the headset was disconnected.</figcaption>
           </figure>
         </div>
       ) : project.media ? (
