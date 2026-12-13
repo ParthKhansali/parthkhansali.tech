@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build --webpack",
+    "postbuild": "node tests/project-counts.mjs",
     "start": "next start",
     "lint": "eslint",
     "test:rules": "npx -y -p node@22 -p firebase-tools firebase emulators:exec --only firestore --project portfolio-2addd \"env NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost no_grpc_proxy=127.0.0.1,localhost GRPC_ENABLE_HTTP_PROXY=0 node tests/security-integrity.mjs\""

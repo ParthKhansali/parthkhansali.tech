@@ -56,10 +56,10 @@ const ribbonB = [
 ];
 
 const stats = [
-  { value: 6, label: "Projects built", prefix: "" },
-  { value: 1, label: "Flagship with users", prefix: "" },
-  { value: 3, label: "In progress", prefix: "" },
-  { value: 1000, label: "Students on GEHU Connect", prefix: "~" },
+  { value: projects.length, label: "Projects built" },
+  { value: projects.filter((project) => project.tier === "flagship").length, label: "Flagship with users" },
+  { value: projects.filter((project) => project.tier === "ongoing").length, label: "In progress" },
+  { value: 1000, label: "Students on GEHU Connect", prefix: "~", animate: true },
 ];
 
 export default function HomePage() {
@@ -216,7 +216,11 @@ export default function HomePage() {
               {stats.map((stat) => (
                 <div className="card stat-card" key={stat.label}>
                   <p className="stat-card__value">
-                    <CountUp value={stat.value} prefix={stat.prefix} />
+                    {stat.animate ? (
+                      <CountUp value={stat.value} prefix={stat.prefix} />
+                    ) : (
+                      <span>{stat.value}</span>
+                    )}
                   </p>
                   <p className="stat-card__label">{stat.label}</p>
                 </div>

@@ -3,10 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import JsonLd from "@/components/seo/JsonLd";
 import { breadcrumbNode, pageMetadata, pageNode, projectNode } from "@/lib/seo";
-import { flagship, otherProjects } from "@/data/projects";
+import { flagship, otherProjects, projects } from "@/data/projects";
 
 const description =
-  "Explore Parth Khansali's GEHU Connect, Duke Memory for Android, Netwich for macOS, Study Studio and three engineering prototypes.";
+  "Explore Parth Khansali's GEHU Connect, Duke Memory for Android, Netwich for macOS, Study Studio and engineering prototypes.";
 
 export const metadata: Metadata = pageMetadata({
   title: "Projects & Engineering Work",
@@ -51,14 +51,13 @@ export default function ProjectsPage() {
             <span aria-current="page">Work</span>
           </nav>
 
-          <p className="tag tag--dim">Index: {otherProjects.length + 1} projects</p>
+          <p className="tag tag--dim">Index: {projects.length} projects</p>
           <h1 className="display display--page" style={{ marginTop: "0.6rem" }}>
             Work<span style={{ color: "var(--accent)" }}>.</span>
           </h1>
           <p className="lede" style={{ marginTop: "1rem" }}>
             GEHU Connect serves a campus. The other tools solve smaller problems,
             from sudden headphone volume jumps to sharing a download across networks.
-            Three prototypes are still in progress.
           </p>
         </div>
       </div>

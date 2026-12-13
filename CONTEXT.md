@@ -65,3 +65,7 @@ A technical portfolio and interactive visitor lounge built with Next.js App Rout
 - src/components/ui/DukePreview.tsx displays two uncropped portrait captures on the homepage, work index and detail page. Keep public/shots/duke-connected.png and duke-idle.png in sync with the Android docs images. Include alt text, the emulator qualification and both light and dark surfaces. Check the .duke-preview rules in src/app/globals.css and use withBasePath for both hosts.
 - The originating 19% to 88% jump was observed on a Mac. The 13 to 3 result used Android emulator audio with a simulated device identity. Never imply measured battery savings, prevention of all bursts, hardware verification or medical protection. The private Mac utility has no public release here.
 - Verify npm run build, lint edited files, inspect out/projects/duke-memory/index.html, sitemap, image paths and project counts. Push only intended files. Check the Pages action and the canonical Vercel site separately. Verify https://www.parthkhansali.tech/projects/duke-memory/ plus the index and homepage. Leave unrelated growth logs and working drafts alone.
+
+### Project totals
+
+The project list in src/data/projects.ts supplies the homepage stats, build heading, Work index and detail-page totals. Derive status counts from project.tier. Never type project counts into copy or animate the project stats. npm run build also runs tests/project-counts.mjs against the exported pages. If the wording or markup changes, keep the regression check aligned.
