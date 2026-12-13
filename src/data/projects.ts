@@ -235,6 +235,51 @@ export const projects: Project[] = [
     applicationCategory: "UtilitiesApplication",
   },
   {
+    slug: "duke-memory",
+    name: "Duke Memory",
+    tier: "completed",
+    kind: "Android Bluetooth volume control",
+    seoTitle: "Duke Memory: Bluetooth Volume Memory for Android",
+    status: "Open source",
+    summary:
+      "Duke Memory remembers Bluetooth headphone volume on Android, corrects sudden increases and lets you set a different maximum for each device.",
+    body: [
+      "I disconnected my phone from a pair of ZEB-DUKE headphones while the Mac stayed connected. The Mac volume went from 19% to 88%. Walking away from the laptop meant any fix running there would stop helping.",
+      "I built a separate Android app. It watches the active media output and keeps a saved level for each enrolled device. The screen shows what Android reports now and what the headphones last used, even when those numbers differ.",
+    ],
+    stack: ["Java", "Android SDK", "AudioManager", "Bluetooth A2DP"],
+    links: [
+      { label: "Download Android APK", href: "https://github.com/ParthKhansali/Duke-Memory/releases/latest" },
+      { label: "GitHub source", href: "https://github.com/ParthKhansali/Duke-Memory" },
+    ],
+    details: [
+      { label: "Battery", text: "The first version polled five times a second. The current service reacts to audio events and stops after the last monitored headset disconnects." },
+      { label: "Privacy", text: "Device preferences and the latest correction stay on the phone. The APK requests no internet or microphone permission." },
+    ],
+    caseStudy: {
+      problem: "A second device can leave a multipoint connection without the phone disconnecting. A rule that only runs when the phone reconnects misses that jump.",
+      role: "I reproduced the fault, chose the correction rules and tested the app with a simulated audio route.",
+      architecture: [
+        "A Bluetooth receiver starts monitoring enrolled outputs. AudioManager supplies the current media step and maximum.",
+        "The app checks the active route again before lowering volume. It skips calls, fixed-volume outputs and ambiguous routes.",
+      ],
+      decisions: [
+        "Allow gradual adjustments and leave quieter settings alone. Make the maximum optional.",
+        "Use the system volume index. A percentage on a phone cannot tell you sound pressure at your ear.",
+      ],
+      whatBroke: [
+        "An early build showed only the remembered level. It looked wrong when the phone was playing through a different output.",
+        "Android can delay background events. A manual refresh lets you check the current reading without changing it.",
+      ],
+      results: "In the Android emulator, the app returned a simulated jump from 13 of 15 steps to 3 of 15 while in the background. The rule tests cover 349,590 combinations.",
+      honestLimits: "Corrections happen after the increase. A burst can still get through. The emulator cannot measure battery drain or firmware behavior on a real headset.",
+      whatNext: ["Compare the reported steps on more Samsung and Pixel phones, then measure idle and playback battery use on hardware."],
+    },
+    schemaType: "SoftwareApplication",
+    operatingSystem: "Android 13 or later",
+    applicationCategory: "UtilitiesApplication",
+  },
+  {
     slug: "study-studio",
     name: "Study Studio",
     tier: "completed",

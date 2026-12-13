@@ -1,3 +1,4 @@
+import DukePreview from "@/components/ui/DukePreview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -107,7 +108,14 @@ export default async function ProjectPage({ params }: PageProps) {
         </div>
       </div>
 
-      {project.media ? (
+      {project.slug === "duke-memory" ? (
+        <div className="shell">
+          <figure className="detail-media">
+            <div className="detail-media__frame"><DukePreview /></div>
+            <figcaption>Android emulator. On the left, a simulated Bluetooth route after a correction. On the right, a different output with the headset level saved.</figcaption>
+          </figure>
+        </div>
+      ) : project.media ? (
         <div className="shell">
           <figure className="detail-media">
             <div className="detail-media__frame">
@@ -272,7 +280,7 @@ export default async function ProjectPage({ params }: PageProps) {
               <h2>Other work.</h2>
             </div>
             <p className="section-note">
-              Six projects in total, each with the constraints that shaped it.
+              {projects.length} projects in total, each with the constraints that shaped it.
             </p>
           </div>
 

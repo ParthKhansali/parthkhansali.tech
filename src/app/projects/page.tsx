@@ -1,3 +1,4 @@
+import DukePreview from "@/components/ui/DukePreview";
 import type { Metadata } from "next";
 import Link from "next/link";
 import JsonLd from "@/components/seo/JsonLd";
@@ -5,7 +6,7 @@ import { breadcrumbNode, pageMetadata, pageNode, projectNode } from "@/lib/seo";
 import { flagship, otherProjects } from "@/data/projects";
 
 const description =
-  "Engineering portfolio of Parth Khansali: GEHU Connect (~1,000 campus users), Netwich (macOS Swift 6 link aggregator), Study Studio (/pomodoro focus workspace), and three in-progress prototypes.";
+  "Explore Parth Khansali's GEHU Connect, Duke Memory for Android, Netwich for macOS, Study Studio and three engineering prototypes.";
 
 export const metadata: Metadata = pageMetadata({
   title: "Projects & Engineering Work",
@@ -50,14 +51,14 @@ export default function ProjectsPage() {
             <span aria-current="page">Work</span>
           </nav>
 
-          <p className="tag tag--dim">Index: six projects</p>
+          <p className="tag tag--dim">Index: {otherProjects.length + 1} projects</p>
           <h1 className="display display--page" style={{ marginTop: "0.6rem" }}>
             Work<span style={{ color: "var(--accent)" }}>.</span>
           </h1>
           <p className="lede" style={{ marginTop: "1rem" }}>
-            One shipped mobile product with real users, two finished utilities
-            (macOS + web), three builds still moving. Each entry says what stage it is
-            actually at.
+            GEHU Connect serves a campus. The other tools solve smaller problems,
+            from sudden headphone volume jumps to sharing a download across networks.
+            Three prototypes are still in progress.
           </p>
         </div>
       </div>
@@ -125,7 +126,9 @@ export default function ProjectsPage() {
                   <span>{project.kind}</span>
                 </div>
 
-                {project.media ? (
+                {project.slug === "duke-memory" ? (
+                  <span className="work-card__media"><DukePreview /></span>
+                ) : project.media ? (
                   <span className="work-card__media">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img

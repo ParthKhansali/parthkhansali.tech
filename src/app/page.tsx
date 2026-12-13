@@ -253,7 +253,7 @@ export default function HomePage() {
           <div className="section-head">
             <div>
               <p className="section-label">Selected Projects</p>
-              <h2>Six builds, from campus users to browser tools.</h2>
+              <h2>{projects.length} builds, from campus apps to audio tools.</h2>
             </div>
             <Link className="link section-head__link" href="/projects/">
               View all project details <span aria-hidden="true">→</span>

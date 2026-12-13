@@ -13,7 +13,7 @@
 
 ## Main Pages
 - [Home](https://www.parthkhansali.tech/): Portfolio overview, projects, engineering workbench, leadership, and contact
-- [Projects](https://www.parthkhansali.tech/projects/): Index of GEHU Connect, Netwich, Study Studio, and in-progress prototypes
+- [Projects](https://www.parthkhansali.tech/projects/): Index of GEHU Connect, Netwich, Duke Memory, Study Studio, and in-progress prototypes
 - [Engineering Notes](https://www.parthkhansali.tech/notes/): Systems notes from Netwich, GEHU Connect, and Study Studio (Pomodoro / Flowtime architecture)
 - [Resume](https://www.parthkhansali.tech/resume/): Status page (resume temporarily pulled down while updates are in progress)
 - [Lounge](https://www.parthkhansali.tech/lounge/): Interactive visitor wall (Google Sign-in via Firebase) and retro CRT workstation
@@ -22,6 +22,7 @@
 ## Main Projects
 - [GEHU Connect](https://www.parthkhansali.tech/projects/gehu-connect/): Campus community mobile app (React Native, Expo, Java 21, Spring Boot, Redis, Cloudflare R2) used by roughly 1,000 students at GEHU.
 - [Netwich](https://www.parthkhansali.tech/projects/netwich/): Native macOS 14+ link aggregator in Swift 6 and SwiftUI using a local SOCKS5 proxy and `IP_BOUND_IF` ([GitHub](https://github.com/ParthKhansali/Netwich)).
+- [Duke Memory](https://www.parthkhansali.tech/projects/duke-memory/) remembers Android Bluetooth media volume per device and corrects sudden jumps. [Source and releases](https://github.com/ParthKhansali/Duke-Memory).
 - [Study Studio](https://www.parthkhansali.tech/projects/study-studio/): Zero-server browser study timer and focus workspace ([launch at /pomodoro/](https://www.parthkhansali.tech/pomodoro/)) with IndexedDB media/font vault, Web Audio ambient synthesizer, Active Recall prompts, conflict-safe multi-device sync, and opt-in Firebase Spark weekly leagues.
 - [ARANYA](https://www.parthkhansali.tech/projects/aranya/): In-progress 3D CesiumJS geospatial wildlife conflict prototype piloted around Rajaji and Corbett in Uttarakhand ([GitHub](https://github.com/ParthKhansali/Project-Aranya)).
 - [ORVESS-PAT](https://www.parthkhansali.tech/projects/orvess-pat/): In-progress optical tracking and FSOC simulation workbench in Python/PySide6 with a 640x480 FPA model and Adaptive-R EKF.

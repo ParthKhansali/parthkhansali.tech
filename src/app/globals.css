@@ -8206,3 +8206,29 @@ html[data-studio-route="true"] .site-header {
     justify-content: center;
   }
 }
+
+/* Keep portrait Android captures legible in the three project layouts. */
+.duke-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(120deg, #c8e4f0 0 48%, #d9edb6 48% 100%);
+}
+
+.duke-preview img,
+.work-card__media .duke-preview img,
+.detail-media .duke-preview img {
+  width: auto;
+  height: 88%;
+  max-width: 43%;
+  object-fit: contain;
+  border-radius: 9% / 4%;
+  box-shadow: 0 8px 20px #1c263329;
+}
+
+.detail-media__frame .duke-preview {
+  height: clamp(17rem, 62vw, 42rem);
+}

@@ -17,7 +17,7 @@
 
 ## Primary Site Routes
 - `/` (`https://www.parthkhansali.tech/`): Main portfolio overview, projects showcase, engineering journey, practical domain skills, workbench, bug museum, consolidated leadership & recognition, and contact.
-- `/projects/` (`https://www.parthkhansali.tech/projects/`): Project index split by deployed flagship (GEHU Connect), completed builds (Netwich, Study Studio), and in-progress prototypes.
+- `/projects/` (`https://www.parthkhansali.tech/projects/`): Project index split by deployed flagship (GEHU Connect), completed builds (Netwich, Study Studio, Duke Memory), and in-progress prototypes.
 - `/notes/` (`https://www.parthkhansali.tech/notes/`): Grounded engineering articles covering Netwich socket bugs, GEHU Connect R2/cache internals, zero-server Study Studio architecture (`/notes/study-studio-zero-server-architecture/`), Pomodoro vs Flowtime protocols (`/notes/pomodoro-vs-flowtime-vs-24h-marathon/`), and ORVESS-PAT optical tracking simulation bugs (`/notes/orvess-pat-degraded-visibility-tracking/`).
 - `/resume/` (`https://www.parthkhansali.tech/resume/`): Status notice explaining the resume is temporarily offline while daily project milestones are updated.
 - `/lounge/` (`https://www.parthkhansali.tech/lounge/`): Interactive visitor board (Google Auth via Firebase) and CRT workstation.
@@ -69,6 +69,13 @@
 - Deployment: https://meghavyuha.vercel.app
 - Stack: Next.js 15, React 19, TypeScript, deck.gl, MapLibre GL, Recharts
 - Scope: Smart India Hackathon 2026 (PS SIH26080, Team Against The Odds 149284) probabilistic monsoon rainfall post-processing prototype with empirical Error Atlas evidence tracing. Research prototype, not a replacement for IMD/NCMRWF warnings.
+
+### 7. Duke Memory (Open-source Android utility)
+
+- https://www.parthkhansali.tech/projects/duke-memory/
+- https://github.com/ParthKhansali/Duke-Memory
+- Parth Khansali built this Java utility for Android 13+ to remember Bluetooth media levels per A2DP device and correct abrupt increases. An optional ceiling applies per device. It cannot suppress the initial burst or control headset firmware.
+- The UI separates live media steps from saved volume. The monitor reacts to audio events without a periodic polling loop. Battery consumption has not been measured on hardware.
 
 ## Leadership, MUN & Hackathon Recognition
 - Director General, Graphic Era Model United Nations Club (2024 to present): University conference planning and workshops across 15+ Dehradun schools.

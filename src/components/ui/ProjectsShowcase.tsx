@@ -1,5 +1,6 @@
 "use client";
 
+import DukePreview from "@/components/ui/DukePreview";
 import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -110,6 +111,7 @@ function ProjectVisual({ project }: { project: Project }) {
   if (project.slug === "orvess-pat") {
     return <SimulatedFocalPlane />;
   }
+  if (project.slug === "duke-memory") return <DukePreview />;
   if (project.media) {
     return (
       <Image

@@ -57,3 +57,11 @@ A technical portfolio and interactive visitor lounge built with Next.js App Rout
 - Automatic XML Sitemap (`src/app/sitemap.ts`) and Robots (`src/app/robots.ts`).
 - AI Agent discovery endpoints: `/llms.txt` and `/llms-full.txt`.
 
+
+## Duke Memory, Android utility (added December 2026)
+
+- The sibling Duke-Memory checkout owns the Android source. Begin with its AGENTS.md, CONTEXT.md and docs/RESEARCH.md. Public repository https://github.com/ParthKhansali/Duke-Memory and install page https://github.com/ParthKhansali/Duke-Memory/releases/latest. The APK belongs in GitHub Releases, never in this website repository.
+- src/data/projects.ts supplies the case study, links, status, SEO title, summary, Android version and SoftwareApplication data. The slug is duke-memory. src/app/projects/[slug]/page.tsx generates the canonical route on static export. src/lib/seo.ts builds the graph, src/app/sitemap.ts enumerates projects, src/data/site.ts owns substantive route edit dates. Update public/llms.txt and public/llms-full.txt manually if public facts change.
+- src/components/ui/DukePreview.tsx displays two uncropped portrait captures on the homepage, work index and detail page. Keep public/shots/duke-connected.png and duke-idle.png in sync with the Android docs images. Include alt text, the emulator qualification and both light and dark surfaces. Check the .duke-preview rules in src/app/globals.css and use withBasePath for both hosts.
+- The originating 19% to 88% jump was observed on a Mac. The 13 to 3 result used Android emulator audio with a simulated device identity. Never imply measured battery savings, prevention of all bursts, hardware verification or medical protection. The private Mac utility has no public release here.
+- Verify npm run build, lint edited files, inspect out/projects/duke-memory/index.html, sitemap, image paths and project counts. Push only intended files. Check the Pages action and the canonical Vercel site separately. Verify https://www.parthkhansali.tech/projects/duke-memory/ plus the index and homepage. Leave unrelated growth logs and working drafts alone.
