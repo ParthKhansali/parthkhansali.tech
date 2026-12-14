@@ -283,19 +283,37 @@
     {
       "id": "youtube-duke-memory-showcase",
       "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=xhNniG41MUo",
-      "shortUrl": "https://youtu.be/xhNniG41MUo",
+      "url": "https://www.youtube.com/watch?v=8KMwvCLu_Q4",
+      "shortUrl": "https://youtu.be/8KMwvCLu_Q4",
       "canonicalUrl": "https://www.parthkhansali.tech/projects/duke-memory/",
       "project": "duke-memory",
-      "publishedAt": "2026-12-14T20:09:00+05:30",
-      "verifiedAt": "2026-12-14T20:10:00+05:30",
+      "publishedAt": "2026-12-15T00:15:00+05:30",
+      "verifiedAt": "2026-12-15T00:16:13+05:30",
       "publicVerification": {
         "httpStatus": 200,
         "playabilityStatus": "OK",
         "oembedVerified": true,
         "thumbnailHttp": 200
       },
-      "status": "Live publicly on @Its_Parth (1920x1080 30fps motion-graphics showcase + 1280x720 problem-first custom thumbnail, clickable project/note/GitHub links in description)"
+      "status": "Live publicly on @Its_Parth (2560x1440 60fps VP9 multi-angle 3D story + 60fps real-app showcase, 1280x720 thumbnail, Enzo VO + EQ/sidechain-ducked Vibe Check mix, manual SRT captions, chapters, and Science & Technology SEO)"
+    },
+    {
+      "id": "linkedin-duke-memory-video-update",
+      "platform": "linkedin",
+      "url": "https://www.linkedin.com/posts/parth-khansali_androiddev-opensource-macos-ugcPost-7538318940054294528-ef0G",
+      "shortUrl": "https://lnkd.in/p/dYEsjFeH",
+      "canonicalUrl": "https://www.parthkhansali.tech/projects/duke-memory/",
+      "project": "duke-memory",
+      "publishedAt": "2026-12-15T00:40:00+05:30",
+      "verifiedAt": "2026-12-15T00:41:37+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "targetLinksOk": true,
+        "videoUploadedOk": true,
+        "srtCaptionsAttached": true,
+        "customThumbnailAttached": true
+      },
+      "status": "Live publicly as native 1440p60 video update post (v5.1.1 + Mac 1.0 + 58s walkthrough, manual SRT captions, custom thumbnail) while preserving original linkedin-duke-memory-launch post"
     }
   ]
 }
