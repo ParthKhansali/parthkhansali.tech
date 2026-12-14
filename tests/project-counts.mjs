@@ -26,6 +26,10 @@ const skills = home.split('id="skills"')[1]?.split("</section>")[0] ?? "";
 const workbench = home.split('id="workbench"')[1]?.split("</section>")[0] ?? "";
 const leadership = home.split('id="leadership"')[1]?.split("</section>")[0] ?? "";
 const base = process.env.BASE_PATH || "";
+for (const fragment of ["contact", "leadership"]) {
+  assert.ok(home.includes(`href="${base}/#${fragment}"`), fragment + " should link directly to the home directory");
+  if (base) assert.ok(!home.includes(`href="${base}#${fragment}"`), "Avoid a Pages redirect for " + fragment);
+}
 for (const { name } of pages) {
   const url = base + "/projects/" + name + "/";
   assert.ok(workbench.includes(url) || workbench.includes("/notes/" + name + "-"), name + " missing from Workbench");

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import PortfolioLink from "./PortfolioLink";
 import Image from "next/image";
 import LocalClock from "@/components/ui/LocalClock";
 import BootPreviewButton from "@/components/ui/BootPreviewButton";
@@ -29,7 +29,7 @@ export default function SiteFooter() {
       <div className="shell">
         <div className="footer-grid">
           <div className="footer-brand">
-            <Link href="/" className="brand" aria-label="Parth Khansali home">
+            <PortfolioLink href="/" className="brand" aria-label="Parth Khansali home">
               <div className="brand__pfp-wrap">
                 <Image
                   src={withBasePath("/profile.jpg")}
@@ -41,7 +41,7 @@ export default function SiteFooter() {
                 <span className="brand__pulse" aria-hidden="true" />
               </div>
               <span className="brand__name">Parth Khansali</span>
-            </Link>
+            </PortfolioLink>
             <p className="footer-note">
               Computer science student in Dehradun, India. I build software and then
               write down what broke.
@@ -56,9 +56,9 @@ export default function SiteFooter() {
             <p className="label">{columns[0].heading}</p>
             <div className="footer-list">
               {columns[0].links.map((link) => (
-                <Link key={link.href} className="footer-link" href={link.href}>
+                <PortfolioLink key={link.href} className="footer-link" href={link.href}>
                   {link.label}
-                </Link>
+                </PortfolioLink>
               ))}
             </div>
           </nav>
@@ -86,9 +86,9 @@ export default function SiteFooter() {
               <a className="footer-link" href={`mailto:${siteConfig.email}`}>
                 {siteConfig.email}
               </a>
-              <Link className="footer-link" href="/#leadership">
+              <PortfolioLink className="footer-link" href="/#leadership">
                 Model UN and outreach
-              </Link>
+              </PortfolioLink>
               <GPaySupportTrigger label="Buy me some food" className="footer-link" />
               <a className="footer-link" href="#main">
                 Back to top ↑

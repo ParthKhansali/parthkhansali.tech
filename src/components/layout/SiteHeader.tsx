@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useMemo } from "react";
-import Link, { useLinkStatus } from "next/link";
+import { useLinkStatus } from "next/link";
+import PortfolioLink from "./PortfolioLink";
 import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { siteConfig, withBasePath } from "@/data/site";
 import type { SearchItem } from "@/data/search";
 import ThemeToggle from "@/components/ui/ThemeToggle";
@@ -39,7 +40,6 @@ function isCurrent(pathname: string, href: string) {
 
 export default function SiteHeader({ items }: { items: SearchItem[] }) {
   const pathname = usePathname();
-  const router = useRouter();
   const isPomodoroRoute = pathname.startsWith("/pomodoro");
   const [modalOpen, setModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -230,7 +230,7 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
 
       <div className="shell site-header__inner">
         {/* Brand with real profile photo and active status indicator */}
-        <Link href="/" className="brand" aria-label="Parth Khansali home">
+        <PortfolioLink href="/" className="brand" aria-label="Parth Khansali home">
           <div className="brand__pfp-wrap">
             <Image
               src={withBasePath("/profile.jpg")}
@@ -243,7 +243,7 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
             <span className="brand__pulse" aria-hidden="true" />
           </div>
           <span className="brand__name">Parth</span>
-        </Link>
+        </PortfolioLink>
 
         {/* Desktop Floating Navbar */}
         <nav
@@ -270,7 +270,7 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
           {navigation.map((item, idx) => {
             const active = isCurrent(pathname, item.href);
             return (
-              <Link
+              <PortfolioLink
                 key={item.href}
                 href={item.href}
                 ref={(el) => {
@@ -282,8 +282,8 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                 onFocus={() => setHoveredIdx(idx)}
               >
                 {item.label}
-                <LinkPendingDot />
-              </Link>
+                {!item.href.startsWith("/#") && <LinkPendingDot />}
+              </PortfolioLink>
             );
           })}
         </nav>
@@ -325,12 +325,12 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
           <SoundToggle className="nav-sound-btn" />
 
           {/* Say Hi Link */}
-          <Link
+          <PortfolioLink
             href="/#contact"
             className="btn btn--primary btn--small nav-say-hi"
           >
             Say hi
-          </Link>
+          </PortfolioLink>
         </div>
       </div>
 
@@ -397,9 +397,7 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                       filteredResults.length > 0
                     ) {
                       event.preventDefault();
-                      const target = filteredResults[safeActiveIdx] ?? filteredResults[0];
-                      closeModal(false);
-                      router.push(target.href);
+                      resultRefs.current[safeActiveIdx]?.click();
                     }
                   }}
                   value={searchQuery}
@@ -428,13 +426,13 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                 )}
               </div>
 
-              <Link
+              <PortfolioLink
                 href="/#contact"
                 className="awrs-reachout-btn"
                 onClick={() => closeModal(false)}
               >
                 Reach out
-              </Link>
+              </PortfolioLink>
 
               <ThemeToggle className="awrs-icon-btn" />
 
@@ -472,7 +470,7 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
               >
                 {filteredResults.length > 0 ? (
                   filteredResults.map((item, idx) => (
-                    <Link
+                    <PortfolioLink
                       key={item.href}
                       id={`awrs-search-option-${idx}`}
                       ref={(el) => {
@@ -491,7 +489,7 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                         <span className="awrs-search-item__kind">{item.kind}</span>
                       </div>
                       <span className="awrs-search-item__arrow" aria-hidden="true">↗</span>
-                    </Link>
+                    </PortfolioLink>
                   ))
                 ) : (
                   <p role="status" className="awrs-search-empty">No matches for &quot;{searchQuery}&quot;</p>
@@ -503,7 +501,7 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
             <div className="awrs-section awrs-section--pages">
               <p className="awrs-section-label">PAGES</p>
               <div className="awrs-pages-grid">
-                <Link
+                <PortfolioLink
                   href="/"
                   className={`awrs-page-tile ${pathname === "/" ? "is-active" : ""}`}
                   onClick={() => closeModal(false)}
@@ -513,9 +511,9 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                     <polyline points="9 22 9 12 15 12 15 22" />
                   </svg>
                   <span className="awrs-tile-label">Home</span>
-                </Link>
+                </PortfolioLink>
 
-                <Link
+                <PortfolioLink
                   href="/projects/"
                   className={`awrs-page-tile ${pathname.startsWith("/projects") ? "is-active" : ""}`}
                   onClick={() => closeModal(false)}
@@ -524,18 +522,18 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                     <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                   </svg>
                   <span className="awrs-tile-label">Projects</span>
-                </Link>
+                </PortfolioLink>
 
-                <Link
+                <PortfolioLink
                   href="/notes/"
                   className={`awrs-page-tile ${pathname.startsWith("/notes") ? "is-active" : ""}`}
                   onClick={() => closeModal(false)}
                 >
                   <IconFileText size={17} />
                   <span className="awrs-tile-label">Notes</span>
-                </Link>
+                </PortfolioLink>
 
-                <Link
+                <PortfolioLink
                   href="/resume/"
                   className={`awrs-page-tile ${pathname.startsWith("/resume") ? "is-active" : ""}`}
                   onClick={() => closeModal(false)}
@@ -547,9 +545,9 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                     <line x1="9" y1="11" x2="13" y2="11" />
                   </svg>
                   <span className="awrs-tile-label">Resume</span>
-                </Link>
+                </PortfolioLink>
 
-                <Link
+                <PortfolioLink
                   href="/lounge/"
                   className={`awrs-page-tile ${pathname.startsWith("/lounge") ? "is-active" : ""}`}
                   onClick={() => closeModal(false)}
@@ -562,9 +560,9 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                     <circle cx="18" cy="13" r="1" fill="currentColor" />
                   </svg>
                   <span className="awrs-tile-label">Lounge</span>
-                </Link>
+                </PortfolioLink>
 
-                <Link
+                <PortfolioLink
                   href="/pomodoro/"
                   className={`awrs-page-tile ${pathname.startsWith("/pomodoro") ? "is-active" : ""}`}
                   onClick={() => closeModal(false)}
@@ -575,9 +573,9 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                     <path d="M9 2h6" />
                   </svg>
                   <span className="awrs-tile-label">Pomodoro</span>
-                </Link>
+                </PortfolioLink>
 
-                <Link
+                <PortfolioLink
                   href="/#contact"
                   className="awrs-page-tile"
                   style={{ gridColumn: "1 / -1" }}
@@ -590,7 +588,7 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                     <circle cx="15" cy="10" r="1" fill="currentColor" />
                   </svg>
                   <span className="awrs-tile-label">Contact</span>
-                </Link>
+                </PortfolioLink>
               </div>
             </div>
 
@@ -657,7 +655,7 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
             <div className="awrs-section awrs-section--legal">
               <p className="awrs-section-label">LEGAL</p>
               <div className="awrs-legal-row">
-                <Link
+                <PortfolioLink
                   href="/privacy"
                   className="awrs-legal-tile"
                   onClick={() => closeModal(false)}
@@ -667,9 +665,9 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                     <path d="M9 12l2 2 4-4" />
                   </svg>
                   <span>Privacy Policy</span>
-                </Link>
+                </PortfolioLink>
 
-                <Link
+                <PortfolioLink
                   href="/terms"
                   className="awrs-legal-tile"
                   onClick={() => closeModal(false)}
@@ -682,7 +680,7 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                     <polyline points="10 9 9 9 8 9" />
                   </svg>
                   <span>Terms of Use</span>
-                </Link>
+                </PortfolioLink>
               </div>
             </div>
           </div>

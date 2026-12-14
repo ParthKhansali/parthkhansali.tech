@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import PortfolioLink from "@/components/layout/PortfolioLink";
 import Image from "next/image";
 import JsonLd from "@/components/seo/JsonLd";
 import Marquee from "@/components/ui/Marquee";
@@ -239,9 +240,9 @@ export default function HomePage() {
                   <h4 className="journey-card__title">{beat.title}</h4>
                   <p className="journey-card__summary">{beat.summary}</p>
                   <div className="journey-card__link">
-                    <Link className="link" href={beat.link.href}>
+                    <PortfolioLink className="link" href={beat.link.href}>
                       {beat.link.label} <span aria-hidden="true">→</span>
-                    </Link>
+                    </PortfolioLink>
                   </div>
                 </article>
               ))}
