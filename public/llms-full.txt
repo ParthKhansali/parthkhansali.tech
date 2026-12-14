@@ -74,8 +74,10 @@
 
 - https://www.parthkhansali.tech/projects/duke-memory/
 - https://github.com/ParthKhansali/Duke-Memory
-- Parth Khansali built this Java utility for Android 13+ to remember Bluetooth media levels per A2DP device and correct abrupt increases. Version 4.0 adds first-device setup after permission, a pinned reconnect target, a Quiet now shortcut and an optional pause for unwanted autoplay. Each device can have its own maximum. It cannot suppress the initial burst or control headset firmware.
-- The UI separates live media steps from saved volume. The monitor reacts to audio events without a periodic polling loop. Battery consumption has not been measured on hardware.
+- [Signed Android APK](https://github.com/ParthKhansali/Duke-Memory/releases/latest) and [test record](https://github.com/ParthKhansali/Duke-Memory/blob/main/docs/TESTING.md). Apache 2.0.
+- Parth Khansali built Duke Memory for Android 13+ in Java. It remembers Bluetooth Classic stereo (A2DP) volume per device. It can lower a sudden jump while the phone stays connected to a multipoint headset. Users can pin a reconnect level, choose a maximum, use Quiet now or opt into a pause request for unwanted autoplay.
+- Version 5.0 adds a waveform slider that previews a media step and sets it on release. Tap the record to spin it. A cat wearing headphones appears on the record and launcher icon. Settings supports interactive back gestures on compatible Android phones. The UI separates current Android media steps from saved targets and supports reduced motion.
+- Monitoring reacts to audio events and stops when the last monitored output disconnects. The app has no network or microphone permission. It cannot control headset firmware or guarantee that a brief burst never gets through. Hardware battery use has not been measured.
 
 ## Leadership, MUN & Hackathon Recognition
 - Director General, Graphic Era Model United Nations Club (2024 to present): University conference planning and workshops across 15+ Dehradun schools.

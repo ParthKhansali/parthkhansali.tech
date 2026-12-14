@@ -1,21 +1,19 @@
 import Image from "next/image";
+import { duke } from "@/data/duke";
 import { withBasePath } from "@/data/site";
 
-export default function DukePreview() {
+export default function DukePreview({ gallery = false }: { gallery?: boolean }) {
   return (
-    <span className="duke-preview">
-      <Image
-        src={withBasePath("/shots/duke-connected.png")}
-        alt="Duke Memory in dark mode. The app corrected a simulated jump from step 13 back to step 4."
-        width={369}
-        height={820}
-      />
-      <Image
-        src={withBasePath("/shots/duke-idle.png")}
-        alt="Duke Memory in light mode. The phone is at step 5 of 15. The disconnected headset has a starting target of 1."
-        width={369}
-        height={820}
-      />
+    <span className={gallery ? "duke-preview duke-preview--gallery" : "duke-preview"}>
+      {(gallery ? duke.screens : duke.screens.slice(0, 2)).map(({ src, alt }) => {
+        const path = withBasePath(src);
+        const shot = <Image key={src} src={path} alt={alt} width={369} height={820} />;
+        return gallery ? (
+          <a key={src} href={path} aria-label={`Open full screenshot. ${alt}`}>
+            {shot}
+          </a>
+        ) : shot;
+      })}
     </span>
   );
 }

@@ -1,3 +1,4 @@
+import { duke } from "@/data/duke";
 import type { Metadata } from "next";
 import {
   absoluteUrl,
@@ -240,7 +241,7 @@ export function projectNode(project: Project) {
     url,
     author: { "@id": personId },
     creator: { "@id": personId },
-    programmingLanguage: project.stack,
+    ...(project.schemaType === "SoftwareSourceCode" ? { programmingLanguage: project.stack } : {}),
     ...(repoLink && project.schemaType === "SoftwareSourceCode"
       ? { codeRepository: repoLink.href }
       : {}),
@@ -252,6 +253,19 @@ export function projectNode(project: Project) {
   if (project.schemaType === "SoftwareApplication") {
     return {
       ...base,
+      ...(project.slug === "duke-memory"
+        ? {
+            mainEntityOfPage: { "@id": `${url}#webpage` },
+            softwareVersion: duke.version,
+            image: absoluteUrl(duke.social),
+            thumbnailUrl: absoluteUrl(duke.icon),
+            screenshot: duke.screens.map(({ src }) => absoluteUrl(src)),
+            license: `${duke.repository}/blob/main/LICENSE`,
+            installUrl: duke.release,
+            downloadUrl: `${duke.release}/download/Duke-Memory.apk`,
+            isAccessibleForFree: true,
+          }
+        : {}),
       operatingSystem: project.operatingSystem,
       applicationCategory: project.applicationCategory,
       offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },

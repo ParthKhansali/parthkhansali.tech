@@ -1,3 +1,4 @@
+import { duke } from "@/data/duke";
 import { absoluteUrl, withBasePath } from "@/data/site";
 
 /**
@@ -239,41 +240,44 @@ export const projects: Project[] = [
     name: "Duke Memory",
     tier: "completed",
     kind: "Android Bluetooth volume control",
-    seoTitle: "Duke Memory: Bluetooth Volume Memory for Android",
+    seoTitle: "Duke Memory (Android Bluetooth Volume Control)",
     status: "Open source",
     summary:
-      "Duke Memory remembers Bluetooth headphone volume on Android, corrects sudden increases and lets you set a different maximum for each device.",
+      "Duke Memory remembers your volume for each Bluetooth headset on Android and turns sudden jumps back down, even if the phone stays connected.",
     body: [
-      "I disconnected my phone from a pair of ZEB-DUKE headphones while the Mac stayed connected. The Mac volume went from 19% to 88%. Walking away from the laptop meant any fix running there would stop helping.",
-      "I built an Android app that learns the volume I use on each device. After I allow Nearby devices, Duke sets up the first compatible Bluetooth output. The large number follows Android’s media level. The smaller one tells me what Duke remembers for my headphones.",
+      "My Mac was at 19% volume. I disconnected my phone from the same pair of ZEB-DUKE headphones and the Mac jumped to 88%. I could fix that on the laptop, but what happens when I walk out of range with just the phone?",
+      "I built Duke Memory to follow the volume on Android. Allow Nearby devices and it remembers the first compatible Bluetooth output. Use the volume buttons to teach it a level, or pin one for the next connection. If you're already listening at a lower volume, Duke leaves it there.",
+      "Drag the waveform to preview a volume step and lift your finger to set it. Tap the record and the cat on the label goes for a spin. I gave the same cat a spot on the launcher icon, headphones and all. On supported phones, swiping back from Settings reveals the previous screen as you drag.",
     ],
     stack: ["Java", "Android SDK", "AudioManager", "Bluetooth A2DP"],
     links: [
-      { label: "Download Android APK", href: "https://github.com/ParthKhansali/Duke-Memory/releases/latest" },
-      { label: "GitHub source", href: "https://github.com/ParthKhansali/Duke-Memory" },
+      { label: "Download APK", href: duke.release },
+      { label: "GitHub source", href: duke.repository },
     ],
     details: [
-      { label: "Battery", text: "The first version polled five times a second. The current service reacts to audio events and stops after the last monitored headset disconnects." },
-      { label: "Privacy", text: "Device preferences and the latest correction stay on the phone. The APK requests no internet or microphone permission." },
+      { label: "Setup", text: "Android 13 or later and one active Bluetooth Classic stereo output. Pause playback and take off your headphones for the first connection." },
+      { label: "Controls", text: "Quiet now lowers the volume in a tap. Each device has its own optional maximum and a setting to pause unwanted autoplay." },
+      { label: "Battery", text: "The prototype checked five times a second. Duke now reacts to audio events and stops monitoring when the last saved device disconnects." },
+      { label: "Privacy", text: "Profiles and the last correction stay on the phone. The app requests no microphone or internet access." },
     ],
     caseStudy: {
-      problem: "A second device can leave a multipoint connection without the phone disconnecting. A rule that only runs when the phone reconnects misses that jump.",
-      role: "I reproduced the fault, chose the correction rules and tested the app with a simulated audio route.",
+      problem: "Multipoint headphones can stay connected to a phone when a laptop drops out. Waiting for the phone to reconnect misses the volume jump.",
+      role: "I reproduced the jump on my Mac, wrote the Android correction rules and tested them on a muted emulator.",
       architecture: [
-        "A Bluetooth receiver starts monitoring enrolled outputs. AudioManager supplies the current media step and maximum.",
-        "The app checks the active route again before lowering volume. It skips calls, fixed-volume outputs and ambiguous routes.",
+        "A Bluetooth receiver starts the monitor. Android's AudioManager reports the current volume step and maximum.",
+        "Before lowering volume, Duke checks the output a second time. It skips calls, fixed-volume devices and cases where multiple outputs are active.",
       ],
       decisions: [
-        "Keep a pinned reconnect target separate from the level I’m using now. If I turn the volume down, the next jump should return to that quieter level.",
-        "Put Quiet now on the main screen and in an optional Quick Settings tile. Keep per-device limits and the opt-in autoplay pause inside device controls.",
+        "A pinned target applies on reconnect. If I turn the volume down from step 4 to 1, the next sudden jump should land back at 1.",
+        "The slider sends one change when you let go. The record only spins briefly. Reduce motion and Battery Saver turn off the custom animations.",
       ],
       whatBroke: [
-        "An early build showed only the remembered level. It looked wrong when the phone was playing through a different output.",
-        "A pinned target initially made small volume changes add up to a false alarm. I now compare each change to the last accepted step during a session.",
+        "My first screen showed only the saved headphone volume. Switching to the speaker made it look wrong. I separated the current Android reading from the saved target.",
+        "A pin could make small adjustments add up to a false alarm. Duke now compares each change with the last accepted step in that session.",
       ],
-      results: "With Duke Memory 4.0 in the background, I moved the Android emulator slider from step 4 to 13 out of 15. Duke brought it back to 4. The rule tests cover 559,344 combinations.",
-      honestLimits: "Corrections happen after the increase. A burst can still get through. The emulator cannot measure battery drain or firmware behavior on a real headset.",
-      whatNext: ["Compare the reported steps on more Samsung and Pixel phones, then measure idle and playback battery use on hardware."],
+      results: "With Duke in the background, I moved the Android emulator slider from step 4 to 13 out of 15. Duke brought it back to 4. The rule tests cover 559,344 combinations.",
+      honestLimits: "A brief burst can still get through before Android reports the change. Duke can't control a headset's internal gain or startup tones.",
+      whatNext: ["Compare Samsung's finer volume steps with Android's public reading, then measure idle and playback battery use on real devices."],
     },
     schemaType: "SoftwareApplication",
     operatingSystem: "Android 13 or later",

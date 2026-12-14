@@ -1,4 +1,8 @@
 import DukePreview from "@/components/ui/DukePreview";
+import { IconDownload, IconExternalLink } from "@/components/ui/Icons";
+import Image from "next/image";
+import { duke } from "@/data/duke";
+import { withBasePath } from "@/data/site";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -22,6 +26,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title: project.seoTitle ?? `${project.name}: ${project.kind}`,
     description: project.summary,
     path: `/projects/${project.slug}`,
+    image: project.slug === "duke-memory" ? duke.social : undefined,
   });
 }
 
@@ -30,6 +35,7 @@ export default async function ProjectPage({ params }: PageProps) {
   const project = getProject(slug);
   if (!project) notFound();
 
+  const isDuke = project.slug === "duke-memory";
   const trail = [
     { name: "Home", path: "/" },
     { name: "Work", path: "/projects" },
@@ -78,16 +84,43 @@ export default async function ProjectPage({ params }: PageProps) {
             }}
           >
             <div style={{ minWidth: 0 }}>
-              <p className="tag tag--dim">{project.kind}</p>
-              <h1 className="display display--page" style={{ marginTop: "0.6rem" }}>
-                {project.name}
-              </h1>
+              {isDuke ? (
+                <div className="duke-heading">
+                  <Image src={withBasePath(duke.icon)} alt="" width={88} height={88} loading="eager" />
+                  <div>
+                    <h1 className="display display--page">{project.name}</h1>
+                    <p>Version {duke.version} · Android 13+ · Apache 2.0</p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p className="tag tag--dim">{project.kind}</p>
+                  <h1 className="display display--page" style={{ marginTop: "0.6rem" }}>
+                    {project.name}
+                  </h1>
+                </>
+              )}
               <p className="lede" style={{ marginTop: "0.9rem" }}>
                 {project.summary}
               </p>
             </div>
 
-            {project.reading ? (
+            {isDuke ? (
+              <div className="duke-links">
+                {project.links.map(({ href, label }) => (
+                  <a
+                    className={href === duke.release ? "btn btn--primary" : "btn"}
+                    key={href}
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {href === duke.release ? <IconDownload /> : <IconExternalLink />}
+                    {label}
+                  </a>
+                ))}
+              </div>
+            ) : project.reading ? (
               <div style={{ flex: "0 0 auto" }}>
                 <p className="reading">{project.reading.value}</p>
                 <p className="tag tag--dim">
@@ -108,11 +141,14 @@ export default async function ProjectPage({ params }: PageProps) {
         </div>
       </div>
 
-      {project.slug === "duke-memory" ? (
+      {isDuke ? (
         <div className="shell">
-          <figure className="detail-media">
-            <div className="detail-media__frame"><DukePreview /></div>
-            <figcaption>Android emulator. The simulated headset returned to step 4 after a jump to 13. The phone speaker stayed at step 5 while the headset was disconnected.</figcaption>
+          <figure className="detail-media duke-gallery">
+            <div className="detail-media__frame"><DukePreview gallery /></div>
+            <figcaption className="duke-caption">
+              <span>Emulator captures show a simulated Bluetooth connection, the phone speaker and Settings.</span>
+              <span>Open any screenshot at full size.</span>
+            </figcaption>
           </figure>
         </div>
       ) : project.media ? (
@@ -147,7 +183,7 @@ export default async function ProjectPage({ params }: PageProps) {
                 <p key={paragraph}>{paragraph}</p>
               ))}
 
-              {project.links.length || project.relatedNote ? (
+              {!isDuke && (project.links.length || project.relatedNote) ? (
                 <div
                   style={{
                     display: "flex",
