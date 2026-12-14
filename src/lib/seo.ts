@@ -294,6 +294,27 @@ export function projectNode(project: Project) {
   return base;
 }
 
+export function dukeVideoNode() {
+  const projectPage = absoluteUrl("/projects/duke-memory/");
+  return {
+    "@type": "VideoObject",
+    "@id": `${projectPage}#video`,
+    name: "Fix Bluetooth Volume Jumping to Max on Android | Duke Memory",
+    description:
+      "58-second animated story and 60fps walkthrough showing how disconnecting multipoint headphones from a MacBook spikes Android volume to 88%, and how Duke Memory pulls sudden upward jumps back down offline without root or ads.",
+    thumbnailUrl: absoluteUrl(duke.videoPoster),
+    uploadDate: "2026-12-15T00:15:00+05:30",
+    duration: "PT58S",
+    contentUrl: duke.youtubeWatchUrl,
+    embedUrl: `https://www.youtube-nocookie.com/embed/${duke.youtubeId}`,
+    inLanguage: "en",
+    isAccessibleForFree: true,
+    author: { "@id": personId },
+    publisher: { "@id": personId },
+    about: { "@id": `${projectPage}#project` },
+  };
+}
+
 export function articleNode({
   path,
   headline,

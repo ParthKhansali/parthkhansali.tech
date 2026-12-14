@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import JsonLd from "@/components/seo/JsonLd";
-import { articleNode, breadcrumbNode, faqPageNode, pageMetadata, pageNode } from "@/lib/seo";
+import { articleNode, breadcrumbNode, dukeVideoNode, faqPageNode, pageMetadata, pageNode } from "@/lib/seo";
 import { GPaySupportTrigger } from "@/components/ui/GPaySupportModal";
+import DukeVideo from "@/components/ui/DukeVideo";
 import { duke } from "@/data/duke";
 import { getNote, notes } from "@/data/notes";
 import { projectUrl } from "@/data/projects";
@@ -62,6 +63,7 @@ export default async function NoteDetailPage({ params }: PageProps) {
               about: [{ "@id": `${projectUrl(note.projectSlug)}#project` }],
             }),
             breadcrumbNode(trail),
+            ...(note.projectSlug === "duke-memory" ? [dukeVideoNode()] : []),
             ...(note.faqs && note.faqs.length ? [faqPageNode(notePath, note.faqs)] : []),
           ],
         }}
@@ -103,6 +105,7 @@ export default async function NoteDetailPage({ params }: PageProps) {
 
       <article className="section">
         <div className="shell shell--narrow">
+          {note.projectSlug === "duke-memory" ? <DukeVideo compact /> : null}
           <div className="note-sections">
             {note.sections.map((section) => (
               <section key={section.heading} className="note-section">

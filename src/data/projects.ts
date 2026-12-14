@@ -237,6 +237,7 @@ export const projects: Project[] = [
     links: [
       { label: "Android APK", href: duke.release },
       { label: "Mac download", href: duke.macRelease },
+      { label: "Watch walkthrough (58s)", href: duke.youtubeUrl },
       { label: "GitHub source", href: duke.repository },
     ],
     details: [

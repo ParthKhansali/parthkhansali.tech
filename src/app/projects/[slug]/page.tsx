@@ -1,4 +1,5 @@
 import DukePreview from "@/components/ui/DukePreview";
+import DukeVideo from "@/components/ui/DukeVideo";
 import { IconDownload, IconExternalLink } from "@/components/ui/Icons";
 import Image from "next/image";
 import { notes } from "@/data/notes";
@@ -8,7 +9,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import JsonLd from "@/components/seo/JsonLd";
-import { breadcrumbNode, pageMetadata, pageNode, projectNode } from "@/lib/seo";
+import { breadcrumbNode, dukeVideoNode, pageMetadata, pageNode, projectNode } from "@/lib/seo";
 import { getProject, projects, projectUrl } from "@/data/projects";
 
 type PageProps = { params: Promise<{ slug: string }> };
@@ -60,6 +61,7 @@ export default async function ProjectPage({ params }: PageProps) {
             }),
             breadcrumbNode(trail),
             projectNode(project),
+            ...(isDuke ? [dukeVideoNode()] : []),
           ],
         }}
       />
@@ -147,6 +149,7 @@ export default async function ProjectPage({ params }: PageProps) {
 
       {isDuke ? (
         <div className="shell">
+          <DukeVideo />
           <figure className="detail-media duke-gallery">
             <div className="detail-media__frame"><DukePreview gallery /></div>
             <figcaption className="duke-caption">

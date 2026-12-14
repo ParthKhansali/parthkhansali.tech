@@ -26,7 +26,7 @@ const entries: EngineeringNote[] = [
     summary:
       "Disconnecting my phone sent my Mac's volume up. That led to Duke Memory for Android and later a native Mac utility. How can an app tell a jump from a deliberate change?",
     published: "2026-12-14T11:11:56+05:30",
-    updated: "2026-12-14T23:50:27+05:30",
+    updated: "2026-12-15T00:22:00+05:30",
     readingTime: "2 min read",
     projectSlug: "duke-memory",
     projectName: "Duke Memory",

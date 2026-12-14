@@ -8524,3 +8524,95 @@ html[data-studio-route="true"] .site-header {
     scroll-snap-align: start;
   }
 }
+
+.duke-video {
+  margin-top: clamp(1.4rem, 3.2vw, 2.2rem);
+}
+
+.duke-video--compact {
+  margin-top: 0;
+  margin-bottom: clamp(1.5rem, 3.4vw, 2.25rem);
+}
+
+.duke-video__stage {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: #0d0e14;
+}
+
+.duke-video__stage img,
+.duke-video__stage iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: cover;
+}
+
+.duke-video__play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.5rem 1.05rem 0.5rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(16, 17, 24, 0.9);
+  color: #f7f6f2;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.52);
+  transition: transform 180ms var(--ease), background-color 180ms var(--ease), border-color 180ms var(--ease);
+}
+
+.duke-video__badge {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: var(--duke-sleeve);
+  color: var(--duke-ink);
+}
+
+.duke-video__meta {
+  color: rgba(247, 246, 242, 0.78);
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+
+.duke-video__play:focus-visible {
+  outline: 3px solid var(--duke-sleeve);
+  outline-offset: 4px;
+}
+
+@media (hover: hover) {
+  .duke-video__play:hover {
+    transform: translate(-50%, -52%) scale(1.03);
+    background: rgba(16, 17, 24, 0.97);
+    border-color: rgba(255, 255, 255, 0.5);
+  }
+}
+
+.duke-video__play:active {
+  transform: translate(-50%, -49%) scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .duke-video__play {
+    transition: none;
+  }
+
+  .duke-video__play:hover,
+  .duke-video__play:active {
+    transform: translate(-50%, -50%);
+  }
+}

@@ -170,7 +170,7 @@ export default function PrivacyPage() {
                   Vercel &amp; Embedded YouTube
                 </h3>
                 <p>
-                  Vercel serves the static export and enforces security headers. Optional YouTube study ambiance scenes use privacy-enhanced `youtube-nocookie.com` embeds only when selected.
+                  Vercel serves the static export and enforces security headers. Optional YouTube study ambiance scenes and click-to-load walkthrough videos use privacy-enhanced `youtube-nocookie.com` embeds only when selected or clicked.
                 </p>
               </div>
             </div>
