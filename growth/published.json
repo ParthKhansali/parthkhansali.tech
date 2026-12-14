@@ -238,6 +238,64 @@
         "mediaOk": true
       },
       "status": "Live HTTP 200 publicly with duke-memory.png landscape vinyl card and links to /projects/duke-memory/ and /notes/duke-memory-volume-jumps/"
+    },
+    {
+      "id": "reddit-droidappshowcase-duke-memory",
+      "platform": "reddit",
+      "url": "https://www.reddit.com/r/droidappshowcase/comments/1yko1p2/stop_bluetooth_volume_spikes_on_android_no_root/",
+      "canonicalUrl": "https://github.com/ParthKhansali/Duke-Memory",
+      "project": "duke-memory",
+      "publishedAt": "2026-12-14T19:49:00+05:30",
+      "verifiedAt": "2026-12-14T19:52:00+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "removed": null,
+        "flair": "Showcase",
+        "botConfirmed": "playscraper-bot GitHub Match Found"
+      },
+      "status": "Live on r/droidappshowcase (Showcase flair, duke-memory.png media, domain-guard compliant GitHub link confirmed by playscraper-bot)"
+    },
+    {
+      "id": "reddit-showyourapp-duke-memory",
+      "platform": "reddit",
+      "url": "https://www.reddit.com/r/ShowYourApp/comments/1yko6o0/built_duke_memory_offline_android_app_that/",
+      "canonicalUrl": "https://www.parthkhansali.tech/projects/duke-memory/",
+      "project": "duke-memory",
+      "publishedAt": "2026-12-14T19:55:00+05:30",
+      "verifiedAt": "2026-12-14T19:56:00+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "removed": null
+      },
+      "status": "Live on r/ShowYourApp with connected UI screenshot and clickable links to /projects/duke-memory/ and GitHub"
+    },
+    {
+      "id": "reddit-androidquestions-help-1ygkvck",
+      "platform": "reddit",
+      "url": "https://www.reddit.com/r/AndroidQuestions/comments/1ygkvck/car_volume_randomly_jumps_to_50100_on_startup/",
+      "commentId": "19u43w411xgmc",
+      "canonicalUrl": "https://www.parthkhansali.tech/projects/duke-memory/",
+      "project": "duke-memory",
+      "publishedAt": "2026-12-14T19:43:00+05:30",
+      "verifiedAt": "2026-12-14T19:56:00+05:30",
+      "status": "Live helpful reply on AVRCP Absolute Volume mismatch with upfront disclosure and Duke Memory links"
+    },
+    {
+      "id": "youtube-duke-memory-showcase",
+      "platform": "youtube",
+      "url": "https://www.youtube.com/watch?v=xhNniG41MUo",
+      "shortUrl": "https://youtu.be/xhNniG41MUo",
+      "canonicalUrl": "https://www.parthkhansali.tech/projects/duke-memory/",
+      "project": "duke-memory",
+      "publishedAt": "2026-12-14T20:09:00+05:30",
+      "verifiedAt": "2026-12-14T20:10:00+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "playabilityStatus": "OK",
+        "oembedVerified": true,
+        "thumbnailHttp": 200
+      },
+      "status": "Live publicly on @Its_Parth (1920x1080 30fps motion-graphics showcase + 1280x720 problem-first custom thumbnail, clickable project/note/GitHub links in description)"
     }
   ]
 }

@@ -66,10 +66,14 @@ Internal operations memory for SEO, AEO, GEO, technical publishing, and organic 
     * `r/macos`: Rule 7 allows promotional posts **ONLY on Saturdays (UTC)** for established GitHub/App Store apps; Rule 8 explicitly bans bots.
     * `r/swift`: Rule V requires `< 5%` self-promotion and active helpful participation.
     * `r/AndroidApps`: Self-promotion and developer app feedback are banned (redirected to `r/droidappshowcase`); direct APK links banned.
+    * `r/droidappshowcase`: Domain-guard restricts non-whitelisted personal domains (`parthkhansali.tech` moderated); `github.com` is approved and verified via `playscraper-bot`, with `Showcase` flair and <= 65 char titles.
+    * `r/ShowYourApp`: Explicitly allows project showcase links (`Links Are Allowed`), `27k+` members.
     * `r/androiddev`: No app promo or tester recruitment; pure technical architecture/problem-solving discussions only (`Demonstrate Effort, Do Not Generate Content`).
-    * `r/opensource`: Allows sharing open-source projects with `Promotional` flair when an OSI-approved license (`Apache-2.0` on Duke Memory) is present and titles are factual.
+    * `r/opensource`: Allows `Promotional` flair for OSI-licensed (`Apache-2.0`) repos, **however AutoModerator enforces a comment/submission karma gate that currently rejects `u/StrongCrazy3986` (`142` comment karma)**; revisit once karma increases.
     * `r/headphones`: Self-promotion disallowed.
     * Always inspect rules via Brave before drafting; disclose authorship transparently; never automate mass posting.
+  * **YouTube (`youtube.com/@Its_Parth` / YouTube Studio)**:
+    * Persistent Brave CDP session authenticated (`UCo1rkgMbeB07fR1_ibqdS1g`). Note YouTube Video Descriptions reject angled brackets (`<`, `>`).
   * **Directories & Hacker News**:
     * **Hacker News (`news.ycombinator.com`)**: Not yet logged in via Brave CDP; keep for genuine engineering/source-code `Show HN` launches once Parth signs in.
     * **IzzyOnDroid / F-Droid**: Strong zero-dependency open-source fit for Duke Memory (pure JDK 21 + SDK 36 `./build.sh`, Apache-2.0, zero tracking).

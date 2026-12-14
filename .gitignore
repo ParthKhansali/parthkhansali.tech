@@ -42,3 +42,6 @@ next-env.d.ts
 
 # local AST cache
 /graphify-out/
+
+# local rendered video binaries (uploaded to YouTube)
+growth/media/*.mp4
