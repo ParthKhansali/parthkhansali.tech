@@ -193,6 +193,7 @@ async function main() {
         await cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
       }
       await sleep(220);
+      await evalJs("await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));");
     };
 
     const saveShot = async (filename) => {
@@ -270,6 +271,78 @@ async function main() {
         );
       }
       await setViewport(1440, 900, false);
+    });
+
+    await test("Default timer controls stay reachable on short phones and tablets", async () => {
+      try {
+        for (const [width, height] of [[320, 568], [320, 640], [360, 640], [375, 667], [768, 1024]]) {
+          await setViewport(width, height, width < 768);
+          const blocked = await evalJs(`
+            const timer = document.querySelector('[data-widget-id="timer"]');
+            const buttons = [...timer.querySelectorAll("button")];
+            return buttons.filter(button => {
+              if (!button.offsetWidth || button.disabled) return false;
+              const box = button.getBoundingClientRect();
+              const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+              return !button.contains(hit);
+            }).map(button => button.innerText || button.ariaLabel);
+          `);
+          assert.deepEqual(blocked, [], `Timer buttons covered at ${width}x${height}: ${blocked}`);
+        }
+      } finally {
+        await setViewport(1440, 900);
+      }
+    });
+
+    await test("Guide text and related links keep usable widths across breakpoints", async () => {
+      try {
+        for (const w of [320, 390, 768, 900, 901, 1024, 1424]) {
+          await setViewport(w, 886, w < 768);
+          const layout = await evalJs(`
+            await document.fonts.ready;
+            const guide = document.querySelector(".pomodoro-guide .shell");
+            const title = guide.querySelector("h1");
+            const label = title.previousElementSibling.getBoundingClientRect();
+            const heading = title.getBoundingClientRect();
+            const lede = guide.querySelector(".lede").getBoundingClientRect();
+            const links = [...guide.querySelectorAll(".trail a")];
+            return {
+              width: guide.clientWidth,
+              stacked: label.bottom <= heading.top && heading.bottom <= lede.top,
+              ledeWidth: lede.width,
+              linkWidths: links.map(link => link.firstElementChild.clientWidth),
+              overflow: guide.scrollWidth > guide.clientWidth + 1,
+            };
+          `);
+          assert.ok(layout.stacked, `Guide heading overlap at ${w}px`);
+          assert.ok(layout.ledeWidth >= Math.min(480, layout.width * 0.9), `Narrow intro at ${w}px`);
+          assert.ok(layout.linkWidths.length > 0 && layout.linkWidths.every(width => width >= layout.width * 0.8),
+            `Squeezed related links at ${w}px`);
+          assert.equal(layout.overflow, false, `Guide overflow at ${w}px`);
+        }
+      } finally {
+        await setViewport(1440, 900);
+      }
+    });
+
+    await test("Space opens a focused guide question without starting the timer", async () => {
+      const summary = ".pomodoro-faq summary";
+      const paused = '[data-widget-id="timer"] button[aria-label="Start timer"]';
+      await evalJs(`document.querySelector('${summary}').focus({preventScroll: true});`);
+      try {
+        for (const type of ["keyDown", "keyUp"]) {
+          await cdp("Input.dispatchKeyEvent", { type, key: " ", code: "Space", windowsVirtualKeyCode: 32 });
+        }
+        assert.ok(await evalJs(`return document.querySelector('${summary}').parentElement.open;`));
+        assert.ok(await evalJs(`return Boolean(document.querySelector('${paused}'));`));
+      } finally {
+        await evalJs(`
+          const question = document.querySelector('${summary}');
+          question.parentElement.open = false;
+          question.blur();
+          window.scrollTo({top: 0, behavior: "instant"});
+        `);
+      }
     });
 
     await test("E2E Brave sidebar simulation + borderless/native fullscreen preserve exact widget centering (<= 1.5px)", async () => {

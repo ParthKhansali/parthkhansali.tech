@@ -8028,11 +8028,44 @@ html[data-studio-route="true"] .site-header {
   padding: clamp(3rem, 6vw, 4.75rem) 0 clamp(2.5rem, 5vw, 4rem);
 }
 
+.pomodoro-guide__intro {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pomodoro-guide__intro .lede {
+  text-wrap: pretty;
+}
+
+.pomodoro-guide__label {
+  color: var(--accent);
+}
+
+.pomodoro-guide__intro h1 {
+  max-width: 36ch;
+  font-size: clamp(1.65rem, 3.2vw, 2.5rem);
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+}
+
 .pomodoro-guide__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 1rem;
   margin-top: 1.75rem;
+}
+
+@media (min-width: 36rem) {
+  .pomodoro-guide__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 68rem) {
+  .pomodoro-guide__grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 .pomodoro-guide__card {
@@ -8055,6 +8088,42 @@ html[data-studio-route="true"] .site-header {
   line-height: 1.6;
 }
 
+/* The guide links and leaderboard have two cells, unlike the project archive. */
+.pomodoro-guide .trail-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.pomodoro-guide .trail {
+  margin-top: 2.25rem;
+}
+
+.pomodoro-guide .trail-row__what {
+  margin-top: 0.25rem;
+}
+
+.pomodoro-guide a.trail-row:is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+
+.pomodoro-guide__community {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  margin-top: 2.5rem;
+  overflow-wrap: anywhere;
+}
+
+.pomodoro-guide__community .pill {
+  white-space: normal;
+}
+
+.pomodoro-guide__community .support-food-card {
+  margin-top: 0;
+}
+
 .pomodoro-faq {
   margin-top: 2.5rem;
   display: grid;
@@ -8065,18 +8134,24 @@ html[data-studio-route="true"] .site-header {
   border-radius: var(--radius-sm);
   border: 1px solid var(--line);
   background: var(--card);
-  padding: 1rem 1.2rem;
 }
 
 .pomodoro-faq__item summary {
+  padding: 1rem 1.2rem;
+  border-radius: inherit;
   cursor: pointer;
   font-weight: 700;
   font-size: 0.95rem;
   color: var(--ink);
 }
 
+.pomodoro-faq__item summary::marker {
+  color: var(--accent);
+}
+
 .pomodoro-faq__item p {
-  margin-top: 0.65rem;
+  max-width: 76ch;
+  padding: 0 1.2rem 1rem;
   font-size: 0.9rem;
   color: var(--ink-2);
   line-height: 1.65;

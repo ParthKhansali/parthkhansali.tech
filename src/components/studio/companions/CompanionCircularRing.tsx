@@ -141,7 +141,7 @@ export function CompanionCircularRing({
           <CompanionScene
             companionId={companionId}
             state={companionState}
-            size={46}
+            size={Math.min(46, Math.round(sizePx * 0.2))}
             customUrl={customCompanionUrl}
             facing={facing}
             spritePose={clamped > 0 && companionState === "focus" ? "walk" : undefined}
@@ -149,7 +149,9 @@ export function CompanionCircularRing({
         </div>
       )}
 
-      <div className="pointer-events-auto absolute inset-7 flex flex-col items-center justify-center text-center">
+      <div
+        className={`pointer-events-auto absolute flex flex-col items-center justify-center text-center ${sizePx < 192 ? "inset-0" : "inset-7"}`}
+      >
         {children}
       </div>
     </div>

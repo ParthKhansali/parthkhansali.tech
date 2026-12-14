@@ -175,7 +175,7 @@ export function TimerWidget({
         <div className="flex flex-col items-center gap-1.5">
           <nav
             aria-label="Timer modes"
-            className="studio-text-shadow flex flex-wrap items-center justify-center gap-4 text-[11px] font-semibold tracking-[0.14em] uppercase"
+            className="studio-text-shadow flex flex-wrap items-center justify-center gap-1 min-[360px]:gap-4 text-[11px] font-semibold tracking-[0.14em] uppercase"
           >
             {(
               [
@@ -467,7 +467,8 @@ export function TimerWidget({
             {formattedString}
           </div>
 
-          {timerSettings.mode === "flowtime" && phase === "focus" && (
+          {/* On small rings the break button already shows the earned minutes. */}
+          {timerSettings.mode === "flowtime" && phase === "focus" && (filmMode || ringSize >= 192) && (
             <span className="mt-1 text-[11px] opacity-85">
               Earned break:{" "}
               <strong className="text-[var(--st-secondary)]">

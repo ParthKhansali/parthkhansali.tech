@@ -54,23 +54,50 @@ export function resolveMobileFallbackBox(
 ): { x: number; y: number; width: number; height: number; visible: boolean } {
   const safeW = Math.max(280, stage.width);
   const maxCardW = Math.max(220, safeW - 24);
-  const shortScreen = stage.height < 640;
+  // Timer height excludes the style and study log buttons below the ring.
+  const controls = 56;
+  const dock = 64;
+  const quoteHeight = 54;
+  const compactHeader = 144;
+  const minTimer = 282; // 144px for three controls in a row plus 138px of timer chrome
+  const quoteTop = stage.height - dock - quoteHeight;
+  const fitsQuote = quoteTop >= compactHeader + minTimer + controls;
+  const timerLimit = fitsQuote ? quoteTop : stage.height - dock;
+  const timerHeight = Math.max(minTimer, Math.min(
+    370, Math.round(stage.height * 0.47), timerLimit - compactHeader - controls
+  ));
+  const timerTop = Math.min(
+    stage.height * 0.56 - timerHeight / 2,
+    timerLimit - timerHeight - controls
+  );
+
   if (widget.kind === "timer" && widget.id === "timer") {
-    const w = Math.min(420, maxCardW);
-    const h = Math.min(370, Math.max(230, Math.round(stage.height * (shortScreen ? 0.44 : 0.47))));
-    return { x: 0.5, y: shortScreen ? 0.49 : 0.56, width: w, height: h, visible: widget.visible };
+    return {
+      x: 0.5, y: (timerTop + timerHeight / 2) / stage.height,
+      width: Math.min(420, maxCardW), height: timerHeight, visible: widget.visible,
+    };
   }
-  if (widget.kind === "clock" && widget.id === "clock-primary") {
-    const w = Math.min(220, maxCardW);
-    return { x: 0.5, y: shortScreen ? 0.13 : 0.21, width: w, height: 74, visible: widget.visible };
-  }
-  if (widget.kind === "battery") {
-    const w = Math.min(240, maxCardW);
-    return { x: 0.5, y: shortScreen ? 0.215 : 0.305, width: w, height: 54, visible: widget.visible };
+  const clock = widget.kind === "clock" && widget.id === "clock-primary";
+  if (clock || widget.kind === "battery") {
+    // In one row, the taller clock can rise to the right of the back button.
+    const sideBySide = timerTop < 192;
+    const height = clock ? 74 : 54;
+    const top = sideBySide
+      ? Math.max(clock ? 4 : 44, timerTop - 100)
+      : timerTop - (clock ? 168 : 62);
+    return {
+      x: sideBySide ? (clock ? 0.75 : 0.25) : 0.5,
+      y: (top + height / 2) / stage.height,
+      width: Math.min(clock ? 220 : 240, sideBySide ? safeW / 2 - 16 : maxCardW),
+      height, visible: widget.visible,
+    };
   }
   if (widget.kind === "quote" && widget.id === "quote") {
-    const w = Math.min(340, maxCardW);
-    return { x: 0.5, y: shortScreen ? 0.84 : 0.85, width: w, height: 64, visible: widget.visible };
+    return {
+      x: 0.5, y: (quoteTop + quoteHeight / 2) / stage.height,
+      width: Math.min(340, maxCardW), height: quoteHeight,
+      visible: widget.visible && fitsQuote,
+    };
   }
   const scaledW = Math.min(widget.width, maxCardW);
   const scaledH = Math.min(widget.height, Math.max(90, stage.height - 120));
@@ -103,8 +130,18 @@ export function resolveActiveGeometry(
     }
     return resolveMobileFallbackBox(widget, stage);
   }
+  // Keep the initial side widgets on screen on tablets. Reserve space for the
+  // back button next to the clock and never rewrite saved coordinates.
+  let x = widget.x;
+  if (widget.id === "quote" && x === 0.815 && widget.width === 390) {
+    x = Math.min(x, 1 - (widget.width / 2 + 12) / stage.width);
+  } else if (widget.id === "clock-primary" && x === 0.138 && widget.width === 240) {
+    x = Math.max(x, (widget.width / 2 + 64) / stage.width);
+  } else if (widget.id === "battery" && x === 0.138 && widget.width === 260) {
+    x = Math.max(x, (widget.width / 2 + 12) / stage.width);
+  }
   return {
-    x: widget.x,
+    x,
     y: widget.y,
     width: widget.width,
     height: widget.height,

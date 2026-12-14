@@ -84,7 +84,7 @@ export function PomodoroCommunitySection() {
   const visibleLeaders = user ? leaders : [];
 
   return (
-    <div style={{ marginTop: "2.5rem", display: "grid", gap: "1.5rem" }}>
+    <div className="pomodoro-guide__community">
       <div className="card" style={{ padding: "clamp(1.2rem, 3vw, 1.75rem)" }}>
         <div
           style={{
@@ -96,7 +96,7 @@ export function PomodoroCommunitySection() {
           }}
         >
           <div>
-            <span className="eyebrow">02 / COMMUNITY BOARD</span>
+            <span className="label pomodoro-guide__label">02 / Community board</span>
             <h2 style={{ marginTop: "0.35rem", fontSize: "1.25rem" }}>
               Focus leaderboard and community totals
             </h2>

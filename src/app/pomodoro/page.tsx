@@ -63,9 +63,9 @@ export default function PomodoroPage() {
         aria-labelledby="pomodoro-guide-title"
       >
         <div className="shell">
-          <div className="section-head">
-            <span className="eyebrow">01 / WORKSPACE GUIDE</span>
-            <h1 id="pomodoro-guide-title" className="page-title">
+          <header className="pomodoro-guide__intro">
+            <span className="label pomodoro-guide__label">01 / Workspace guide</span>
+            <h1 id="pomodoro-guide-title">
               Study Studio: Free Customizable Online Pomodoro, Flowtime &amp; 24h Study Timer
             </h1>
             <p className="lede">
@@ -73,7 +73,7 @@ export default function PomodoroPage() {
               background and mix rain or brown noise while you work. Sign in if
               you want your study history on another device.
             </p>
-          </div>
+          </header>
 
           <h2 className="visually-hidden">Focus timer modes</h2>
           <div className="pomodoro-guide__grid">
@@ -97,36 +97,36 @@ export default function PomodoroPage() {
 
           <PomodoroCommunitySection />
 
-          <div className="trail" style={{ marginTop: "2.25rem" }}>
-            <Link className="trail-row" href="/notes/pomodoro-vs-flowtime-vs-24h-marathon/">
+          <nav className="trail" aria-label="Related reading and projects">
+            <Link className="trail-row trail-row--link" href="/notes/pomodoro-vs-flowtime-vs-24h-marathon/">
               <div>
-                <h3>Pomodoro vs. Flowtime vs. 24-Hour Marathon</h3>
-                <p>When to set a deadline and when to let the clock run</p>
+                <h3 className="trail-row__name">Pomodoro vs. Flowtime vs. 24-Hour Marathon</h3>
+                <p className="trail-row__what">When to set a deadline and when to let the clock run</p>
               </div>
               <span aria-hidden="true">→</span>
             </Link>
-            <Link className="trail-row" href="/notes/study-studio-zero-server-architecture/">
+            <Link className="trail-row trail-row--link" href="/notes/study-studio-zero-server-architecture/">
               <div>
-                <h3>What Study Studio keeps in your browser</h3>
-                <p>How timers recover and what syncs when you sign in</p>
+                <h3 className="trail-row__name">What Study Studio keeps in your browser</h3>
+                <p className="trail-row__what">How timers recover and what syncs when you sign in</p>
               </div>
               <span aria-hidden="true">→</span>
             </Link>
-            <Link className="trail-row" href="/projects/study-studio/">
+            <Link className="trail-row trail-row--link" href="/projects/study-studio/">
               <div>
-                <h3>Read the Study Studio Case Study</h3>
-                <p>How the workspace handles two devices editing the same study log</p>
+                <h3 className="trail-row__name">Read the Study Studio Case Study</h3>
+                <p className="trail-row__what">How the workspace handles two devices editing the same study log</p>
               </div>
               <span aria-hidden="true">→</span>
             </Link>
-            <Link className="trail-row" href="/projects/">
+            <Link className="trail-row trail-row--link" href="/projects/">
               <div>
-                <h3>Explore all software projects</h3>
-                <p>{projects.filter((project) => project.slug !== "study-studio").map((project) => project.name).join(", ")}</p>
+                <h3 className="trail-row__name">Explore all software projects</h3>
+                <p className="trail-row__what">{projects.filter((project) => project.slug !== "study-studio").map((project) => project.name).join(", ")}</p>
               </div>
               <span aria-hidden="true">→</span>
             </Link>
-          </div>
+          </nav>
         </div>
       </section>
     </>

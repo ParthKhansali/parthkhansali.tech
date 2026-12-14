@@ -313,6 +313,44 @@ try {
     assert.ok(res.spacingGuides.some((sg) => sg.axis === "x" && sg.gapPx === 60));
   });
 
+  test("default mobile quote leaves space for wrapped timer controls and dock", () => {
+    const widget = (id) => presets.DEFAULT_WIDGETS.find((w) => w.id === id);
+    for (const [width, height] of [
+      [320, 520], [320, 568], [320, 640], [360, 640], [375, 667], [360, 800], [390, 844], [430, 932],
+    ]) {
+      const stage = { width, height };
+      const box = (id) => canvasCoords.normalizedCenterToPixels(widget(id), stage);
+      const timer = box("timer");
+      const quote = box("quote");
+      assert.equal(quote.visible, height >= 640);
+      const controlsBottom = timer.bottom + 48;
+      assert.ok(controlsBottom <= (quote.visible ? quote.top : height - 64));
+      if (quote.visible) assert.ok(quote.bottom <= height - 64);
+      for (const id of ["battery", "clock-primary"]) {
+        assert.ok(box(id).bottom <= timer.top);
+      }
+    }
+  });
+
+  test("stock widgets fit tablet widths without overriding saved placements", () => {
+    const quote = presets.DEFAULT_WIDGETS.find((w) => w.id === "quote");
+    for (const width of [768, 834, 1024, 1424]) {
+      const stage = { width, height: 1024 };
+      const box = canvasCoords.normalizedCenterToPixels(quote, stage);
+      assert.ok(box.right <= width - 12);
+      for (const id of ["clock-primary", "battery"]) {
+        const widget = presets.DEFAULT_WIDGETS.find((w) => w.id === id);
+        assert.ok(canvasCoords.normalizedCenterToPixels(widget, stage).left >= 11.99);
+      }
+      if (width === 1424) assert.equal(box.centerX, quote.x * width);
+      const custom = canvasCoords.normalizedCenterToPixels({ ...quote, x: 0.86 }, stage);
+      assert.equal(custom.centerX, 0.86 * width);
+    }
+    const mobile = { x: 0.4, y: 0.3, width: 200, height: 60, visible: true };
+    const stage = { width: 320, height: 568 };
+    assert.deepEqual(canvasCoords.resolveActiveGeometry({ ...quote, mobile }, stage), mobile);
+  });
+
   test("desktop coordinates stay untouched during mobile fallback and mobile customization", () => {
     const desktopWidget = {
       id: "timer",

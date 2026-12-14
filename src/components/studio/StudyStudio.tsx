@@ -13,7 +13,7 @@ import {
 import { AccountLeaderboardDialog } from "@/components/studio/AccountLeaderboardDialog";
 import { ActiveRecallModal } from "@/components/studio/ActiveRecallModal";
 import { BackgroundLayer } from "@/components/studio/BackgroundLayer";
-import { CanvasStage } from "@/components/studio/CanvasStage";
+import { CanvasStage, isStudioShortcut } from "@/components/studio/CanvasStage";
 import { CompanionScene } from "@/components/studio/companions/CompanionScene";
 import { RoamingCompanions } from "@/components/studio/companions/RoamingCompanions";
 import { StudioPipController } from "@/components/studio/PipController";
@@ -233,17 +233,12 @@ export function StudyStudio() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isEditing =
-        target?.tagName === "INPUT" ||
-        target?.tagName === "TEXTAREA" ||
-        target?.tagName === "SELECT" ||
-        target?.isContentEditable;
+      // CanvasStage owns layout undo/redo. Leave other modified keys to the browser.
+      if (e.metaKey || e.ctrlKey || e.altKey || !isStudioShortcut(e)) return;
       const externalDialogOpen = Boolean(
         document.querySelector("dialog[open], .awrs-modal-overlay, [role='dialog'][aria-modal='true']")
       );
       if (
-        isEditing ||
         customizerOpen ||
         scienceOpen ||
         shortcutsOpen ||
@@ -257,21 +252,17 @@ export function StudyStudio() {
 
       if (e.code === "Space") {
         e.preventDefault();
-        store.toggleRunning();
+        if (!e.repeat) store.toggleRunning();
       } else if (e.key === "h" || e.key === "H") {
         store.setFilmMode((f) => !f);
-      } else if ((e.key === "f" || e.key === "F") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      } else if (e.key === "f" || e.key === "F") {
         e.preventDefault();
         if (e.shiftKey) {
           store.setFilmMode(true);
         }
         void toggleFullscreen();
-      } else if ((e.key === "e" || e.key === "E") && !e.metaKey && !e.ctrlKey) {
+      } else if (e.key === "e" || e.key === "E") {
         setArrangeMode((a) => !a);
-      } else if ((e.metaKey || e.ctrlKey) && (e.key === "z" || e.key === "Z") && arrangeMode) {
-        e.preventDefault();
-        if (e.shiftKey) store.redoLayout();
-        else store.undoLayout();
       } else if (e.key === "r" || e.key === "R") {
         store.resetTimer();
       } else if (e.key === "m" || e.key === "M") {
@@ -285,7 +276,6 @@ export function StudyStudio() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
-    arrangeMode,
     customizerOpen,
     scienceOpen,
     shortcutsOpen,

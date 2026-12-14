@@ -550,7 +550,7 @@ export function StudioDock({
               size={22}
               customUrl={customCompanionUrl}
             />
-            <span className="studio-digit hidden text-[11px] sm:inline">
+            <span className="studio-digit hidden text-[11px] whitespace-nowrap min-[860px]:inline">
               {todayHoursLabel}
             </span>
           </button>
@@ -568,7 +568,7 @@ export function StudioDock({
             }`}
           >
             <PawIcon active={storyMenuOpen} className="h-3.5 w-3.5" />
-            <span>Pet Feed</span>
+            <span className="hidden whitespace-nowrap min-[860px]:inline">Pet Feed</span>
           </button>
 
           <button
@@ -580,7 +580,7 @@ export function StudioDock({
             className="hidden h-8 items-center gap-1.5 rounded-xl px-2.5 text-[11px] font-medium opacity-85 transition-colors hover:bg-white/12 hover:opacity-100 disabled:opacity-40 sm:inline-flex"
           >
             <BallIcon className="h-3.5 w-3.5" />
-            <span>Toss Ball</span>
+            <span className="hidden whitespace-nowrap min-[860px]:inline">Toss Ball</span>
           </button>
 
           <button
@@ -662,7 +662,7 @@ export function StudioDock({
             className="inline-flex h-8 items-center gap-1.5 rounded-xl px-2 text-[11px] font-medium opacity-90 transition-colors hover:bg-white/12 hover:opacity-100"
           >
             <TrophyIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />
-            <span className="hidden sm:inline">
+            <span className="hidden max-w-24 truncate min-[860px]:inline">
               {user ? user.displayName.split(" ")[0] : "Board"}
             </span>
           </button>

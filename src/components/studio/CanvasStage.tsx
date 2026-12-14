@@ -18,6 +18,20 @@ import {
 import type { AlignmentGuide, SpacingGuide } from "@/lib/studio/snappingEngine";
 import type { SizePreset, WidgetAppearance, WidgetLayoutItem } from "@/types/studio";
 
+// A browser can keep focus on the body or a timer button after the user
+// scrolls to the guide. Don't intercept guide controls or page scrolling.
+export function isStudioShortcut(event: KeyboardEvent): boolean {
+  const target = event.target;
+  if (event.defaultPrevented || event.isComposing || !(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target.closest("input, textarea, select")) return false;
+  if (target !== document.body && target !== document.documentElement && !target.closest(".studio-root")) {
+    return false;
+  }
+  if (event.code === "Space" && target.closest("button, summary, a[href], [role=button]")) return false;
+  const canvas = document.getElementById("studio-canvas");
+  return Boolean(canvas && canvas.getBoundingClientRect().bottom > 0);
+}
+
 interface CanvasStageProps {
   widgets: WidgetLayoutItem[];
   filmMode: boolean;
@@ -164,13 +178,8 @@ export function CanvasStage({
   useEffect(() => {
     if (!arrangeMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const isEditing =
-        target?.tagName === "INPUT" ||
-        target?.tagName === "TEXTAREA" ||
-        target?.tagName === "SELECT" ||
-        target?.isContentEditable;
-      if (isEditing) return;
+      if (e.key !== "Escape" && !((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z")) return;
+      if (!isStudioShortcut(e)) return;
 
       if (e.key === "Escape") {
         if (addOpen) {
@@ -180,7 +189,7 @@ export function CanvasStage({
         } else {
           onExitArrange();
         }
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+      } else {
         e.preventDefault();
         if (e.shiftKey) onRedo();
         else onUndo();
