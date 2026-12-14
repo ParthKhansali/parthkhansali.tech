@@ -98,14 +98,14 @@ export function PomodoroCommunitySection() {
           <div>
             <span className="eyebrow">02 / COMMUNITY BOARD</span>
             <h2 style={{ marginTop: "0.35rem", fontSize: "1.25rem" }}>
-              Focus Leaderboard &amp; Live Usage
+              Focus leaderboard and community totals
             </h2>
             <p className="body-copy" style={{ marginTop: "0.4rem", fontSize: "0.9rem" }}>
               {stats.uniqueUsers} registered learners · {stats.totalSessions} sessions logged ·{" "}
               {(stats.totalMinutes / 60).toFixed(1)}h self-reported focus.
             </p>
             <p className="card-meta" style={{ marginTop: "0.25rem", fontSize: "0.78rem" }}>
-              Rankings are opt-in by default and reflect self-reported timer sessions (capped at 24h/day), not proctored proof of study.
+              Sharing is off until you choose to join. Rankings use self-reported timer sessions, capped at 24 hours per day.
             </p>
           </div>
 
@@ -128,7 +128,7 @@ export function PomodoroCommunitySection() {
                 onClick={() => void handleLogin()}
                 className="btn btn--primary btn--small"
               >
-                {busy ? "Signing in..." : "Sign in with Google to Unlock"}
+                {busy ? "Signing in..." : "Sign in with Google"}
               </button>
             )}
           </div>
@@ -221,7 +221,7 @@ export function PomodoroCommunitySection() {
           </>
         ) : (
           <p className="card-meta" style={{ marginTop: "0.9rem" }}>
-            Sign in with Google to unlock rankings, sync your studio workspace across devices, and post completed focus sessions.
+            Sign in to view the rankings and sync your workspace. You can keep your own sessions private.
           </p>
         )}
       </div>

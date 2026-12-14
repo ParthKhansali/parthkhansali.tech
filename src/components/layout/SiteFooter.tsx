@@ -11,6 +11,7 @@ const columns = [
     links: [
       { label: "Home", href: "/" },
       { label: "Work", href: "/projects/" },
+      { label: "Notes", href: "/notes/" },
       { label: "Resume", href: "/resume/" },
       { label: "Lounge", href: "/lounge/" },
       { label: "Pomodoro", href: "/pomodoro/" },
@@ -85,8 +86,8 @@ export default function SiteFooter() {
               <a className="footer-link" href={`mailto:${siteConfig.email}`}>
                 {siteConfig.email}
               </a>
-              <Link className="footer-link" href="/resume/">
-                Resume (updating soon)
+              <Link className="footer-link" href="/#leadership">
+                Model UN and outreach
               </Link>
               <GPaySupportTrigger label="Buy me some food" className="footer-link" />
               <a className="footer-link" href="#main">

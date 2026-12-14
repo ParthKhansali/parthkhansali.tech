@@ -1,29 +1,33 @@
-/**
- * Single source of truth for portfolio storytelling, skills, workbench status,
- * bug museum notes, consolidated leadership/recognition, and personal facets.
- *
- * Optional personal entries stay typed and guarded so no invented cat names,
- * photos, or unconfirmed hobbies ever appear on the public site.
- */
+import { duke } from "@/data/duke";
+import { getProject, projects, type ProjectLink } from "@/data/projects";
+import { outreach, siteConfig } from "@/data/site";
+
+// Reuse project names on the home page and resume. Catch renamed or missing
+// destinations during the static build instead of publishing dead links.
+function projectLink(slug: string): ProjectLink {
+  const project = getProject(slug);
+  if (!project) throw new Error(`Unknown portfolio project: ${slug}`);
+  return { label: project.name, href: `/projects/${project.slug}/` };
+}
 
 export interface JourneyBeat {
   period: string;
   title: string;
   summary: string;
-  link?: { label: string; href: string };
+  link: ProjectLink;
 }
 
 export interface SkillGroup {
   area: string;
   items: string[];
-  usedIn: { label: string; href: string }[];
+  usedIn: ProjectLink[];
 }
 
 export interface WorkbenchItem {
   label: string;
   title: string;
   detail: string;
-  href?: string;
+  links: ProjectLink[];
 }
 
 export interface BugMuseumItem {
@@ -33,138 +37,158 @@ export interface BugMuseumItem {
   href: string;
 }
 
-export interface RecognitionItem {
-  title: string;
-  org: string;
-  period: string;
-  detail: string;
-  kind: "Leadership" | "MUN" | "Hackathon";
-}
-
 export interface OffDutyFacet {
   id: string;
   label: string;
   detail: string;
   href?: string;
-  /** Optional personal specifics to fill in later; null stays hidden gracefully. */
-  optionalDetail?: string | null;
 }
 
 export const heroContent = {
-  tagline: "I build software that makes complicated things feel simple.",
-  proofLine:
-    "Developer of GEHU Connect (~1,000 campus users) and Netwich for macOS, based in Dehradun.",
+  tagline: "I built GEHU Connect for the campus where I study. Around 1,000 students use it.",
+  proofLine: "I also built Duke Memory for Android and Netwich for macOS.",
 } as const;
 
 export const journeyBeats: JourneyBeat[] = [
   {
-    period: "Early curiosity",
-    title: "Taking things apart to see why they broke",
-    summary:
-      "Started with web scripts and small UI builds in Dehradun, driven more by fixing annoying daily friction than chasing tutorial clones.",
-  },
-  {
     period: "2024",
-    title: "B.Tech CSE at GEHU & MUN Club",
+    title: "Starting at Graphic Era",
     summary:
-      "Joined Graphic Era Hill University for Computer Science and stepped in as Director General of the university Model UN Club.",
+      "I started my computer science degree in Dehradun and took on the Director General role at the university's Model UN club.",
+    link: { label: "Model UN and outreach", href: "/#leadership" },
   },
   {
     period: "2025 to 2026",
-    title: "GEHU Connect (~1,000 students) & Hackathons",
+    title: "A campus app for classmates",
     summary:
-      "Shipped the campus platform in React Native, Java Spring Boot, and Cloudflare R2 while testing rapid scopes across hackathons (TBI Best Pitch, Hackaholic 4th).",
-    link: { label: "Read case study", href: "/projects/gehu-connect/" },
+      "Notes, housing leads and announcements kept getting buried in group chats. GEHU Connect brought them together on one campus feed.",
+    link: { label: "How GEHU Connect works", href: "/projects/gehu-connect/" },
   },
   {
     period: "2026",
-    title: "Native macOS networking & simulations",
+    title: "Two connections on one Mac",
     summary:
-      "Built Netwich in Swift 6 using local SOCKS5 + IP_BOUND_IF, alongside in-progress geospatial and optical simulation tools (ARANYA, ORVESS-PAT, MeghaVyuha).",
-    link: { label: "Browse all projects", href: "/projects/" },
+      "My Mac could use Wi-Fi and USB tethering. I built Netwich in Swift to share the work of a large download across both.",
+    link: { label: "Inside Netwich", href: "/projects/netwich/" },
+  },
+  {
+    period: "December 2026",
+    title: "A jump from 19% to 88%",
+    summary:
+      "Disconnecting my phone from a shared headset sent my Mac's volume up. After fixing it on the laptop, I built Duke Memory for Android.",
+    link: { label: "Explore Duke Memory", href: "/projects/duke-memory/" },
   },
 ];
 
 export const skillGroups: SkillGroup[] = [
   {
-    area: "Mobile & Frontend",
-    items: ["React Native", "Expo", "TypeScript", "JavaScript", "Next.js", "React"],
-    usedIn: [
-      { label: "GEHU Connect", href: "/projects/gehu-connect/" },
-      { label: "Study Studio", href: "/projects/study-studio/" },
-      { label: "Meghavyuha", href: "/projects/meghavyuha/" },
-    ],
+    area: "Cross-platform mobile",
+    items: ["React Native", "Expo", "TypeScript", "RTK Query", "FlashList"],
+    usedIn: [projectLink("gehu-connect")],
   },
   {
-    area: "Backend & Cloud Storage",
-    items: ["Java", "Spring Boot", "REST APIs", "WebSockets (STOMP)", "PostgreSQL / MySQL", "Redis", "Cloudflare R2", "AWS SDK"],
-    usedIn: [{ label: "GEHU Connect", href: "/projects/gehu-connect/" }],
+    area: "Native Android",
+    items: ["Java", "Android SDK", "AudioManager", "Bluetooth A2DP", "Canvas", "GitHub Actions"],
+    usedIn: [projectLink("duke-memory")],
   },
   {
-    area: "Systems & Native macOS",
-    items: ["Swift 6", "SwiftUI", "POSIX Sockets", "SOCKS5", "IP_BOUND_IF"],
-    usedIn: [{ label: "Netwich", href: "/projects/netwich/" }],
+    area: "macOS & networking",
+    items: ["Swift 6", "SwiftUI", "POSIX sockets", "SOCKS5", "IP_BOUND_IF"],
+    usedIn: [projectLink("netwich")],
   },
   {
-    area: "Simulation, GIS & Scientific",
-    items: ["Python", "NumPy & SciPy", "OpenCV", "PySide6", "CesiumJS", "MongoDB"],
-    usedIn: [
-      { label: "ORVESS-PAT", href: "/projects/orvess-pat/" },
-      { label: "ARANYA", href: "/projects/aranya/" },
-    ],
+    area: "Backend & cloud storage",
+    items: ["Java", "Spring Boot", "REST APIs", "WebSockets", "PostgreSQL", "Redis", "Cloudflare R2", "AWS SDK"],
+    usedIn: [projectLink("gehu-connect")],
   },
   {
-    area: "Tooling & Craft",
-    items: ["Git & GitHub", "Figma", "Postman", "Linux / Unix", "Tailwind CSS"],
-    usedIn: [{ label: "Resume & full stack", href: "/resume/" }],
+    area: "Web apps & browser APIs",
+    items: ["Next.js", "React", "TypeScript", "Tailwind CSS", "IndexedDB", "Web Audio", "Firestore"],
+    usedIn: [projectLink("study-studio"), projectLink("meghavyuha")],
+  },
+  {
+    area: "Simulation & maps",
+    items: ["Python", "NumPy", "SciPy", "OpenCV", "PySide6", "CesiumJS", "deck.gl", "MapLibre GL"],
+    usedIn: [projectLink("aranya"), projectLink("orvess-pat"), projectLink("meghavyuha")],
   },
 ];
 
 export const workbenchItems: WorkbenchItem[] = [
   {
-    label: "SHIPPING & MAINTAINING",
-    title: "GEHU Connect campus reliability",
+    label: `Android · v${duke.version}`,
+    title: "Duke Memory",
     detail:
-      "Tightening upload retries, API caching, and low-connectivity UX for roughly a thousand GEHU students.",
-    href: "/projects/gehu-connect/",
+      "I can now save a second headset without disconnecting the first. Drag the waveform or press a volume key and the record turns with it.",
+    links: [{ label: "Get Duke Memory", href: "/projects/duke-memory/" }],
   },
   {
-    label: "ITERATING (IN PROGRESS)",
-    title: "ARANYA, ORVESS-PAT & MeghaVyuha",
+    label: "Campus app",
+    title: "GEHU Connect on patchy Wi-Fi",
     detail:
-      "Refining geospatial risk layers, sub-pixel optical tracking filters, and regime-aware monsoon forecast verification.",
-    href: "/projects/",
+      "I'm working on how the app recovers when a student opens a feed or retries an upload in a hostel with a weak signal.",
+    links: [{ label: "Read the campus case study", href: "/projects/gehu-connect/" }],
   },
   {
-    label: "EXPLORING NEXT",
-    title: "Swift concurrency & POSIX internals",
+    label: "macOS",
+    title: "Sharing downloads across networks",
     detail:
-      "Cleaning up multi-interface socket scheduling and macOS networking ergonomics learned from shipping Netwich.",
-    href: "/notes/netwich-socket-pitfalls/",
+      "Netwich can send different parts of a download over different links. I'm looking at how the scheduler responds when one connection slows down.",
+    links: [{ label: "How Netwich divides the work", href: "/notes/bond-wifi-ethernet-usb-tethering-macos-ip-bound-if/" }],
+  },
+  {
+    label: "Web",
+    title: "Study Studio between devices",
+    detail:
+      "I can pick up my tasks and study history on another device. A running timer stays on the device where I started it, and my wallpapers stay in that browser.",
+    links: [
+      { label: "Try the timer", href: "/pomodoro/" },
+      { label: "Study Studio", href: "/projects/study-studio/" },
+    ],
+  },
+  {
+    label: "Research prototypes",
+    title: "Maps, optical tracking and monsoon forecasts",
+    detail:
+      "I'm exploring wildlife corridors in Uttarakhand, testing how fog affects a simulated tracker and comparing rainfall forecasts with historical data.",
+    links: projects.filter(({ tier }) => tier === "ongoing").map(({ slug }) => projectLink(slug)),
   },
 ];
 
 export const bugMuseumItems: BugMuseumItem[] = [
   {
-    project: "Netwich",
-    title: "15-second idle poll killed live SSH & WebSockets",
+    project: "Duke Memory",
+    title: "The volume reading looked wrong",
     detail:
-      "A socket poll timeout in LocalProxyServer was treated like EOF, silently cutting idle tunnels until keepalive and shutdown states were separated.",
-    href: "/notes/netwich-socket-pitfalls/",
+      "Duke kept showing the saved headphone level after audio switched to the phone speaker. The big number now follows Android's current output. The saved level stays beside the headset.",
+    href: "/notes/duke-memory-volume-jumps/",
   },
   {
     project: "GEHU Connect",
-    title: "Hostel Wi-Fi bursts choked server memory during uploads",
+    title: "Slow uploads held up other requests",
     detail:
-      "Moving attachments off Spring Boot to presigned Cloudflare R2 PUT URLs (max 3 concurrent) plus Caffeine/Redis cache locks fixed request stalls.",
+      "Large attachments tied up Spring Boot workers. Now the phone uploads up to three files at a time directly to Cloudflare R2 using short-lived links.",
     href: "/notes/gehu-connect-r2-and-layered-cache/",
   },
   {
-    project: "ORVESS-PAT",
-    title: "Shared Perceptor masked why classical trackers failed in fog",
+    project: "Netwich",
+    title: "SSH dropped after 15 quiet seconds",
     detail:
-      "Both trackers read one global search ROI until isolating the baseline tracker exposed exactly where fixed-R Kalman filters lose lock.",
-    href: "/projects/orvess-pat/",
+      "The proxy mistook a pause in traffic for a closed socket. I separated the two cases so idle SSH sessions and WebSockets could stay open.",
+    href: "/notes/netwich-socket-pitfalls/",
+  },
+  {
+    project: "Study Studio",
+    title: "A hidden tab can lose time",
+    detail:
+      "Browsers slow down callbacks in background tabs. Study Studio uses timestamps to calculate how much time has passed when you return to the timer.",
+    href: "/notes/study-studio-zero-server-architecture/",
+  },
+  {
+    project: "ORVESS-PAT",
+    title: "Two trackers got suspiciously similar results",
+    detail:
+      "Both trackers were looking through the same search window. Once each had its own, I could see when the baseline lost sight of the beacon in simulated fog.",
+    href: "/notes/orvess-pat-degraded-visibility-tracking/",
   },
 ];
 
@@ -174,85 +198,52 @@ export const leadershipTimeline = [
     org: "Graphic Era MUN Club",
     period: "2024 to present",
     detail:
-      "Leads the university Model United Nations club: two-day conference planning, delegate logistics, committee ops, and outreach workshops across 15+ schools in Dehradun.",
-    tags: ["Leadership", "Conference ops", "15+ schools"],
-    tone: "green",
+      `I run the university's Model United Nations club, coordinate delegates and plan two-day conferences. Our outreach has reached ${outreach} through workshops on public speaking and debate.`,
+    tags: ["Conference planning", "Student outreach", "Public speaking"],
   },
   {
-    title: "MUN Delegate Record",
+    title: "Model UN delegate",
     org: "Lokvidhan MUN · IIT Roorkee MUN",
     period: "2024 to 2026",
     detail:
-      "Earned High Commendation at Lokvidhan MUN and participated as a delegate at IIT Roorkee MUN across international committees.",
-    tags: ["High Commendation (Lokvidhan)", "IIT Roorkee participant"],
-    tone: "sky",
+      "I earned a High Commendation at Lokvidhan MUN and took part in IIT Roorkee MUN as a delegate.",
+    tags: ["Committee debates", "Negotiation"],
   },
   {
-    title: "Hackathons & Product Sprints",
+    title: "Hackathons",
     org: "TBI Tourism · Hackaholic · iQOO Pune · SIH",
     period: "2025 to 2026",
     detail:
-      "Best Pitch Award at TBI Tourism Hackathon and 4th place at Hackaholic, plus rapid prototypes shipped at iQOO Pune and SIH cycles.",
-    tags: ["Best Pitch (TBI)", "4th Place (Hackaholic)"],
-    tone: "amber",
-  },
-];
-
-export const recognitionCards: RecognitionItem[] = [
-  {
-    kind: "Leadership",
-    title: "Director General & 15+ School Outreach",
-    org: "Graphic Era MUN Club",
-    period: "2024 to present",
-    detail:
-      "Hosted university-scale MUN conferences and ran public-speaking seminars and workshops across more than fifteen schools in Dehradun.",
-  },
-  {
-    kind: "MUN",
-    title: "High Commendation at Lokvidhan MUN",
-    org: "Lokvidhan MUN · Attended IIT Roorkee MUN",
-    period: "2024 to 2026",
-    detail:
-      "Recognized with High Commendation at Lokvidhan MUN alongside active committee participation at IIT Roorkee MUN.",
-  },
-  {
-    kind: "Hackathon",
-    title: "Best Pitch (TBI) & 4th Place (Hackaholic)",
-    org: "TBI Tourism Hackathon · Hackaholic",
-    period: "2025 to 2026",
-    detail:
-      "Took home Best Pitch at the TBI Tourism Hackathon and finished 4th at Hackaholic by scoping demos strictly to what works live.",
+      "I won Best Pitch at the TBI Tourism Hackathon and placed fourth at Hackaholic. I also worked on prototypes for iQOO Pune and Smart India Hackathon.",
+    tags: ["Best Pitch at TBI", "4th at Hackaholic"],
   },
 ];
 
 export const offDutyItems: OffDutyFacet[] = [
   {
     id: "speaking",
-    label: "Public speaking & debating",
-    detail: "Model UN committees, moderating debates, and mentoring student speakers.",
+    label: "Debating",
+    detail: "Moderating Model UN debates and helping students practise their speeches.",
   },
   {
     id: "design",
-    label: "Design & UI craft",
-    detail: "Sweating interaction details, spacing, and typography before touching state logic.",
+    label: "Interface design",
+    detail: "Working out how a record should turn under your thumb as you adjust the volume.",
   },
   {
     id: "content",
     label: "YouTube & Instagram",
-    detail: "Sharing creative builds and occasional content on @Its_Parth and @parth_khansali.",
-    href: "https://www.youtube.com/@Its_Parth",
+    detail: "I share what I'm building on @Its_Parth and @parth_khansali.",
+    href: siteConfig.links.youtube,
   },
   {
     id: "music",
-    label: "Bansuri & music",
-    detail: "Playing the bansuri and unwinding away from screens.",
-    optionalDetail: null,
+    label: "Bansuri",
+    detail: "When I need a break from screens, I play the bansuri.",
   },
   {
     id: "cat",
     label: "Resident cat",
     detail: "Keeps an eye on late-night debugging sessions.",
-    optionalDetail: null,
   },
 ];
-

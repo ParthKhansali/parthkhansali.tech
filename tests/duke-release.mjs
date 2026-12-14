@@ -19,7 +19,7 @@ const share = readFileSync(`out${new URL(app.image).pathname}`);
 assert.equal(share.readUInt32BE(16), 1200);
 assert.equal(share.readUInt32BE(20), 630);
 
-assert.equal(app.screenshot.length, 3);
+assert.equal(app.screenshot.length, 4);
 for (const url of [app.thumbnailUrl, ...app.screenshot]) {
   const asset = new URL(url);
   assert.equal(asset.origin, origin);

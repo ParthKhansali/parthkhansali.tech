@@ -1,3 +1,4 @@
+import { releasedNames } from "@/data/projects";
 import { ImageResponse } from "next/og";
 
 export const dynamic = "force-static";
@@ -84,7 +85,7 @@ export default function OpengraphImage() {
           }}
         >
           <div style={{ display: "flex", fontSize: "22px", color: "#8a8a99" }}>
-            Developer of GEHU Connect · Netwich · ARANYA
+            {releasedNames.join(" · ")}
           </div>
           <div
             style={{

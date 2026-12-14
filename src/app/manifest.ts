@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { profileDescription } from "@/data/projects";
 import { withBasePath } from "@/data/site";
 
 export const dynamic = "force-static";
@@ -7,8 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Parth Khansali: computer science student and software developer",
     short_name: "Parth Khansali",
-    description:
-      "The work of Parth Khansali: GEHU Connect, Netwich, and other builds from Dehradun, India.",
+    description: profileDescription,
     start_url: withBasePath("/"),
     scope: withBasePath("/"),
     display: "standalone",

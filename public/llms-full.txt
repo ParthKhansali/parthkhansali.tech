@@ -18,8 +18,8 @@
 ## Primary Site Routes
 - `/` (`https://www.parthkhansali.tech/`): Main portfolio overview, projects showcase, engineering journey, practical domain skills, workbench, bug museum, consolidated leadership & recognition, and contact.
 - `/projects/` (`https://www.parthkhansali.tech/projects/`): Project index split by deployed flagship (GEHU Connect), completed builds (Netwich, Study Studio, Duke Memory), and in-progress prototypes.
-- `/notes/` (`https://www.parthkhansali.tech/notes/`): Grounded engineering articles covering Netwich socket bugs, GEHU Connect R2/cache internals, zero-server Study Studio architecture (`/notes/study-studio-zero-server-architecture/`), Pomodoro vs Flowtime protocols (`/notes/pomodoro-vs-flowtime-vs-24h-marathon/`), and ORVESS-PAT optical tracking simulation bugs (`/notes/orvess-pat-degraded-visibility-tracking/`).
-- `/resume/` (`https://www.parthkhansali.tech/resume/`): Status notice explaining the resume is temporarily offline while daily project milestones are updated.
+- [Engineering notes](https://www.parthkhansali.tech/notes/) cover Duke Memory, Netwich, GEHU Connect, ORVESS-PAT and Study Studio.
+- [Printable resume](https://www.parthkhansali.tech/resume/) includes projects, technical skills, education, leadership and awards. Use browser print to save a PDF.
 - `/lounge/` (`https://www.parthkhansali.tech/lounge/`): Interactive visitor board (Google Auth via Firebase) and CRT workstation.
 - `/pomodoro/` (`https://www.parthkhansali.tech/pomodoro/`): Interactive browser Study Studio with 24-hour Marathon, Pomodoro, Flowtime, Stopwatch, local IndexedDB media/fonts vault, Web Audio soundscapes, study heatmaps, Active Recall prompts, and animated companions.
 
@@ -39,16 +39,16 @@
 - Detail Page: https://www.parthkhansali.tech/projects/netwich/
 - Source Repository: https://github.com/ParthKhansali/Netwich
 - Type: Native Desktop Utility (macOS 14 or later)
-- Status: Completed and released (v0.1.0 DMG)
+- [Current Netwich release](https://github.com/ParthKhansali/Netwich/releases/latest).
 - Stack: Swift 6 toolchain, SwiftUI, Darwin SOCKS5 proxy, `IP_BOUND_IF`, Browser Bridge extension
-- Highlights: Local SOCKS5 relay (`127.0.0.1:1080`), weighted least-connections scheduler, EWMA RTT/throughput scoring, parallel byte-range download engine, proxy state snapshotting, and sanitized filename handling. Honest scope: single TCP stream speed does not exceed one interface; multi-link gains apply to multi-flow and chunked workloads.
+- Highlights: Local SOCKS5 relay (`127.0.0.1:1080`), weighted least-connections scheduler, EWMA RTT/throughput scoring, parallel byte-range download engine, proxy state snapshotting, and sanitized filename handling. Each TCP stream stays on one link. Multiple connections and ranged downloads can use several links.
 
 ### 3. Study Studio (Live Focus & Pomodoro Web Workspace)
 - Case Study: https://www.parthkhansali.tech/projects/study-studio/
 - Live Web App: https://www.parthkhansali.tech/pomodoro/
 - Type: WebApplication (Desktop & Mobile Browser)
 - Stack: Next.js, React, TypeScript, IndexedDB (`study-studio-vault-v1`), Web Audio API, Firebase Spark Firestore
-- Architecture Highlights: Drift-free epoch timing (`Date.now()` deltas) across 24h Marathon, Pomodoro, Flowtime with earned breaks, and Stopwatch; strictly on-device IndexedDB storage for custom videos/images/audio/fonts; lazy Web Audio ambient synthesizer; optimistic revision multi-device merging + 420-log daily rollups, UID-deduplicated registration counters (`studio_registrations`), idempotent session ledger (`studio_sessions`), opt-in-by-default weekly cohorts (`studio_leaderboard`), and offline quota circuit breaker.
+- Elapsed time comes from timestamps. The browser keeps guest data and custom uploads on the device. Signed-in users can sync settings, tasks and study logs. Weekly leaderboard sharing starts off. Users choose whether to join.
 - Related Articles:
   - https://www.parthkhansali.tech/notes/study-studio-zero-server-architecture/
   - https://www.parthkhansali.tech/notes/pomodoro-vs-flowtime-vs-24h-marathon/
@@ -58,7 +58,7 @@
 - Source Repository: https://github.com/ParthKhansali/Project-Aranya
 - Prototype: https://project-aranya.vercel.app
 - Stack: CesiumJS 1.124, Vite, JavaScript, Mapbox Vector Tiles, NASA GIBS MODIS NDVI overlay
-- Pilot: Rajaji and Corbett National Park corridors in Uttarakhand, India
+- Prototype area covers the Rajaji and Corbett corridors in Uttarakhand, India.
 
 ### 5. ORVESS-PAT (In-Progress Simulation Workbench)
 - Detail Page: https://www.parthkhansali.tech/projects/orvess-pat/
@@ -75,11 +75,11 @@
 - https://www.parthkhansali.tech/projects/duke-memory/
 - https://github.com/ParthKhansali/Duke-Memory
 - [Signed Android APK](https://github.com/ParthKhansali/Duke-Memory/releases/latest) and [test record](https://github.com/ParthKhansali/Duke-Memory/blob/main/docs/TESTING.md). Apache 2.0.
-- Parth Khansali built Duke Memory for Android 13+ in Java. It remembers Bluetooth Classic stereo (A2DP) volume per device. It can lower a sudden jump while the phone stays connected to a multipoint headset. Users can pin a reconnect level, choose a maximum, use Quiet now or opt into a pause request for unwanted autoplay.
-- Version 5.0 adds a waveform slider that previews a media step and sets it on release. Tap the record to spin it. A cat wearing headphones appears on the record and launcher icon. Settings supports interactive back gestures on compatible Android phones. The UI separates current Android media steps from saved targets and supports reduced motion.
+- Parth Khansali built Duke Memory for Android 13+ in Java. It remembers Bluetooth media volume per device. Classic A2DP and explicitly added LE Audio endpoints need one identifiable route. LE behavior still needs hardware testing. It can lower a sudden jump while the phone stays connected to a multipoint headset. Users can pin a reconnect level, choose a maximum, use Quiet now or opt into a pause request for unwanted autoplay.
+- Version 5.1 lets users add paired devices while disconnected. A waveform previews volume while dragging and applies it on release. The vinyl and waveform move with the handle and volume keys. Reduce motion is a manual setting. [Why Bluetooth volume jumps](https://www.parthkhansali.tech/notes/duke-memory-volume-jumps/).
 - Monitoring reacts to audio events and stops when the last monitored output disconnects. The app has no network or microphone permission. It cannot control headset firmware or guarantee that a brief burst never gets through. Hardware battery use has not been measured.
 
 ## Leadership, MUN & Hackathon Recognition
-- Director General, Graphic Era Model United Nations Club (2024 to present): University conference planning and workshops across 15+ Dehradun schools.
+- Director General of the Graphic Era Model United Nations Club since 2024. Parth plans conferences and runs speaking and debate workshops. Outreach includes 15+ schools and 5 colleges.
 - Model United Nations: High Commendation at Lokvidhan MUN; attended IIT Roorkee MUN as a delegate.
 - Hackathons: Best Pitch Award at TBI Tourism Hackathon; 4th place at Hackaholic; iQOO Pune Hackathon and SIH sprints.

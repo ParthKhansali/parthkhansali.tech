@@ -1,0 +1,184 @@
+.sheet {
+  max-width: 64rem;
+}
+
+.intro,
+.contacts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+}
+
+.intro {
+  justify-content: space-between;
+}
+
+.intro p {
+  margin-top: 0.8rem;
+}
+
+.contacts {
+  margin-top: 1rem;
+  row-gap: 0.5rem;
+  font-size: 0.94rem;
+  font-style: normal;
+  overflow-wrap: anywhere;
+}
+
+.printUrl {
+  display: none;
+}
+
+.resume h2 {
+  color: var(--accent);
+  font-size: 1.16rem;
+  line-height: 1.3;
+}
+
+.resume :global(.measured) {
+  font-size: 0.83rem;
+}
+
+.resume :global(.cv-entry__detail),
+.prototypes,
+.skills {
+  color: var(--ink-2);
+  font-size: 0.97rem;
+  line-height: 1.6;
+  max-width: 72ch;
+}
+
+.prototypes {
+  margin-top: 0.5rem;
+}
+
+.prototypes li + li {
+  margin-top: 0.35rem;
+}
+
+.skills {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.skills dt {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+@media print {
+  /* Limit print overrides to this route, including page chrome outside the article. */
+  :global(html):has(.resume),
+  :global(body):has(.resume) {
+    color-scheme: light;
+    background: #fff;
+    min-height: 0;
+  }
+
+  :global(body):has(.resume) > :global([aria-hidden="true"]),
+  :global(body):has(.resume) > :global(.skip-link) {
+    display: none !important;
+  }
+
+  .resume {
+    --ink: #111;
+    --ink-2: #222;
+    --ink-3: #333;
+    --line: #ccc;
+    --accent: #111;
+    font: 10pt/1.23 Arial, sans-serif;
+  }
+
+  .resume header {
+    padding: 0 0 6pt;
+    background: none;
+  }
+
+  .sheet {
+    width: 100%;
+    max-width: none;
+  }
+
+  .resume h1 {
+    font: bold 21pt/1.05 Arial, sans-serif;
+    letter-spacing: normal;
+  }
+
+  .intro p,
+  .contacts,
+  .resume :global(.cv-entry__detail),
+  .prototypes,
+  .skills {
+    max-width: none;
+    margin-top: 2pt;
+    font: inherit;
+  }
+
+  .contacts {
+    gap: 12pt;
+  }
+
+  .printUrl {
+    display: inline;
+  }
+
+  .resume :global(.link) {
+    border: 0;
+    padding: 0;
+  }
+
+  .resume section {
+    display: block;
+    padding: 6pt 0;
+    break-inside: auto;
+  }
+
+  .resume h2 {
+    margin-bottom: 3pt;
+    font-size: 12pt;
+    line-height: 1.15;
+    break-after: avoid;
+  }
+
+  .resume :global(.cv-entry) {
+    padding: 2.5pt 0;
+    border: 0;
+  }
+
+  .resume h3 {
+    font: bold 10.5pt/1.15 Arial, sans-serif;
+    letter-spacing: normal;
+  }
+
+  .resume :global(.measured) {
+    font-size: 9.5pt;
+  }
+
+  .prototypes li,
+  .skills dt,
+  .skills dd {
+    display: inline;
+  }
+
+  .prototypes li + li::before {
+    content: " · ";
+  }
+
+  .skills {
+    gap: 2pt;
+    font-size: 9.5pt;
+  }
+
+  .skills dt {
+    margin-right: 5pt;
+  }
+
+  .resume :global(.cv-entry__org) {
+    margin: 0;
+    text-transform: none;
+    font-size: 9.5pt;
+    font-weight: 400;
+    letter-spacing: normal;
+  }
+}

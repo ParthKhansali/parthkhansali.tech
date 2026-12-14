@@ -11,7 +11,7 @@ import ExperienceTimeline from "@/components/ui/ExperienceTimeline";
 import ProjectsShowcase from "@/components/ui/ProjectsShowcase";
 import { homeGraph, pageMetadata } from "@/lib/seo";
 import { siteConfig, socialLinks, withBasePath } from "@/data/site";
-import { projects, flagship } from "@/data/projects";
+import { projects, flagship, profileDescription } from "@/data/projects";
 import { education } from "@/data/resume";
 import {
   bugMuseumItems,
@@ -19,36 +19,29 @@ import {
   journeyBeats,
   leadershipTimeline,
   offDutyItems,
-  recognitionCards,
   skillGroups,
   workbenchItems,
 } from "@/data/portfolioContent";
 
-const description =
-  "Parth Khansali, CSE student in Dehradun (GEHU). Developer of GEHU Connect (~1,000 students) and Netwich for macOS. Work, notes, and leadership.";
+const title = "Parth Khansali | Computer Science Student & Software Developer";
+const description = profileDescription;
 
 export const metadata: Metadata = {
   ...pageMetadata({
-    title: "Parth Khansali: Computer Science Student & Software Developer",
+    title,
     description,
     path: "/",
     type: "profile",
   }),
-  title: { absolute: "Parth Khansali: Computer Science Student & Software Developer" },
+  title: { absolute: title },
 };
 
-const ribbonA = [
-  "Problem solver",
-  "Product minded",
-  "Mobile first",
-  "Ships and maintains",
-  "Full-stack",
-  "Documentation",
-];
+const ribbonA = projects.map(({ name }) => name);
 
 const ribbonB = [
   "React Native",
   "Spring Boot",
+  "Native Android",
   "Swift 6",
   "Geospatial data",
   "Optical tracking",
@@ -73,7 +66,7 @@ export default function HomePage() {
         <HeroAsciiReveal />
         <div className="shell hero__inner">
           <p className="hero__hi">Hi, I&apos;m</p>
-          <h1 className="hero__name">Parth Khansali</h1>
+          <h1 className="hero__name">{siteConfig.name}</h1>
           <p className="hero__role">
             Computer science student <span aria-hidden="true">·</span> Software developer
           </p>
@@ -103,8 +96,8 @@ export default function HomePage() {
               <span className="pulse" aria-hidden="true" />
               Open to internships
             </span>
-            <span className="pill pill--quiet">Dehradun, India</span>
-            <span className="pill pill--quiet">B.Tech CSE · 2024 to 2028</span>
+            <span className="pill pill--quiet">{siteConfig.location.city}, {siteConfig.location.country}</span>
+            <span className="pill pill--quiet">B.Tech CSE · {siteConfig.education.period}</span>
           </div>
         </div>
 
@@ -143,69 +136,74 @@ export default function HomePage() {
               <div className="bio-card__head">
                 <Image
                   src={withBasePath("/profile.jpg")}
-                  alt="Parth Khansali"
+                  alt=""
                   width={56}
                   height={56}
                   className="avatar avatar--photo"
                 />
                 <div>
                   <h3 className="bio-card__name">{siteConfig.name}</h3>
-                  <p className="card-role">Software developer · Dehradun</p>
+                  <p className="card-role">Software developer · {siteConfig.location.city}</p>
                 </div>
               </div>
 
               <p className="bio-card__text">
-                I&apos;m a computer science undergraduate at Graphic Era Hill University who builds software and keeps it running once real people depend on it.
+                I study computer science at {siteConfig.education.institution}. My classmates use{" "}
+                <Link className="link" href={`/projects/${flagship.slug}/`}>{flagship.name}</Link>{" "}
+                to share notes, find housing and talk to each other. Patchy hostel Wi-Fi taught me a lot about
+                what happens when a file upload stalls halfway through.
               </p>
               <p className="bio-card__text">
-                {flagship.name} is the clearest example: a campus app built with React Native, Java Spring Boot, and Cloudflare R2 now used by roughly a thousand students. The interesting engineering never came from adding features: it came from flaky campus Wi-Fi, retry limits, and keeping API threads clear.
+                Two of my open-source projects started with my own devices.{" "}
+                <Link className="link" href="/projects/netwich/">Netwich</Link>{" "}
+                lets my Mac share downloads across networks.{" "}
+                <Link className="link" href="/projects/duke-memory/">Duke Memory</Link>{" "}
+                remembers how loud I like each pair of Bluetooth headphones on Android.
               </p>
               <p className="bio-card__text">
-                Outside software, leading the university Model UN club taught me how to run large rooms, mediate disagreement, and explain hard problems plainly. Public utilities and hackathon prototypes are published on{" "}
-                <a
-                  className="link"
-                  href={siteConfig.links.github}
-                  target="_blank"
-                  rel="me noopener noreferrer"
-                >
-                  Parth Khansali on GitHub
-                </a>
-                .
+                Away from the keyboard, I lead the university&apos;s{" "}
+                <a className="link" href="#leadership">Model UN club</a>{" "}
+                and help students practise speaking in front of a room.
               </p>
 
               <div className="chip-list">
                 <span className="chip">Full-stack</span>
+                <span className="chip">Native Android</span>
                 <span className="chip">Native macOS</span>
                 <span className="chip">Simulation &amp; GIS</span>
-                <span className="chip">MUN Leadership</span>
+                <span className="chip">Model UN</span>
               </div>
 
-              <p className="card-meta">Based in Dehradun · open to remote or onsite internships</p>
+              <p className="card-meta">Open to remote and on-site software engineering internships</p>
             </article>
 
             <article className="card edu-card reveal">
               <p className="card-kicker">Education</p>
-              <h3 className="edu-card__school">{education[0].org.split(",")[0]}</h3>
+              <h3 className="edu-card__school">{siteConfig.education.institution}</h3>
               <p className="edu-card__degree">{siteConfig.education.degree}</p>
               <p className="edu-card__courses">
-                Data structures, algorithms, databases, operating systems, computer networks.
+                {education[0].detail}
               </p>
-              <p className="card-meta">2024 to 2028 · CGPA 7.6</p>
+              <p className="card-meta">{education[0].period}</p>
             </article>
 
             <article className="card quote-card reveal">
-              <p className="quote">
-                &ldquo;Curious enough to break it. Stubborn enough to fix it.&rdquo;
+              <h3 className="quote">Study Studio</h3>
+              <p className="edu-card__degree">
+                Pick a Pomodoro or Flowtime session, mix your own background sounds and get to work.
               </p>
-              <p className="card-meta">How I debug</p>
+              <div>
+                <Link className="link" href="/pomodoro/" prefetch={false}>
+                  Start a focus timer <span aria-hidden="true">→</span>
+                </Link>
+              </div>
             </article>
 
             <article className="card vision-card reveal">
-              <p className="card-kicker">Status &amp; contact</p>
-              <h3 className="vision-card__title">Projects, notes &amp; reach out.</h3>
+              <h3 className="vision-card__title">Looking for a software engineering intern?</h3>
               <Magnetic strength={6}>
                 <Link className="btn btn--dark" href="/resume/">
-                  Resume <span aria-hidden="true">↗</span>
+                  View my resume <span aria-hidden="true">→</span>
                 </Link>
               </Magnetic>
             </article>
@@ -230,7 +228,7 @@ export default function HomePage() {
 
           <div className="journey-block" id="journey">
             <div className="journey-head">
-              <h3 className="journey-head__title">From curiosity to code</h3>
+              <h3 className="journey-head__title">How I got here</h3>
               <span className="measured">Dehradun · 2024 to 2026</span>
             </div>
             <div className="journey-grid">
@@ -239,11 +237,11 @@ export default function HomePage() {
                   <span className="journey-card__period">{beat.period}</span>
                   <h4 className="journey-card__title">{beat.title}</h4>
                   <p className="journey-card__summary">{beat.summary}</p>
-                  {beat.link ? (
-                    <Link className="link journey-card__link" href={beat.link.href}>
-                      {beat.link.label} →
+                  <div className="journey-card__link">
+                    <Link className="link" href={beat.link.href}>
+                      {beat.link.label} <span aria-hidden="true">→</span>
                     </Link>
-                  ) : null}
+                  </div>
                 </article>
               ))}
             </div>
@@ -274,7 +272,7 @@ export default function HomePage() {
           <div className="section-head">
             <div>
               <p className="section-label">Skills &amp; Stack</p>
-              <h2>Tools paired with where they shipped.</h2>
+              <h2>What I used and where.</h2>
             </div>
             <Link className="link section-head__link" href="/notes/">
               Read engineering notes <span aria-hidden="true">→</span>
@@ -314,7 +312,6 @@ export default function HomePage() {
         <div className="shell">
           <div className="workbench-split">
             <div>
-              <p className="section-label">Currently</p>
               <h2 className="workbench-heading">On my workbench</h2>
               <div className="workbench-stack">
                 {workbenchItems.map((item) => (
@@ -322,26 +319,30 @@ export default function HomePage() {
                     <p className="card-kicker">{item.label}</p>
                     <h3 className="workbench-card__title">{item.title}</h3>
                     <p className="workbench-card__detail">{item.detail}</p>
-                    {item.href ? (
-                      <Link className="link workbench-card__link" href={item.href}>
-                        Inspect build →
-                      </Link>
-                    ) : null}
+                    <div className="workbench-card__link">
+                      {item.links.map(({ label, href }, index) => (
+                        <span key={href}>
+                          {index > 0 ? " · " : ""}
+                          <Link className="link" href={href}>
+                            {label} <span aria-hidden="true">→</span>
+                          </Link>
+                        </span>
+                      ))}
+                    </div>
                   </article>
                 ))}
               </div>
             </div>
 
             <div>
-              <p className="section-label">Bug Museum</p>
-              <h2 className="workbench-heading">Things that broke</h2>
+              <h2 className="workbench-heading" id="bug-museum">Things that broke</h2>
               <div className="workbench-stack">
                 {bugMuseumItems.map((bug) => (
                   <Link className="card bug-card reveal" href={bug.href} key={bug.title}>
                     <div className="bug-card__top">
                       <span className="tag">{bug.project}</span>
                       <span className="arrow" aria-hidden="true">
-                        ↗
+                        →
                       </span>
                     </div>
                     <h3 className="bug-card__title">{bug.title}</h3>
@@ -359,37 +360,21 @@ export default function HomePage() {
         <div className="shell">
           <div className="section-head">
             <div>
-              <p className="section-label">Leadership &amp; Recognition</p>
-              <h2>Running rooms, mentoring speakers, shipping sprints.</h2>
+              <h2>Model UN &amp; hackathons</h2>
             </div>
             <Link className="link section-head__link" href="/resume/">
-              Full record with dates <span aria-hidden="true">→</span>
+              View my resume <span aria-hidden="true">→</span>
             </Link>
           </div>
 
           <ExperienceTimeline items={leadershipTimeline} />
-
-          <div className="award-grid" style={{ marginTop: "2.25rem" }}>
-            {recognitionCards.map((item, index) => (
-              <article className="card award-card reveal" key={item.title}>
-                <span className="award-card__num" aria-hidden="true">
-                  _{String(index + 1).padStart(2, "0")} · {item.kind.toUpperCase()}
-                </span>
-                <h3 className="award-card__title">{item.title}</h3>
-                <p className="award-card__meta">
-                  {item.org} · {item.period}
-                </p>
-                <p className="award-card__detail">{item.detail}</p>
-              </article>
-            ))}
-          </div>
         </div>
       </section>
 
       {/* Beyond the Build + The Lounge Teaser --------------------------- */}
       <section className="section" id="misc">
         <div className="shell">
-          <h2 className="section-label">Beyond the Build &amp; The Lounge</h2>
+          <h2 className="section-label">Outside my projects</h2>
 
           <div className="offduty-strip" aria-label="Interests outside coding">
             {offDutyItems.map((facet) => (
@@ -409,23 +394,20 @@ export default function HomePage() {
                   )}
                 </p>
                 <p className="offduty-chip-card__detail">{facet.detail}</p>
-                {facet.optionalDetail ? (
-                  <p className="offduty-chip-card__extra">{facet.optionalDetail}</p>
-                ) : null}
               </div>
             ))}
           </div>
 
           <article className="misc-card reveal" style={{ marginTop: "1.25rem" }}>
             <div className="misc-card__body">
-              <h3 className="misc-card__title">Wanna leave your mark?</h3>
+              <h3 className="misc-card__title">Leave a note or a sketch</h3>
               <p className="misc-card__text">
-                The Lounge has a community visitor board for verified notes and whiteboard sketches, plus a retro CRT workstation with Snake, Pong, reflex tests, and lofi beats.
+                Pin a message to the visitor board in the Lounge. The old CRT next to it plays lo-fi beats, Snake and Pong.
               </p>
             </div>
             <div className="misc-card__actions">
               <Link className="btn btn--primary" href="/lounge/">
-                Visit the lounge <span aria-hidden="true">↗</span>
+                Visit the Lounge <span aria-hidden="true">→</span>
               </Link>
               <Link className="btn" href="/notes/">
                 Engineering notes
@@ -441,18 +423,15 @@ export default function HomePage() {
           <div className="connect__card reveal">
             <div className="connect__glow" aria-hidden="true" />
 
-            <p className="section-label section-label--light" style={{ justifyContent: "center" }}>
-              Ready to Connect?
+            <h2 className="connect__title">Get in <em>touch.</em></h2>
+            <p className="connect__sub">
+              Have an internship opening, a question about a project or a bug I can reproduce?
             </p>
-            <h2 className="connect__title">
-              From idea to <em>impact.</em>
-            </h2>
-            <p className="connect__sub">Let&apos;s build something real.</p>
 
             <div className="connect__actions">
               <Magnetic>
                 <a className="btn btn--light" href={`mailto:${siteConfig.email}`}>
-                  Get in touch <span aria-hidden="true">↗</span>
+                  Email me <span aria-hidden="true">↗</span>
                 </a>
               </Magnetic>
               <Link className="btn btn--ghost" href="/resume/">
@@ -461,7 +440,7 @@ export default function HomePage() {
             </div>
 
             <p className="connect__note">
-              Open to software engineering internships · email is fastest
+              {siteConfig.email}
             </p>
 
             <div className="connect__links">

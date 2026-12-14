@@ -3,7 +3,7 @@
 const repository = "https://github.com/ParthKhansali/Duke-Memory";
 
 export const duke = {
-  version: "5.0",
+  version: "5.1",
   repository,
   release: `${repository}/releases/latest`,
   icon: "/shots/duke-icon.png",
@@ -16,6 +16,10 @@ export const duke = {
     {
       src: "/shots/duke-idle.png",
       alt: "Duke Memory in light mode showing the phone's media level while the headphones are disconnected.",
+    },
+    {
+      src: "/shots/duke-devices.png",
+      alt: "My devices with Add device, a simulated active headset and a paused speaker.",
     },
     {
       src: "/shots/duke-settings.png",

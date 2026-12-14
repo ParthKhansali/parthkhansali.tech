@@ -51,7 +51,6 @@ export interface Project {
   reading?: { value: string; unit: string; note: string };
   /** Structured case-study sections verified against code. */
   caseStudy?: ProjectCaseStudy;
-  relatedNote?: { label: string; href: string };
   /** A real screenshot of the running project, where one exists. */
   media?: {
     src: string;
@@ -72,62 +71,54 @@ export const projects: Project[] = [
     seoTitle: "GEHU Connect: React Native & Spring Boot",
     status: "Deployed",
     summary:
-      "A student community and networking app for Graphic Era Hill University, used by roughly a thousand students.",
+      "Roughly 1,000 students at Graphic Era Hill University use GEHU Connect to share notes, find housing and keep up with campus groups.",
     body: [
-      "Campus information splits itself across dozens of WhatsApp groups, portals, and notice PDFs that disappear within an hour. GEHU Connect brings peer discussions, academic materials, student communities, marketplace listings, and campus housing discovery into one mobile client.",
-      "The client runs on React Native and Expo (SDK 54, Expo Router, Redux Toolkit Query), backed by a Java 21 / Spring Boot 3.5.9 API over PostgreSQL, Redis, Caffeine, STOMP WebSockets, and Cloudflare R2 media storage.",
-      "Having roughly a thousand students actually use the app shifts every priority away from adding more tabs and toward surviving bad hostel Wi-Fi, bounding retry bursts, and keeping media traffic off API servers.",
+      "A housing lead might be in one WhatsApp group, a class handout in another and a notice buried in a PDF. I built GEHU Connect to give students one place to find them.",
+      "The app brings together community channels, a marketplace, housing listings and academic materials. I built the mobile client in React Native and Expo and the API in Java and Spring Boot.",
+      "A student on patchy hostel Wi-Fi might cancel a slow upload and start again. Making sure the old transfer couldn't overwrite the new one mattered as much as getting the first upload to work.",
     ],
     details: [
       {
-        label: "Mobile Client",
-        text: "React Native + Expo Router with RTK Query cache updates, SecureStore token handling, FlashList feeds, and @stomp/stompjs live chat.",
+        label: "Mobile client",
+        text: "Expo Router handles navigation, FlashList renders feeds and Redux Toolkit Query keeps recently loaded data available.",
       },
       {
-        label: "Backend API",
-        text: "Java 21 & Spring Boot 3.5.9 exposing JWT-secured REST endpoints and WebSocket STOMP messaging with principal persistence per session.",
+        label: "API and chat",
+        text: "Java 21 and Spring Boot 3.5.9 serve the API. Chat uses STOMP over WebSockets.",
       },
       {
-        label: "Media & Storage",
-        text: "Direct-to-Cloudflare R2 PUT uploads via AWS SDK S3Presigner (enforced 25 MB image/doc, 50 MB video, 100 MB batch limits).",
+        label: "Attachments",
+        text: "The API approves up to ten attachments and 100 MB per batch. The phone uploads each file directly to Cloudflare R2.",
       },
       {
         label: "Caching",
-        text: "AbstractLayeredCacheService combining in-process Caffeine L1 (5 min TTL) and Redis L2 (30 min TTL) with ReentrantLock stampede locks.",
+        text: "Caffeine keeps frequently requested data in memory for five minutes. Redis provides a shared cache for 30 minutes.",
       },
     ],
     caseStudy: {
       problem:
-        "Students at Graphic Era Hill University relied on scattered WhatsApp groups and overloaded portals for notices, notes, housing leads, and peer discussion.",
+        "When several people upload notes between classes, long transfers can keep other students waiting for the feed to load.",
       role:
-        "Built the full-stack product architecture across the Expo React Native mobile client, Java Spring Boot backend services, Redis/Caffeine caching layer, WebSocket messaging, and Cloudflare R2 media pipeline.",
+        "I built the mobile app and backend, including chat, permissions, caching and the upload process.",
       architecture: [
-        "Expo React Native client using Redux Toolkit Query (8s request timeout, automatic 401 refresh flow) and @stomp/stompjs over WebSockets.",
-        "Spring Boot 3.5.9 REST API with JPA/PostgreSQL persistence, JWT authentication (jjwt), and Aho-Corasick trie text moderation.",
-        "Cloudflare R2 object storage integrated via AWS SDK S3Presigner so media bytes upload directly from mobile devices without passing through API app memory.",
+        "The client requests short-lived upload URLs from Spring Boot and sends the files to R2.",
+        "The API uses PostgreSQL for persistent data and checks Caffeine and Redis before repeating common lookups.",
       ],
       decisions: [
-        "Presigned URLs over multipart API proxy: keeps Spring Boot web threads free even when several students upload campus notes or photos simultaneously.",
-        "Two-tier Caffeine L1 + Redis L2 permission caching: absorbs high read pressure on community roles and channel overrides between classes.",
-        "Client upload concurrency capped at 3 files with 1.5s linear backoff and explicit cancellation guards to behave predictably on patchy campus networks.",
+        "Limit the phone to three uploads at a time and space out retries when connectivity drops.",
+        "Coordinate requests for the same missing cache key so a burst of students opening one channel doesn't trigger a burst of identical database queries.",
       ],
       whatBroke: [
-        "Sending media directly through the backend server under concurrent campus bursts risked tying up worker threads; moving to R2 presigned uploads resolved that bottleneck.",
-        "STOMP WebSocket SEND frames initially lacked the Spring Security principal outside the CONNECT handshake until WebSocketAuthInterceptor stored and rehydrated session auth.",
-        "Without bounded concurrent uploads and abort guards, cancelled attachments could still resolve stale React state updates on slow cellular handoffs.",
+        "A late upload could update the screen after cancellation. The client now checks that the transfer is still current.",
+        "Chat messages could lose the identity established when the socket connected. The interceptor restores the sender from the session for later messages.",
       ],
       results:
-        "Deployed for Graphic Era Hill University students, reaching roughly 1,000 student users across feeds, academic repositories, housing, and community channels.",
+        "Students can share course material without sending large files through the API servers that handle feeds and chat.",
       whatNext: [
-        "Further tighten offline read resilience and graceful error recovery for low-signal hostel zones.",
-        "Consolidate deployment observability so API latency spikes are isolated faster before campus traffic peaks.",
+        "Improve access to previously loaded pages in low-signal areas and trace which requests slow down between classes.",
       ],
       honestLimits:
-        "Usage figure reflects approximately 1,000 student users at GEHU; no daily active user metrics or inflated app-store install counts are claimed here.",
-    },
-    relatedNote: {
-      label: "Read engineering note: R2 presigned uploads & Caffeine/Redis cache locks",
-      href: "/notes/gehu-connect-r2-and-layered-cache/",
+        "The estimate of roughly 1,000 students describes overall use at GEHU. Daily activity hasn't been measured here.",
     },
     stack: [
       "React Native",
@@ -158,61 +149,54 @@ export const projects: Project[] = [
     seoTitle: "Netwich: macOS SOCKS5 Aggregator",
     status: "Completed and released",
     summary:
-      "A native macOS app that bonds Wi-Fi, Ethernet and phone tethering into one local SOCKS5 connection with failover.",
+      "A native macOS utility that shares separate connections and compatible downloads across Wi-Fi, Ethernet and USB tethering.",
     body: [
-      "Most Macs have more than one internet path available: Wi-Fi, wired Ethernet, or USB mobile tethering. macOS routes all flows down one default interface and leaves the rest idle. Netwich uses all healthy interfaces without touching remote servers.",
-      "It runs a local SOCKS5 proxy at 127.0.0.1:1080 and binds individual outgoing sockets onto physical interfaces via Apple's IP_BOUND_IF socket option. Active interfaces are scored continuously using EWMA RTT and throughput measurements, feeding a weighted least-connections scheduler.",
-      "There is no cloud VPN, subscription, or telemetry: Netwich is a native SwiftUI app for macOS 14+ (Swift 6 toolchain with concurrency-safe scheduling) shipped with mergecli and signed/packaged extension bridges.",
+      "A Mac can have a Wi-Fi connection and a phone plugged in over USB while most downloads still use just one of them. I built Netwich to give each new connection a choice of routes.",
+      "Apps using the local SOCKS5 proxy send their requests to Netwich. It checks the available adapters and assigns each outgoing connection to one of them. No cloud relay is involved.",
+      "A server that supports byte ranges lets the downloader request several parts of one file at once. Those parts can travel over different links and come together on disk.",
     ],
     details: [
       {
-        label: "Socket Binding",
-        text: "Local SOCKS5 relay (127.0.0.1:1080) binding outgoing TCP sockets per interface using Darwin IP_BOUND_IF.",
+        label: "Compatibility",
+        text: "SwiftUI app for macOS 14 or later. The v0.1.0 disk image contains an ad-hoc signed app.",
       },
       {
-        label: "Scheduler",
-        text: "Weighted least-connections flow placement weighted by measured link health and active flow count, verified by concurrency stress tests.",
+        label: "Routing",
+        text: "A local SOCKS5 proxy uses IP_BOUND_IF to bind individual connections to a network adapter.",
       },
       {
-        label: "Download Engine",
-        text: "Splits byte-range transfers concurrently across active links with disk-size validation and path sanitization.",
+        label: "Scheduling",
+        text: "The scheduler weighs recent latency and throughput alongside the number of active connections on each link.",
       },
       {
-        label: "Footprint",
-        text: "Native SwiftUI interface for macOS 14+ idling at 0.3% to 0.4% CPU after tuning timer tolerances.",
+        label: "Downloads",
+        text: "The downloader requests file ranges in parallel when supported and falls back to one connection when necessary.",
       },
     ],
     caseStudy: {
       problem:
-        "macOS default routing concentrates every socket on one default network adapter, leaving a fast USB 5G tether or wired connection unused when Wi-Fi stutters.",
+        "Connecting a second adapter doesn't tell an application which requests to send over it.",
       role:
-        "Designed and built the MergeKit networking engine, SwiftUI workstation app, local SOCKS5 relay, mergecli tool, Chromium/Firefox extension bridge, and DMG release pipeline.",
+        "I built the MergeKit engine, the SwiftUI app, the command-line tool and the bridge for browser extensions.",
       architecture: [
-        "MergeKit Core: Darwin interface discovery (en0, en5, etc.), EWMA RTT/throughput probing, weighted least-connections scheduler, and parallel ranged downloader.",
-        "LocalProxyServer + BrowserBridge: 127.0.0.1:1080 SOCKS5 proxy paired with a loopback 127.0.0.1:19288 bridge for browser extension downloads.",
-        "mergecli & Tests: CLI inspection tool plus unit tests covering weight distribution, cooldown/revival, and 4,000 concurrent acquire/release cycles without leaked flows.",
+        "The local proxy asks MergeKit to pick a healthy link for each new connection.",
+        "The browser bridge passes downloads to the range downloader. The command-line tool exposes the engine's view of each adapter.",
       ],
       decisions: [
-        "Local IP_BOUND_IF SOCKS5 proxy over cloud VPN bonding: avoids latency hops, remote servers, and recurring relay costs at the expense of requiring SOCKS-aware apps or system proxy config.",
-        "Swift 6 toolchain compiled in Swift 5 language mode on lock-guarded networking hot paths so strict actor isolation does not stall per-packet socket pumping.",
-        "Versioned snapshot recovery in SystemProxyManager: records each network service's pre-existing proxy state before toggling, so existing corporate proxy configurations are restored on quit or crash.",
+        "Keep routing on the Mac. Apps need to use the proxy to benefit from its scheduling.",
+        "Save the previous proxy settings for each network service before changing them, then restore them on exit.",
       ],
       whatBroke: [
-        "A 15-second poll() idle timeout in early proxy pumping closed quiet SSH sessions and WebSockets until idle timeouts and EOF teardown were separated.",
-        "Ignored IP_BOUND_IF errors previously caused silent fallback onto a single adapter while UI badges claimed aggregation.",
-        "Wildcard CORS in the local browser bridge and unsanitized remote Content-Disposition filenames created security holes, both fixed cleanly with extension-only origin checks and DownloadItem filename sanitization.",
+        "An idle wait of 15 seconds once ended quiet SSH and WebSocket sessions. The relay now distinguishes a timeout from a closed connection.",
+        "A failed interface binding could silently put traffic back on the default route. Netwich reports the failure to the scheduler.",
       ],
       results:
-        "Completed and publicly released (v0.1.0 DMG on GitHub) with 31 automated unit tests across engine, scheduler, and security suites and ~0.3% to 0.4% measured idle CPU.",
+        "I released v0.1.0 on GitHub with a disk image and a suite of 31 tests covering the engine, scheduling and input handling.",
       whatNext: [
-        "Broader hardware multi-link throughput benchmarking across physical Wi-Fi + USB tethering setups with Developer ID NEAppProxyProvider entitlement testing.",
+        "Compare single transfers and parallel downloads on more combinations of home Wi-Fi, Ethernet and tethered phones.",
       ],
       honestLimits:
-        "Documented openly in Netwich's testing guide: a single TCP connection never exceeds one interface's bandwidth, and throughput speedups only apply across multi-flow workloads or chunked range downloads.",
-    },
-    relatedNote: {
-      label: "Read engineering note: 4 bugs fixed before Netwich v0.1.0",
-      href: "/notes/netwich-socket-pitfalls/",
+        "A single TCP connection stays on one adapter. If that link fails, the app may need to reconnect.",
     },
     media: {
       src: withBasePath("/shots/netwich-1440.jpg"),
@@ -221,14 +205,14 @@ export const projects: Project[] = [
       height: 984,
       alt: "Netwich 0.1.0 overview window showing live throughput, attached network interfaces, and speed controls.",
       caption:
-        "Netwich 0.1.0: live overview window showing attached interfaces, scheduler weighting, and local proxy status.",
+        "Netwich 0.1.0 shows available network adapters, their weights and the local proxy status.",
     },
     stack: ["Swift 6", "SwiftUI", "macOS 14+", "SOCKS5", "IP_BOUND_IF"],
     links: [
       { label: "Source on GitHub", href: "https://github.com/ParthKhansali/Netwich" },
       {
-        label: "Releases",
-        href: "https://github.com/ParthKhansali/Netwich/releases",
+        label: "Download for macOS",
+        href: "https://github.com/ParthKhansali/Netwich/releases/latest",
       },
     ],
     schemaType: "SoftwareApplication",
@@ -246,8 +230,8 @@ export const projects: Project[] = [
       "Duke Memory remembers your volume for each Bluetooth headset on Android and turns sudden jumps back down, even if the phone stays connected.",
     body: [
       "My Mac was at 19% volume. I disconnected my phone from the same pair of ZEB-DUKE headphones and the Mac jumped to 88%. I could fix that on the laptop, but what happens when I walk out of range with just the phone?",
-      "I built Duke Memory to follow the volume on Android. Allow Nearby devices and it remembers the first compatible Bluetooth output. Use the volume buttons to teach it a level, or pin one for the next connection. If you're already listening at a lower volume, Duke leaves it there.",
-      "Drag the waveform to preview a volume step and lift your finger to set it. Tap the record and the cat on the label goes for a spin. I gave the same cat a spot on the launcher icon, headphones and all. On supported phones, swiping back from Settings reveals the previous screen as you drag.",
+      "I built Duke Memory for Android. I can save my headphones, a speaker and the car separately, even when they aren't connected. Each has its own level and optional maximum. If I'm already listening at a lower volume, Duke leaves it there.",
+      "Drag the waveform to preview a volume step and lift your finger to set it. The vinyl turns with your finger and a ripple follows the handle. The volume keys move both, too. I gave the same cat a spot on the launcher icon, headphones and all. On supported phones, swiping back from Settings reveals the previous screen as you drag.",
     ],
     stack: ["Java", "Android SDK", "AudioManager", "Bluetooth A2DP"],
     links: [
@@ -255,7 +239,7 @@ export const projects: Project[] = [
       { label: "GitHub source", href: duke.repository },
     ],
     details: [
-      { label: "Setup", text: "Android 13 or later and one active Bluetooth Classic stereo output. Pause playback and take off your headphones for the first connection." },
+      { label: "Setup", text: "On Android 13 or later, open My devices and tap Add device. Pair new equipment in Bluetooth settings. Pause playback and take off your headphones for setup." },
       { label: "Controls", text: "Quiet now lowers the volume in a tap. Each device has its own optional maximum and a setting to pause unwanted autoplay." },
       { label: "Battery", text: "The prototype checked five times a second. Duke now reacts to audio events and stops monitoring when the last saved device disconnects." },
       { label: "Privacy", text: "Profiles and the last correction stay on the phone. The app requests no microphone or internet access." },
@@ -269,14 +253,14 @@ export const projects: Project[] = [
       ],
       decisions: [
         "A pinned target applies on reconnect. If I turn the volume down from step 4 to 1, the next sudden jump should land back at 1.",
-        "The slider sends one change when you let go. The record only spins briefly. Reduce motion and Battery Saver turn off the custom animations.",
+        "The slider sends one change when you let go. The artwork rests between inputs. Reduce motion is a manual switch in Settings.",
       ],
       whatBroke: [
         "My first screen showed only the saved headphone volume. Switching to the speaker made it look wrong. I separated the current Android reading from the saved target.",
         "A pin could make small adjustments add up to a false alarm. Duke now compares each change with the last accepted step in that session.",
       ],
       results: "With Duke in the background, I moved the Android emulator slider from step 4 to 13 out of 15. Duke brought it back to 4. The rule tests cover 559,344 combinations.",
-      honestLimits: "A brief burst can still get through before Android reports the change. Duke can't control a headset's internal gain or startup tones.",
+      honestLimits: "Duke needs one identifiable Bluetooth media output. Some LE Audio devices hide or change identity. A burst may get through before Android reports a jump, and Duke can't control headset startup tones.",
       whatNext: ["Compare Samsung's finer volume steps with Android's public reading, then measure idle and playback battery use on real devices."],
     },
     schemaType: "SoftwareApplication",
@@ -291,61 +275,54 @@ export const projects: Project[] = [
     seoTitle: "Study Studio: Pomodoro, Flowtime & 24h Focus Timer",
     status: "Live on site",
     summary:
-      "A customizable Pomodoro, Flowtime, and 24-hour focus studio with drift-free timing, browser IndexedDB media vaults, lazy Web Audio soundscapes, roaming pixel companions, and conflict-safe Spark cloud sync.",
+      "A free browser workspace with Pomodoro and Flowtime timers, custom backgrounds, ambient audio and optional study history sync.",
     body: [
-      "Most online focus timers lock themes, custom video/image wallpapers, ambient mixers, and session history behind subscriptions or heavy servers. Study Studio runs a distraction-free workspace directly inside parthkhansali.tech with full offline local-first timing and zero server uploads for heavy user media.",
-      "The timer supports four protocols (24h Marathon with hourly hydration/posture pings, classic Pomodoro cycles, Flowtime with earned proportional breaks, and open Stopwatch) over epoch-delta timestamps (`Date.now()`), paired with modular transparent widgets, roaming pixel companions (Oneko, Akita Pup, Red Fox, Red Panda, Forest Spirit, Raccoon, Shimeji, Chibi Scholar), 16-week focus heatmaps, and Active Recall / Zeigarnik reflection prompts.",
-      "Optional Google Sign-In isolates per-UID workspaces (`studio_profiles`) with pre-hydration write gates and optimistic revision concurrency so concurrent devices merge study logs, tasks, and rolled-up history cleanly without clobbering state, while idempotent session ledgers (`studio_sessions`), UID-deduplicated community counters (`studio_registrations` + 15-min cached shards), and opt-in-by-default weekly leagues stay safe under Firebase Spark free limits.",
+      "Sometimes the next break is 25 minutes away. Sometimes it's whenever a test finally passes. I built Study Studio so people can switch between those rhythms without rebuilding their desks.",
+      "You can put a clock next to a task list, move a timer across the screen and mix rain with brown noise. Film Mode hides the controls. A recall prompt lets you jot down what you remember after a session.",
+      "You can start as a guest. Sign in with Google to carry your settings, tasks and study history to another device. Your own background videos, music and fonts stay in the browser where you imported them.",
     ],
     details: [
       {
-        label: "Timing & History Engine",
-        text: "Epoch-delta timing over 24h Marathon, Pomodoro, Flowtime, and Stopwatch with guest/UID workspace isolation and automatic daily rollup archives (`dailyArchive`) past 420 detailed logs so heatmaps and streaks never truncate.",
+        label: "Four timer modes",
+        text: "Choose Pomodoro, Flowtime, a 24-hour Marathon countdown or a stopwatch. The display calculates elapsed time from timestamps.",
       },
       {
-        label: "Local Privacy Vault",
-        text: "IndexedDB (`study-studio-vault-v1`) stores user-uploaded wallpapers, looping MP4 videos, ambient tracks, sprite companions, and `.woff2`/`.ttf`/`.otf` fonts strictly on-device alongside lazy dialog and audio loading.",
+        label: "Local files",
+        text: "IndexedDB stores imported images, videos, audio, companion artwork and fonts on this device.",
       },
       {
-        label: "Ambient Synth & Companions",
-        text: "Procedural Web Audio API soundscapes (filtered brown noise plus on-demand rain, cafe murmur, fireplace, wind, and bell loops) paired with cursor-following, ring-perching, and prop-interacting pixel companions.",
+        label: "Sound and motion",
+        text: "Web Audio mixes ambient recordings with generated noise. Pixel companions can roam the desk or perch on a timer.",
       },
       {
-        label: "Opt-In Sync & Anti-Abuse",
-        text: "Pre-hydration gated Firestore transactions (`<= 96 KB` JSON, optimistic `revision` merge, `10s` cooldowns), UID-deduplicated metrics, opt-in-by-default weekly cohorts with daily `1440m / 48` session caps, 30-min offline quota circuit breaker, and self-service account deletion.",
+        label: "Study history",
+        text: "A 16-week heatmap shows past sessions. Leaderboard sharing is off by default.",
       },
     ],
     caseStudy: {
       problem:
-        "Serious study-with-me workspaces either paywall custom scenes and long-term analytics or incur runaway database and bandwidth bills when students attach large video loops and log sessions across devices.",
+        "A timer has to keep time while a student reads in another tab. A study log has to keep sessions recorded on two different devices.",
       role:
-        "Designed and engineered the workspace UI, drift-free timing core, IndexedDB media store, Web Audio synthesizer, companion animation loops, optimistic multi-device sync, Firestore security rules, and automated rule-test suite.",
+        "I built the timer, widget layout, audio mixer, local file store and the optional Firestore sync system.",
       architecture: [
-        "Multi-widget normalized-center canvas mounted at `/pomodoro/` with Film Mode (`H`), Fullscreen (`F`), Canva-style smart alignment snapping, independent concurrent timers/clocks (`E`), mobile touch Arrange Mode, and lazy dialog/audio asset hydration.",
-        "Browser `IndexedDB` (`mediaDb.ts`) stores custom videos, images, audio files, sprites, and fonts locally via Object URLs while keeping guest and signed-in `localStorage` workspaces cleanly separated.",
-        "Firebase Spark Firestore architecture separating private owner-only workspaces (`studio_profiles`), immutable idempotent session records (`studio_sessions`), UID-deduplicated registrations (`studio_registrations`), 4-shard cached community counters (`studio_metrics`), and opt-in weekly cohorts (`studio_leaderboard`).",
+        "The browser tracks each timer's start time and accumulated work. After long interruptions it can recover a timer in a paused state.",
+        "Local files stay in IndexedDB. Signed-in accounts can sync a smaller workspace record with Firestore.",
       ],
       decisions: [
-        "Optimistic `revision` transactions with unique-ID log/task merging over blind writes: concurrent edits across tabs or phones converge safely without dropping shorter histories, and logs beyond 420 summarize into compact `dailyArchive` rollups.",
-        "Database-enforced event binding (`existsAfter`/`getAfter` rules) over trusting client increment counters: community metrics and leaderboard totals only advance alongside a verified registration or newly committed session within authoritative timestamp and daily cap bounds.",
-        "Cross-tab 15-minute metrics caching and a 30-minute `resource-exhausted` circuit breaker: keeps timer workflows running offline even if free-tier database quotas pause.",
+        "Wait for the signed-in profile to load before writing changes. Check its revision and merge sessions by ID if another device has edited the history.",
+        "Fold older logs into daily totals as the history grows. This keeps the heatmap useful without sending the full history on every edit.",
       ],
       whatBroke: [
-        "Unordered weekly leaderboard queries could include stale prior-week entries before filtering in memory; adding a composite `weekKey + weeklyMinutes` index moved cohort filtering into Firestore.",
-        "Naive longer-array selection during multi-device hydration risked dropping sessions logged on a secondary device; switching to ID-keyed merging plus pre-hydration write gating resolved silent overwrite races.",
+        "Choosing the longer of two histories lost new sessions from a second device. Matching each session by ID lets both contributions survive.",
+        "Last week's scores could appear in the current rankings. Firestore now selects the week before sorting entries by minutes.",
       ],
       results:
-        "Live and free to use at `/pomodoro/` with opt-in-by-default social rankings, 16-week focus heatmaps, self-service account/cloud deletion, strict CSP/cache headers, and automated Firestore Emulator security verification.",
+        "Study Studio is live on this site. Guests can run the full timer workspace, and signed-in users can sync privately without joining the leaderboard.",
       whatNext: [
-        "Expand Wikimedia Commons photographer attributions and verify CC0/CC-BY provenance for bundled ambient audio and wallpaper loops.",
-        "Continue refining keyboard shortcuts and picture-in-picture floating timer behavior across mobile browsers.",
+        "Test the floating timer on more mobile browsers and make keyboard shortcuts easier to find.",
       ],
       honestLimits:
-        "Leaderboard rankings represent self-reported timer sessions capped at 24h / 48 blocks per UTC day, not proctored proof of study; Battery Telemetry depends on Chromium Battery Status API support.",
-    },
-    relatedNote: {
-      label: "Read architecture note: Zero-Server Study Studio on Firebase Spark",
-      href: "/notes/study-studio-zero-server-architecture/",
+        "The leaderboard counts self-reported timer sessions. Imported files need to be added separately on each device.",
     },
     media: {
       src: withBasePath("/shots/study-studio-1440.jpg"),
@@ -354,7 +331,7 @@ export const projects: Project[] = [
       height: 900,
       alt: "Study Studio workspace showing the transparent 24-hour companion ring timer, floating clock and quote widgets, roaming pixel companions, campfire prop, and control docks over Sunset Selfie Cat.",
       caption:
-        "Study Studio live at /pomodoro/: transparent widget workspace, Companion Ring timer, roaming companions, local media vault, and conflict-safe Spark sync.",
+        "The Study Studio timer and floating widgets with a campfire and animated companions.",
     },
     stack: [
       "Next.js",
@@ -382,58 +359,58 @@ export const projects: Project[] = [
     seoTitle: "ARANYA: Geospatial Conservation Prototype",
     status: "In progress",
     summary:
-      "A 3D geospatial wildlife-conflict intelligence prototype in CesiumJS, piloted around Uttarakhand's Rajaji and Corbett corridors.",
+      "A 3D map prototype that explores where wildlife corridors meet settlements around Rajaji and Corbett in Uttarakhand.",
     body: [
-      "ARANYA explores how fragmented camera-trap detections, corridor boundaries, fringe settlement proximity, and satellite vegetation layers can come together in one operational decision-support view.",
-      "Built as a Vite and CesiumJS web application centered automatically on India and Uttarakhand, the prototype models continuous 0-100 conflict risk surfaces alongside an embedded scenario simulator covering Rajaji, Chilla-Motichur corridor pinch points, Ramnagar, and Shyampur.",
-      "This is an active hackathon and research prototype still under development, not a field-deployed wildlife authority platform.",
+      "It's hard to see why a stretch of forest might deserve a closer look when sightings, roads and settlements sit on different maps. ARANYA puts those layers on one CesiumJS globe.",
+      "The demo opens in Uttarakhand. Pick a corridor and inspect the sightings, landscape features and nearby settlements that contribute to its score.",
+      "The camera-trap records and scenarios are simulated. They let people explore the interface before field data is available.",
     ],
     details: [
       {
-        label: "3D Mapping Engine",
-        text: "CesiumJS 1.124 + Mapbox Vector Tile layers with curated camera presets across India, Uttarakhand, Rajaji, Corbett, and Raiwala.",
+        label: "Map",
+        text: "CesiumJS and vector tiles show terrain and corridor boundaries. Saved views include Rajaji, Corbett and Raiwala.",
       },
       {
-        label: "Pilot Spatial Layers",
-        text: "Camera-trap nodes, corridor pinch points, fringe villages/railways, NASA GIBS MODIS NDVI canopy overlays, and conflict risk cells.",
+        label: "Layers",
+        text: "Camera-trap locations, roads, railway lines and villages sit alongside satellite vegetation imagery from NASA GIBS.",
       },
       {
-        label: "Explainable Scoring",
-        text: "Breaks down each risk zone by sightings recency, livestock density, forest-edge proximity, and habitat fragmentation rather than an opaque score.",
+        label: "Scoring",
+        text: "Each zone shows how factors such as recent sightings, livestock density and distance from the forest edge affect its score.",
       },
     ],
     caseStudy: {
       problem:
-        "Wildlife monitoring observations, corridor maps, and human settlement boundaries often live in disconnected GIS layers, slowing field assessment in conflict-prone forest fringes.",
+        "A single number on a map tells the reader very little about why a particular corridor stands out.",
       role:
-        "Built the CesiumJS layer system, Uttarakhand spatial data providers, camera flight presets, and 4-scenario operational simulator.",
+        "I built the map layers, camera presets and four scenarios for the Uttarakhand demo.",
       architecture: [
-        "Vite + vanilla modular JS frontend driving CesiumJS 3D globe entities (`src/data/aranya/`, `aranyaLayers.js`, `camera.js`).",
-        "Layered overlays joining synthetic/curated camera traps, wildlife corridors, rail/road barrier segments, and NASA GIBS MODIS 8-day NDVI canopy data.",
+        "A Vite app manages the CesiumJS globe, with separate JavaScript modules for the camera and each set of spatial layers.",
+        "The demo combines vegetation imagery with curated boundaries and simulated sightings.",
       ],
       decisions: [
-        "Explicit factor breakdown per risk polygon instead of a black-box risk number, so field operators can inspect why a sector is flagged.",
-        "Focused Uttarakhand pilot defaults over generic global templates so camera framing and spatial layers match Indian conservation corridors.",
+        "Start at the sites covered by the demo so a visitor can inspect a corridor straight away.",
+        "Show the inputs behind every score so someone can question a result.",
       ],
       whatBroke: [
-        "Dense Cesium vector entities hurt initial viewport responsiveness before pruning layers and separating scenario triggers from base terrain rendering.",
+        "Loading too many map features at once slowed the first view. I trimmed the initial layers and separated scenario changes from terrain rendering.",
       ],
       results:
-        "Functional prototype hosted at project-aranya.vercel.app with scripted simulation scenarios and Node test suite (`test:aranya`).",
+        "The live prototype lets visitors explore four scenarios, including the Chilla-Motichur corridor.",
       whatNext: [
-        "Replace synthetic scenario feeds cleanly with verified historical forest incident datasets if partnering with regional conservation researchers.",
+        "Compare the scenarios with verified historical incident records if a regional research partner can provide them.",
       ],
       honestLimits:
-        "Labeled in progress: simulation scenarios and camera-trap feeds in the online demo are synthetic prototype fixtures for hackathon validation.",
+        "The demo uses synthetic sightings. No field validation has established predictive accuracy.",
     },
     media: {
       src: withBasePath("/shots/aranya-1440.jpg"),
       srcSet: `${withBasePath("/shots/aranya-720.jpg")} 720w, ${withBasePath("/shots/aranya-1440.jpg")} 1440w`,
       width: 1440,
       height: 900,
-      alt: "ARANYA Uttarakhand pilot: camera-trap stations beside a satellite terrain map of the Rajaji-Corbett corridor.",
+      alt: "Simulated camera-trap stations beside a terrain map of the Rajaji and Corbett region.",
       caption:
-        "ARANYA: Uttarakhand pilot prototype displaying camera-trap stations and conflict layers on the Rajaji-Corbett corridor.",
+        "The Uttarakhand demo shows simulated camera-trap stations and corridor boundaries.",
     },
     stack: ["JavaScript", "CesiumJS", "Vite", "Vector Tiles", "Geospatial Data"],
     links: [
@@ -450,50 +427,49 @@ export const projects: Project[] = [
     seoTitle: "ORVESS-PAT: Optical Tracking Simulation",
     status: "In progress",
     summary:
-      "A Python and PySide6 simulation workbench for coarse pointing, acquisition, and tracking in free-space optical communications.",
+      "A Python desktop simulator that compares how two optical communication trackers follow a faint beacon in noisy images.",
     body: [
-      "ORVESS-PAT explores ISRO Smart India Hackathon problem SIH26169: testing coarse beacon acquisition and tracking algorithms in simulation without physical optical benches or collimated lasers.",
-      "Instead of wrapping a heavy object detector around a webcam dot, the simulator models a 640x480 focal-plane array (Airy disk PSF, shot noise, salt-and-pepper noise, fog attenuation) paired with sub-pixel intensity-weighted centroiding, observation quality scoring (q_t), an Adaptive-R Extended Kalman Filter, and a rate-limited Pan/Tilt controller.",
-      "Still in active research and simulation; nothing here claims flight readiness or hardware optical-bench validation.",
+      "For Smart India Hackathon problem SIH26169, we wanted to see when an optical communication tracker would lose sight of a beacon in fog. ORVESS-PAT lets us repeat that experiment in software.",
+      "The workbench shows two trackers side by side. Each sees the same simulated scene and keeps its own history of observations. That separation turned out to be crucial to the comparison.",
     ],
     details: [
       {
-        label: "Sensor & Physics",
-        text: "Simulated 640x480 monochrome FPA modeling Airy/Gaussian point-spread functions, Poisson shot noise, salt-and-pepper noise, and Beer-Lambert fog fade.",
+        label: "Image model",
+        text: "A simulated 640 × 480 camera produces monochrome frames with adjustable noise and fog.",
       },
       {
-        label: "Estimator & Quality",
-        text: "Sub-pixel centroiding computing observation quality q_t in [0, 1] to modulate measurement covariance R dynamically in the EKF.",
+        label: "Comparison",
+        text: "The baseline assumes a fixed level of measurement noise. The adaptive filter responds to changes in image quality.",
       },
       {
-        label: "Testbed UI",
-        text: "PySide6 Qt6 CAD-inspired workbench comparing Baseline vs. Adaptive trackers side by side via a pluggable BaseTracker interface.",
+        label: "Desktop UI",
+        text: "A PySide6 workbench displays both runs and their measurements side by side.",
       },
     ],
     caseStudy: {
       problem:
-        "Evaluating coarse optical beacon trackers under atmospheric fog, sensor noise, and gimbal slew limits requires repeatable experiments before hardware benches exist.",
+        "Two trackers appeared to perform almost identically in simulated fog. We needed to know whether the result came from the algorithms or the experiment.",
       role:
-        "Architected the optical simulation pipeline (`core/sensor.py`, `perception.py`, `ekf.py`, `controller.py`), pluggable tracker interface, and PySide6 multi-viewport GUI.",
+        "I built the simulation pipeline, the common interface for comparing trackers and the desktop views.",
       architecture: [
-        "2000x2000 virtual coordinate scene projected into a moving 640x480 camera FOV driven by a rate-limited Pan/Tilt controller.",
-        "Pluggable BaseTracker interface returning structured TrackerOutput metrics across Baseline, Alpha-Beta, Adaptive-R EKF, and hot-loaded custom scripts.",
+        "Python modules generate a scene and simulate the camera. Each tracker processes the same frames with its own observation history.",
+        "The interface accepts several tracking methods and returns measurements the desktop app can compare.",
       ],
       decisions: [
-        "Intensity-weighted sub-pixel centroiding + Cramér-Rao uncertainty metrics instead of integer YOLO bounding boxes, preserving sub-pixel precision for faint spots.",
-        "Separating the simulation UI workbench cleanly from `mock/` placeholders so core physics modules can swap cleanly across test harnesses.",
+        "Run both trackers on the same scene to keep changes in visibility consistent across the comparison.",
+        "Keep the simulator separate from the UI so scripts can run repeated trials.",
       ],
       whatBroke: [
-        "An early comparison bug let Baseline and Adaptive trackers read from the same Perceptor instance, masking fog failure until per-tracker ROI bounds and fixed R clamping were isolated.",
-        "Unclamped PID windup originally pushed the simulated camera FOV outside the 2000x2000 canvas until physical travel bounds and coast velocity damping were added.",
+        "An early version gave both trackers the same search window. One could benefit from the other's last observation. Separating their state revealed where they lost track at different times.",
+        "The simulated camera could move outside the scene after a signal dropout. Its travel now stays within the model's boundaries.",
       ],
       results:
-        "Working desktop Python simulation suite with side-by-side tracker comparison and Monte Carlo test runner scripts (`runner.py`, `test_all.py`).",
+        "The workbench can replay a comparison on screen or run repeated trials from Python scripts.",
       whatNext: [
-        "Standardize reproducible seed manifests cleanly across experimental notebooks and standalone UI builds.",
+        "Record a shared set of random seeds so a notebook and the desktop app can reproduce the same experiment.",
       ],
       honestLimits:
-        "Labeled in progress: synthetic optical simulation and standalone prototype UI, not tested on physical laser terminals or flight hardware.",
+        "All the images are synthetic. The project has yet to be tested with physical optical communication equipment.",
     },
     stack: ["Python", "PySide6", "NumPy", "SciPy", "OpenCV", "Adaptive EKF"],
     links: [],
@@ -507,49 +483,49 @@ export const projects: Project[] = [
     seoTitle: "Meghavyuha: Monsoon Forecast Prototype",
     status: "In progress",
     summary:
-      "An SIH 2026 (SIH26080) probabilistic monsoon rainfall post-processing prototype built with Next.js, deck.gl, and an empirical Error Atlas.",
+      "A monsoon research prototype that shows how historical rainfall errors can guide a forecast adjustment and where the evidence runs thin.",
     body: [
-      "Built with team Against The Odds (Team ID 149284) for Smart India Hackathon 2026 (PS SIH26080), Meghavyuha explores how NWP ensemble rainfall forecasts behave differently across monsoon synoptic regimes and Indian terrain.",
-      "Instead of forcing one global statistical fix everywhere, the Error Atlas approach inspects historical forecast context to compare candidate post-processing methods (Raw NWP, Hurdle, CSG-EMOS, Quantile Mapping) and expose an evidence trace alongside explicit spatial limits.",
-      "This is an ongoing hackathon research prototype deployed for evaluation, not an operational replacement for IMD or NCMRWF weather warnings.",
+      "A forecast that runs too wet in the Western Ghats can behave differently during a monsoon break. Meghavyuha asks which past errors are relevant to the forecast on screen.",
+      "I worked with team Against The Odds on this Smart India Hackathon 2026 prototype for problem SIH26080. Our Error Atlas groups past forecast errors by terrain and weather pattern.",
+      "The dashboard shows the historical examples behind a proposed correction so readers can see when the evidence is sparse.",
     ],
     details: [
       {
-        label: "Problem Scope",
-        text: "SIH 2026 (SIH26080): regime-conditioned post-processing and heavy-rain tail checking on 0.25 deg (~27 km) Indian gridded rainfall.",
+        label: "Map scale",
+        text: "The rainfall grid uses 0.25-degree cells, roughly 27 km across. District views summarize those cells.",
       },
       {
-        label: "Web Workspace",
-        text: "Next.js 15, React 19, deck.gl, MapLibre GL, and Recharts displaying district area summaries, correction weights, and verification panels.",
+        label: "Dashboard",
+        text: "Next.js, deck.gl and MapLibre GL display the map. Recharts plots candidate adjustments and verification scores.",
       },
       {
-        label: "Verification Focus",
-        text: "Surfaces historical support counts, CRPS/Brier trade-offs, and fallback explanations instead of hiding uncertainty.",
+        label: "Evidence",
+        text: "The dashboard shows the number of supporting examples and explains when a fallback is used.",
       },
     ],
     caseStudy: {
       problem:
-        "Global rainfall post-processing techniques wash out extremes or miscalibrate wet biases across Western Ghats orography, monsoon depressions, and break periods.",
+        "A correction that helps with ordinary rain can hide unusually heavy rainfall or perform poorly over different terrain.",
       role:
-        "Co-built the interactive forecast & verification workspace in Next.js/deck.gl and worked on framing the regime-conditioned Error Atlas evidence workflow.",
+        "I helped build the map and verification workspace and worked on how the Error Atlas explains each adjustment.",
       architecture: [
-        "Next.js 15 + React 19 frontend rendering interactive gridded rainfall layers with MapLibre GL, deck.gl aggregation layers, Recharts diagnostics, and Zustand state.",
-        "Conceptual pipeline pairing physical synoptic/terrain context with out-of-fold Error Atlas lookup across Hurdle, CSG-EMOS, and Raw NWP baselines.",
+        "The web app combines rainfall layers with district summaries, comparison charts and a panel for inspecting past errors.",
+        "The proposed method compares the original forecast with candidate corrections for similar historical conditions.",
       ],
       decisions: [
-        "Replaced black-box confidence wording with an explicit Evidence Trace listing historical support and spatial scale (0.25 deg grid, not street-level point forecasts).",
-        "Preserved probabilistic distribution outputs across heavy-rain thresholds (64.5 mm, 115.6 mm, 204.5 mm) rather than emitting deterministic point predictions.",
+        "Show the grid size and number of matching historical cases alongside the suggested adjustment.",
+        "Display probabilities for several heavy-rain thresholds so readers can examine how the methods handle extremes.",
       ],
       whatBroke: [
-        "Initial metric displays risked mixing proxy seasonal regimes with meteorological classifications; workspace documentation was revised to distinguish classifier inputs cleanly from proxies.",
+        "Early charts made a seasonal proxy look like a measured weather classification. We clarified which inputs were proxies in the documentation.",
       ],
       results:
-        "Interactive web workspace live at meghavyuha.vercel.app for SIH 2026 demonstration and inspection.",
+        "The hosted prototype lets visitors inspect an example forecast, its proposed adjustments and the supporting evidence.",
       whatNext: [
-        "Align standalone out-of-fold historical verification scripts directly with held-out monsoon year splits before making quantitative skill comparisons.",
+        "Hold out complete monsoon seasons when comparing methods so the evaluation uses years the model hasn't seen.",
       ],
       honestLimits:
-        "Labeled in progress: research and SIH hackathon prototype. It does not replace IMD/NCMRWF numerical forecasts or official weather advisories.",
+        "This is a research demo. Use official weather services for forecasts and warnings.",
     },
     media: {
       src: withBasePath("/shots/meghavyuha-1600.jpg"),
@@ -558,7 +534,7 @@ export const projects: Project[] = [
       height: 1034,
       alt: "Meghavyuha forecast dashboard for Dehradun showing rainfall probability bands, correction weights, and validation scores.",
       caption:
-        "Meghavyuha: forecast verification workspace showing Dehradun regional layers, candidate model weights, and alerts.",
+        "The Dehradun example shows regional rainfall layers, model weights and verification results.",
     },
     stack: ["Next.js 15", "TypeScript", "deck.gl", "MapLibre GL", "Python"],
     links: [
@@ -587,3 +563,7 @@ export function getProject(slug: string): Project | undefined {
 }
 
 export const projectUrl = (slug: string) => absoluteUrl(`/projects/${slug}`);
+
+
+export const releasedNames = projects.filter((project) => project.tier !== "ongoing").map((project) => project.name);
+export const profileDescription = `Parth Khansali, computer science student at Graphic Era Hill University in Dehradun. Developer of ${new Intl.ListFormat("en-IN").format(releasedNames)}.`;

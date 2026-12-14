@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { profileDescription, projects } from "@/data/projects";
+import { searchItems } from "@/data/search";
 import SiteHeader from "@/components/layout/SiteHeader";
 import SiteFooter from "@/components/layout/SiteFooter";
 import JsonLd from "@/components/seo/JsonLd";
@@ -45,8 +47,7 @@ export const metadata: Metadata = {
     default: "Parth Khansali: Computer Science Student & Software Developer",
     template: "%s | Parth Khansali",
   },
-  description:
-    "Parth Khansali is a computer science student in Dehradun, India, and the developer of GEHU Connect, a campus app used by roughly a thousand students.",
+  description: profileDescription,
   applicationName: siteConfig.name,
   authors: [{ name: siteConfig.name, url: siteConfig.url }],
   creator: siteConfig.name,
@@ -59,9 +60,8 @@ export const metadata: Metadata = {
     "Parth developer",
     "Parth Khansali developer",
     "Parth Khansali portfolio",
-    "GEHU Connect",
-    "Netwich",
-    "ARANYA",
+    ...projects.map(({ name }) => name),
+    "Android development",
     "software developer Dehradun",
     "Graphic Era Hill University",
   ],
@@ -74,8 +74,7 @@ export const metadata: Metadata = {
     url: `${siteConfig.url}/`,
     siteName: siteConfig.name,
     title: "Parth Khansali: Computer Science Student & Software Developer",
-    description:
-      "Developer of GEHU Connect, a campus app used by roughly a thousand students. Netwich, ARANYA and other builds in the open.",
+    description: profileDescription,
     images: [
       {
         url: "/opengraph-image",
@@ -88,8 +87,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Parth Khansali: Computer Science Student & Software Developer",
-    description:
-      "Developer of GEHU Connect, a campus app used by roughly a thousand students.",
+    description: profileDescription,
     images: ["/opengraph-image"],
   },
   robots: {
@@ -139,7 +137,7 @@ export default function RootLayout({
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <SiteHeader />
+        <SiteHeader items={searchItems} />
         <main id="main">{children}</main>
         <SiteFooter />
         <BootScreen />

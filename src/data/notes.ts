@@ -18,311 +18,347 @@ export interface EngineeringNote {
   takeaway: string;
 }
 
-export const notes: EngineeringNote[] = [
+const entries: EngineeringNote[] = [
+  {
+    slug: "duke-memory-volume-jumps",
+    title: "When a Bluetooth headset jumps from 19% to 88%",
+    seoTitle: "Bluetooth Volume Jumps on Android | Duke Memory",
+    summary:
+      "Disconnecting my phone sent my Mac's volume up. That led to an Android app and a tricky question. How can it tell a jump from a deliberate change?",
+    published: "2026-12-14T11:11:56+05:30",
+    updated: "2026-12-14T11:11:56+05:30",
+    readingTime: "2 min read",
+    projectSlug: "duke-memory",
+    projectName: "Duke Memory",
+    tags: ["Android", "Bluetooth A2DP", "Java", "AudioManager"],
+    sections: [
+      {
+        heading: "One headset, two connections",
+        paragraphs: [
+          "I had my ZEB-DUKE headphones paired with my laptop and phone. My Mac was at 19%. When I disconnected the phone, the Mac stayed connected and went up to 88%. A rule that only ran when the headphones connected would have missed it.",
+          "The first fix lived on my laptop. Once I walked away with just my phone, the laptop couldn't do anything about the phone's volume. I built Duke Memory to follow the media level on Android itself.",
+        ],
+      },
+      {
+        heading: "Why the number looked wrong",
+        paragraphs: [
+          "An early screen kept showing the headphone target even when the speaker was playing. The app knew what I wanted on my headphones. I was looking for the level of the output I could hear.",
+          "Now the big number follows the Android media stream. Step 4 out of 15 reads as 27%. The headset's saved level sits beside its name. These numbers can differ, and a Samsung volume panel with finer steps can show more detail than the app can read.",
+        ],
+      },
+      {
+        heading: "The slider had to agree with the monitor",
+        paragraphs: [
+          "A quick drag from step 4 to 11 looks just like the sort of jump Duke tries to undo. I didn't want to turn monitoring off for a couple of seconds each time someone touched the slider.",
+          "While a finger moves, the record turns and the waveform previews the selected step. When the finger lifts, Duke checks the output and current volume again. It only accepts the new level for this session if Android reports the requested step on the same output. A pinned level still applies on reconnect.",
+        ],
+      },
+      {
+        heading: "What I could reproduce",
+        paragraphs: [
+          "I tested with audio disabled, using a temporary emulator build that treated the speaker as a headset. A deliberate drag from 4 to 11 stuck. In a separate test, a jump on the system slider from 4 to 13 while Duke was in the background came back down to 4.",
+          "That test covers the app's response to a reported change. A headset can change its own gain or play a startup tone without changing the Android step. Even when Android reports the jump, there can be a short burst before the correction.",
+        ],
+      },
+    ],
+    takeaway: "The volume I hear now, the level I want next time and the change I'm previewing are three different values. Keeping them separate made the slider usable.",
+  },
   {
     slug: "netwich-socket-pitfalls",
-    title: "Four bugs that broke Netwich before v0.1.0 shipped",
-    seoTitle: "Netwich Socket & Proxy Bugs",
+    title: "Four bugs I found while building Netwich",
+    seoTitle: "Netwich socket and proxy bugs",
     summary:
-      "What broke while building Netwich (macOS SOCKS5 proxy + IP_BOUND_IF): 15s idle cuts, silent fallback, bridge CORS, and proxy restoration.",
+      "Why an idle SSH session dropped after 15 seconds, and what I changed in the macOS proxy before shipping Netwich v0.1.0.",
     published: "2026-11-10T22:01:50+05:30",
-    updated: "2026-11-10T22:01:50+05:30",
-    readingTime: "4 min read",
+    updated: "2026-12-14T11:10:05+05:30",
+    readingTime: "2 min read",
     projectSlug: "netwich",
     projectName: "Netwich",
     tags: ["Swift 6", "macOS", "POSIX Sockets", "SOCKS5"],
     sections: [
       {
-        heading: "1. The 15-second idle timeout killed SSH and WebSockets",
+        heading: "A quiet socket looked closed",
         paragraphs: [
-          "Early versions of LocalProxyServer used a 15-second poll() wait while relaying bidirectional streams. Whenever neither peer sent bytes for 15 seconds, the relay treated that timeout as a finished socket and closed the tunnel.",
-          "Normal web page loads hid this bug completely. The moment you left an SSH session idle, connected a WebSocket, or paused a download, the connection dropped cleanly with no error log.",
-          "Fixing it meant separating an idle poll wait from socket EOF and only tearing down a flow when an actual read/write closed, reset, or exceeded health bounds.",
+          "Loading a web page made the relay look healthy. Leaving an SSH session open while I read the terminal output told a different story. After 15 seconds of silence, the connection disappeared.",
+          "The relay waited up to 15 seconds for data in either direction. When that wait expired, it closed the tunnel. I changed the loop so a timeout lets it check the connection again. A read that reaches the end of the stream still closes it.",
         ],
       },
       {
-        heading: "2. Silent IP_BOUND_IF failures and proxy cleanup",
+        heading: "The dashboard showed two links while one did all the work",
         paragraphs: [
-          "macOS defaults all traffic onto one primary interface unless each outbound socket is explicitly pinned via IP_BOUND_IF. In early builds, failures on that setsockopt call were swallowed silently, meaning Netwich could quietly funnel every stream onto a single adapter while showing multiple links as active.",
-          "A related state bug lived in SystemProxyManager: enabling SOCKS5 proxying turned on localhost forwarding across services and 'restored' them on exit by turning proxies off unconditionally. Anyone using a corporate SOCKS proxy lost their configuration.",
-          "The fix was two-part: fail loudly when interface pinning errors out so the weighted scheduler avoids broken paths, and snapshot each service's (server, port, enabled) tuple before changing anything, restoring that snapshot on exit or crash recovery.",
+          "Netwich asks macOS to bind each outgoing socket to a chosen interface with IP_BOUND_IF. An early version ignored a failed request, so the system could route traffic over the default interface while the dashboard showed both adapters in use.",
+          "The relay now reports a failed binding to the scheduler. The scheduler can then avoid assigning more work to that path.",
         ],
       },
       {
-        heading: "3. Localhost browser bridge security and filename traversal",
+        heading: "Turning the proxy off lost the previous settings",
         paragraphs: [
-          "Netwich includes Chrome and Firefox companion extensions talking to a loopback HTTP bridge on 127.0.0.1:19288. Originally that bridge reflected any Origin header in Access-Control-Allow-Origin. Any malicious web page could query active transfers or cancel downloads.",
-          "Restricting allowed origins strictly to extension URL schemes and sanitizing incoming filenames (stripping path traversal components and NUL bytes in DownloadItem) closed both local attack surfaces, verified in unit tests.",
+          "Some people already have a proxy set up on their Mac. Disabling every proxy on quit left those people with a broken configuration.",
+          "Netwich now saves the address, port and enabled state for each network service before it changes anything. It uses that snapshot on quit and during crash recovery.",
         ],
       },
       {
-        heading: "4. What Netwich explicitly does not claim",
+        heading: "The browser bridge trusted too much",
         paragraphs: [
-          "A single TCP connection never runs faster than a single link, and a remote server that throttles per-connection speed will not saturate combined interfaces through more connections alone.",
-          "Netwich speeds up multi-flow workloads and chunked range downloads across independent connections, without routing traffic through any external relay server.",
+          "The browser extensions talk to a small local service that manages downloads. I restricted which origins it accepts and added tests for how Netwich handles filenames supplied by a remote server.",
         ],
       },
     ],
     takeaway:
-      "Network utilities fail silently at the boundaries: timeouts, permission errors, and cleanup paths matter as much as the scheduler.",
+      "My most useful proxy test was leaving a terminal alone for longer than the relay timeout. An active download would have kept that bug hidden.",
   },
   {
     slug: "gehu-connect-r2-and-layered-cache",
-    title: "Keeping GEHU Connect responsive on flaky campus networks",
-    seoTitle: "GEHU Connect Caching & R2 Uploads",
+    title: "Keeping GEHU Connect responsive on campus Wi-Fi",
+    seoTitle: "GEHU Connect uploads and caching",
     summary:
-      "Notes from shipping GEHU Connect to ~1,000 campus users: presigned Cloudflare R2 uploads, L1 Caffeine + L2 Redis locks, and STOMP WebSocket auth.",
+      "How GEHU Connect handles large attachments, repeated permission checks and chat messages for roughly 1,000 students.",
     published: "2026-11-10T22:01:50+05:30",
-    updated: "2026-11-10T22:01:50+05:30",
-    readingTime: "4 min read",
+    updated: "2026-12-14T11:10:05+05:30",
+    readingTime: "2 min read",
     projectSlug: "gehu-connect",
     projectName: "GEHU Connect",
     tags: ["React Native", "Spring Boot", "Cloudflare R2", "Redis"],
     sections: [
       {
-        heading: "1. Taking media bytes off the application server",
+        heading: "Send the attachment straight to storage",
         paragraphs: [
-          "Students share images, study documents, and voice notes all day, often over patchy hostel Wi-Fi or congested cellular data. Streaming multi-megabyte uploads through Spring Boot workers ties up request threads and bloats server memory.",
-          "In MediaServiceImpl, the backend validates attachment counts (maximum 10 files, 100 MB total payload) and per-type byte limits (25 MB images/docs, 50 MB video), then signs short-lived PUT URLs via AWS SDK S3Presigner pointing straight at Cloudflare R2.",
-          "On the Expo React Native client, uploads are bounded to 3 concurrent transfers with retry backoff (1.5s per attempt) and explicit cancel guards so stale retries cannot overwrite UI state after a user cancels.",
+          "A student sharing lecture notes over slow hostel Wi-Fi can tie up a server thread for the whole transfer. That matters when several classes finish at once and people are also opening feeds and chat.",
+          "I moved the file transfer out of Spring Boot. The API checks the file type and size, then signs a short-lived upload URL. The phone sends the bytes straight to Cloudflare R2.",
+          "A batch can contain up to ten attachments and 100 MB in total. The client uploads at most three at a time, spaces out retries and checks for cancellation before applying a late result.",
         ],
       },
       {
-        heading: "2. L1 Caffeine + L2 Redis with stampede locks",
+        heading: "Stop repeated requests from all missing the cache together",
         paragraphs: [
-          "Repeated permission lookups across channels, community settings, and feeds can overwhelm PostgreSQL during peak campus hours between classes.",
-          "AbstractLayeredCacheService checks an in-process Caffeine L1 cache (5-minute TTL, capped at 10,000 keys) first, falls back to shared Redis L2 (30-minute TTL), and uses a ConcurrentHashMap of ReentrantLocks when stampede protection is enabled so bursts against an uncached key hit the database once instead of dozens of times.",
+          "Opening a channel can trigger several checks for the same community role. The first place the API looks is its in-process Caffeine cache. A miss goes to shared Redis and finally to PostgreSQL.",
+          "The caches keep entries for five and thirty minutes respectively. When several requests on one server miss the same protected key, a lock lets one request fetch the value while the others wait and check again.",
         ],
       },
       {
-        heading: "3. Persisting STOMP principals across WebSocket frames",
+        heading: "Keep the sender attached to the chat session",
         paragraphs: [
-          "During real-time channel messaging, validating JWTs purely on initial handshake left individual SEND frames without a populated security context.",
-          "WebSocketAuthInterceptor extracts the Bearer token on StompCommand.CONNECT into WebSocket session attributes and rebuilds the authenticated Spring Security principal on subsequent SEND frames without forcing clients to repeat full HTTP handshakes.",
-        ],
-      },
-      {
-        heading: "4. Keeping claims honest",
-        paragraphs: [
-          "Around 1,000 students at Graphic Era Hill University use GEHU Connect, which is enough traffic to expose every rough timeout, retry edge case, and UI lag that local testing hides. Every architecture choice above came from fixing real friction rather than premature optimization.",
+          "A successful WebSocket connection once left later messages without a signed-in sender. The STOMP interceptor now saves the authentication details during connection and uses them to restore the sender on later messages.",
         ],
       },
     ],
     takeaway:
-      "Campus software lives or dies on bad networks: bound concurrency, keep media out of API threads, and guard shared lookups.",
+      "The upload still takes as long as the student's connection allows. Moving the transfer to R2 keeps that wait from holding up unrelated requests.",
   },
   {
     slug: "study-studio-zero-server-architecture",
-    title: "Building a zero-server Pomodoro & 24h Focus Studio on Firebase Spark",
-    seoTitle: "Zero-Server Pomodoro Study Studio Architecture",
+    title: "What Study Studio keeps in your browser",
+    seoTitle: "Study Studio timers, local files and sync",
     summary:
-      "How Study Studio at /pomodoro/ runs drift-free timers, stores user videos/audio/fonts in browser IndexedDB, and budgets Firestore Spark quotas for an estimated ~1,500 daily syncs.",
+      "How a browser timer handles sleeping tabs, where custom wallpapers go and which parts of Study Studio sync when you sign in.",
     published: "2026-12-07T18:25:00+05:30",
-    updated: "2026-12-11T16:15:00+05:30",
-    readingTime: "5 min read",
+    updated: "2026-12-14T11:10:05+05:30",
+    readingTime: "2 min read",
     projectSlug: "study-studio",
     projectName: "Study Studio",
-    tags: ["Next.js", "IndexedDB", "Web Audio", "Firebase Spark", "AEO"],
+    tags: ["Next.js", "IndexedDB", "Web Audio", "Firebase Spark"],
     sections: [
       {
-        heading: "1. Why setInterval alone ruins 24-hour study timers",
+        heading: "A timer needs a clock, even when the tab is hidden",
         paragraphs: [
-          "Modern browsers throttle background tab intervals down to once per second or pause them during sleep. If a countdown timer simply decrements a React counter on each tick, switching tabs during a 50-minute block or 24-hour marathon causes real wall-clock drift.",
-          "Study Studio computes elapsed focus time strictly from Unix epoch deltas (`startedAtMs` + `accumulatedElapsedMs`) compared against `Date.now()`, persisted cleanly in `localStorage`. Closing or reloading a browser tab never loses active block progress.",
+          "Imagine starting a 50-minute Pomodoro and switching to a PDF. If the browser slows the timer callback, subtracting a second per callback leaves time on the clock that you already spent studying.",
+          "Study Studio saves a start time and the time accumulated before the most recent pause. When the screen refreshes, it calculates elapsed time from those values. If the browser closes or the device sleeps for a long stretch, the recovery code can pause the timer at the last recorded activity.",
         ],
       },
       {
-        heading: "2. Keeping user media and fonts off any backend (IndexedDB Vault)",
+        heading: "A wallpaper stays on the device that imported it",
         paragraphs: [
-          "Video wallpapers, custom `.mp3` playlists, `.woff2` typography, and animated pixel sprites quickly burn cloud object-storage bandwidth if uploaded to a server. Storing those binary blobs on a paid backend would turn a free student focus tool into an unexpected monthly bill.",
-          "Instead, `mediaDb.ts` persists every uploaded image, MP4 video, audio track, sprite, and custom `@font-face` buffer inside browser `IndexedDB` (`study-studio-vault-v1`), rendering them via local Object URLs with zero server uploads and zero network egress.",
+          "A video background can be much larger than an entire semester of session logs. I use IndexedDB for imported videos, images, audio, fonts and companion artwork. The browser reads these files locally.",
+          "That choice has a visible tradeoff. If you sign in on a second device, you need to import the wallpaper there too. Clearing the site's storage can also remove the browser's copy.",
         ],
       },
       {
-        heading: "3. Procedural ambient soundscapes via Web Audio API",
+        heading: "Mix ambient sounds on demand",
         paragraphs: [
-          "Looping long audio files on load wastes megabytes before a student even starts studying. Alongside optional uploaded audio, `soundEngine.ts` synthesizes filtered brown noise, rain texture, cafe ambience, warm fireplace crackle, wind, and bell chimes directly through Web Audio nodes (`AudioContext`, `BiquadFilterNode`, gain envelopes) cleanly in memory.",
+          "The mixer uses Web Audio to generate brown noise and blend recordings such as rain and a fireplace. The audio engine caches decoded clips so the next adjustment can reuse them.",
         ],
       },
       {
-        heading: "4. Conflict-safe multi-device sync, anti-cheat rules & capacity math",
+        heading: "Merge a session from a second device",
         paragraphs: [
-          "Signed-in Google accounts sync preferences, notes, tasks, quotes, and study logs across devices without expensive realtime listeners. Cloud writes are gated until initial UID hydration succeeds, conflicts resolve through optimistic revision transactions merging unique session IDs and tasks cleanly, and detailed logs beyond 420 fold into compact dailyArchive summaries instead of truncating long-term heatmaps.",
-          "Server-side firestore.rules and atomic write batches bind every counter and leaderboard change strictly to real events: studio_registrations/{uid} deduplicates unique learner counts once per account, studio_sessions/{uid}_{sessionId} enforces timestamp/duration bounds and replay protection, studio_leaderboard stays opt-in off by default with daily self-reported limits (<= 1440 minutes and <= 48 sessions/day) plus weekKey-first cohort queries, and guest community counters share a 15-minute localStorage cache paired with a 30-minute offline circuit breaker if Spark quotas pause.",
-          "Capacity planning vs actual traffic: on Firebase Spark's free 20,000 daily writes and 50,000 daily reads budget, keeping workspace drags local and coalescing cloud syncs into ~13 writes and ~20-30 reads per active account gives a theoretical capacity estimate of roughly 1,500 daily syncs inside INR 0/month limits. That number is a Spark quota ceiling calculation, not claimed live daily traffic (early GA4 usage is roughly 20 active visitors per week as Study Studio rolls out).",
+          "Suppose the laptop has ten logged sessions while the phone has just one new one. Keeping the longer history would lose the session on the phone. Study Studio checks the saved revision and merges sessions by ID when copies diverge.",
+          "The app waits for the signed-in profile to load before writing. As the history grows, it folds older entries into daily totals to keep the calendar useful without sending every past session on each update.",
         ],
       },
     ],
     faqs: [
       {
-        q: "How does Study Studio avoid server bills when users upload custom videos and music?",
-        a: "Custom background videos, wallpapers, MP3 audio tracks, sprites, and fonts are saved directly inside the user's browser IndexedDB (study-studio-vault-v1) rather than uploaded to cloud storage.",
+        q: "Do I need a Google account to run a timer?",
+        a: "No. Guests can run timers and save their workspace in the browser.",
       },
       {
-        q: "Does the Pomodoro timer drift if I switch tabs while studying?",
-        a: "No. Study Studio stores startedAtMs and accumulatedElapsedMs timestamps and calculates remaining time against Date.now(), so background tab throttling never slows the clock.",
+        q: "Does signing in put me on the leaderboard?",
+        a: "No. Sharing is off by default. You can sync settings, tasks, notes and study logs privately without joining the rankings.",
       },
       {
-        q: "What gets synced when I sign in with Google?",
-        a: "Only compact JSON settings, tasks, notes, quotes, and study logs (or dailyArchive summaries past 420 sessions, kept under 96 KB) sync per UID via optimistic revision transactions. Public leaderboard participation in studio_leaderboard is opt-in (off by default) and can be deleted anytime alongside full self-service account removal.",
+        q: "Can I start a countdown on one device and watch it run on another?",
+        a: "The synced copy of a timer is paused. A running countdown belongs to the device where you started it.",
       },
     ],
     takeaway:
-      "By pushing heavy media into IndexedDB and replacing live Firestore listeners with dirty-hash single reads, a full multi-user study workspace runs comfortably inside Firebase Spark's free daily quotas.",
+      "The three things on the same screen have different lifetimes. The clock runs on this device, the wallpaper stays in this browser and a signed-in account can carry the study history between devices.",
   },
   {
     slug: "pomodoro-vs-flowtime-vs-24h-marathon",
-    title: "Pomodoro vs. Flowtime vs. 24-Hour Marathon: choosing a focus protocol",
-    seoTitle: "Pomodoro vs Flowtime vs 24h Marathon Guide",
+    title: "Choosing a timer for the work in front of you",
+    seoTitle: "Pomodoro, Flowtime or Marathon?",
     summary:
-      "A clear, practical comparison of classic 25/5 & 50/10 Pomodoro cycles, earned-break Flowtime, and 24-hour endurance marathons paired with Active Recall and Zeigarnik bookmarks.",
+      "Try a fixed block for revision, a break based on time spent debugging, or one countdown across several study sessions.",
     published: "2026-12-07T18:25:00+05:30",
-    updated: "2026-12-07T18:25:00+05:30",
-    readingTime: "4 min read",
+    updated: "2026-12-14T11:10:05+05:30",
+    readingTime: "2 min read",
     projectSlug: "study-studio",
     projectName: "Study Studio",
-    tags: ["Pomodoro", "Flowtime", "Active Recall", "Study Science", "Productivity"],
+    tags: ["Pomodoro", "Flowtime", "Active Recall", "Productivity"],
     sections: [
       {
-        heading: "1. Direct answer: which focus timer mode fits what kind of work?",
+        heading: "Pomodoro for a task with a clear end",
         paragraphs: [
-          "Use Pomodoro (25/5 or 50/10) when procrastination is high and you need an easy start line. Use Flowtime when deep coding or proof writing makes a hard 25-minute alarm disruptive, turning total continuous focus into an earned proportional break. Use a 24-Hour Marathon countdown when tracking multi-block exam prep or study-with-me accountability with gentle hourly hydration checkpoints.",
+          "For a set of practice questions, try 25 minutes of work and a five-minute break. Before you start, pick the questions you plan to finish. At the bell, mark the ones you still need to revisit.",
+          "Study Studio also offers longer blocks. The default Pomodoro gives you 50 minutes of focus and ten minutes off, with a 25-minute break after every fourth round.",
         ],
       },
       {
-        heading: "2. Why earned-break Flowtime beats rigid bells during debugging",
+        heading: "Flowtime when an alarm would interrupt the work",
         paragraphs: [
-          "Breaking out of working memory right when you hold five stack frames in your head costs ten minutes of context rebuilding. In Study Studio's Flowtime mode, the clock counts up smoothly while computing a real-time earned break (`duration / breakRatio`). Whenever natural concentration dips, one click transitions straight into your earned rest.",
+          "When you're tracing a bug, the right stopping point might be the first failing test you can reproduce. Start Flowtime and let the clock count up until you get there.",
+          "At the default ratio, 35 minutes of work earns a seven-minute break. The app keeps breaks between one and 45 minutes. You can adjust the ratio.",
         ],
       },
       {
-        heading: "3. Active Recall and Zeigarnik break bookmarks",
+        heading: "Marathon for a shared deadline",
         paragraphs: [
-          "Finishing a 50-minute block feels productive even when nothing stuck. Study Studio prompts a lightweight 60-second retrieval dump (`ActiveRecallModal`) asking for three takeaways from memory without looking at notes, plus an optional Zeigarnik bookmark ('where did I pause mid-thought?') so restarting after a break takes zero friction.",
+          "A long countdown helps when several revision blocks need to fit into one window. Set the duration, plan breaks and pause the clock when you step away. The hourly reminder leaves the countdown running.",
+          "If you only want to measure how long one problem takes, use the stopwatch.",
         ],
       },
     ],
     faqs: [
       {
-        q: "What is the difference between Pomodoro and Flowtime?",
-        a: "Pomodoro uses fixed work and break intervals (such as 25/5 or 50/10), while Flowtime counts up until your concentration naturally dips and rewards you with a proportional earned break.",
+        q: "What should I put in the recall prompt?",
+        a: "Close your notes and write down three points you can explain from memory. Check the one you felt least sure about.",
       },
       {
-        q: "How does a Zeigarnik break bookmark help studying?",
-        a: "Writing down the exact mid-step or problem line where you paused keeps open context lightweight in your notes rather than your working memory, making it much faster to resume after a break.",
+        q: "What makes a useful break bookmark?",
+        a: "Leave yourself one action you can take as soon as you return. For example, rerun the failing test with an empty input.",
       },
     ],
     takeaway:
-      "Treat timing modes as friction tools: Pomodoro lowers activation energy, Flowtime protects deep flow, and a 60-second recall dump turns hours logged into retained concepts.",
+      "Choose where you want to stop first. A timer can mark the end of a block, wait for a natural pause or keep a deadline in view.",
   },
   {
     slug: "bond-wifi-ethernet-usb-tethering-macos-ip-bound-if",
-    title:
-      "How to Bond Wi-Fi, Ethernet, and iPhone USB Tethering on macOS Locally with IP_BOUND_IF and SOCKS5",
-    seoTitle: "Combine Wi-Fi, Ethernet & USB Tethering on macOS (IP_BOUND_IF)",
+    title: "Using Wi-Fi, Ethernet and USB tethering together on a Mac",
+    seoTitle: "How Netwich uses multiple links on macOS",
     summary:
-      "A practical systems guide to combining Wi-Fi, wired Ethernet, and phone tethering on macOS using local SOCKS5 proxying and Darwin IP_BOUND_IF socket binding without remote VPN servers.",
+      "Netwich assigns connections to different network adapters. See why a large download can use two links while a single SSH session stays on one.",
     published: "2026-12-09T18:45:00+05:30",
-    updated: "2026-12-09T18:45:00+05:30",
-    readingTime: "5 min read",
+    updated: "2026-12-14T11:10:05+05:30",
+    readingTime: "2 min read",
     projectSlug: "netwich",
     projectName: "Netwich",
     tags: ["macOS", "Networking", "Swift", "SOCKS5", "IP_BOUND_IF"],
     sections: [
       {
-        heading: "1. Direct answer: why macOS leaves secondary links idle",
+        heading: "Two connected adapters can still leave one idle",
         paragraphs: [
-          "Even when a MacBook shows both Wi-Fi (en0) and iPhone USB or Ethernet (en5) connected at once, the kernel routing table picks one primary Service Order interface for default outbound traffic. Every new browser tab, package install, or file download goes down that single path while your second link sits idle.",
-          "Netwich fixes this purely on-device by running a local SOCKS5 server at 127.0.0.1:1080. When an application connects through that proxy, Netwich pins each outbound TCP socket explicitly to a chosen physical network interface via Darwin's IP_BOUND_IF socket option before connecting.",
+          "A Mac can show a working Wi-Fi connection and an iPhone USB tether at the same time. Ordinary outbound connections often follow the same default route. To put both links to work, Netwich makes a choice each time an app opens a connection through its local SOCKS5 proxy.",
+          "The proxy opens a socket and asks macOS to use the selected adapter through IP_BOUND_IF. That choice stays with the socket.",
         ],
       },
       {
-        heading: "2. Weighted least-connections scheduling over measured EWMA health",
+        heading: "Choose a path for the next connection",
         paragraphs: [
-          "Sending every packet round-robin breaks if one connection is a 12 ms fiber line and the other is a congested cellular hotspot. In MergeKit Core, Netwich probes active interfaces continuously and maintains an exponentially weighted moving average (EWMA) of round-trip time and measured throughput.",
-          "When placing a new outbound stream, the weighted least-connections scheduler prefers adapters with strong effective capacity and fewer active streams, shifting new flows immediately if a link stalls or disconnects without disturbing unrelated connections on surviving links.",
+          "Splitting requests evenly can overload a weak hotspot. The scheduler considers recent latency, throughput and the number of connections already assigned to each adapter.",
+          "When one link degrades, the scheduler can direct new work elsewhere. A connection already using the failed link may still need to reconnect.",
         ],
       },
       {
-        heading: "3. Multi-stream range downloads vs single-TCP limits",
+        heading: "When one file can use two links",
         paragraphs: [
-          "One socket bound via IP_BOUND_IF uses one physical adapter for its lifetime, meaning a single slow SSH stream or unchunked video stream will never magically combine two links into twice the single-stream speed.",
-          "Multi-flow workloads (multiple assets, package fetches, browser tabs) and large downloadable files split into concurrent HTTP byte-range chunks do aggregate bandwidth across every active connection, paired cleanly with Chromium and Firefox extension bridges talking to Netwich's loopback 127.0.0.1:19288 controller.",
+          "A server that accepts byte ranges can send the beginning and end of a file in separate requests. Netwich can assign those requests to different adapters and write the results into the right places on disk.",
+          "If the server only supports a single transfer, that download stays on one adapter. Separate downloads can still share the available links.",
         ],
       },
       {
-        heading: "4. Local verification with mergecli and clean proxy restoration",
+        heading: "Leave the previous settings intact",
         paragraphs: [
-          "You can inspect interface scoring directly via the bundled mergecli tool and verify that enabling/disabling Netwich snapshots existing proxy tuples in SystemProxyManager, so quitting cleanly restores prior corporate or local proxy configurations rather than wiping them.",
+          "Netwich saves each network service's original proxy settings before applying its own. Quitting restores the saved configuration, including any proxy that was already enabled.",
         ],
       },
     ],
     faqs: [
       {
-        q: "Can you combine Wi-Fi and iPhone USB tethering on a Mac without paying for a VPN?",
-        a: "Yes. Using local SOCKS5 socket binding via Darwin IP_BOUND_IF, Netwich distributes outbound flows and ranged downloads across Wi-Fi, Ethernet, and USB tethering directly on your Mac without routing traffic through any external relay server.",
+        q: "Does Netwich need a cloud relay?",
+        a: "No. The scheduler and SOCKS5 proxy run on your Mac. Each connection reaches its destination through the selected adapter.",
       },
       {
-        q: "Does Netwich speed up a single TCP connection or video call?",
-        a: "No. Standard TCP binds one socket to one interface. Netwich accelerates multi-connection traffic and parallel byte-range downloads across multiple links while providing instant failover if one adapter drops.",
+        q: "Will it double the speed of a video call?",
+        a: "A single TCP connection uses one link. The benefit depends on whether an app uses the proxy and can split its work into several connections.",
       },
       {
-        q: "What macOS versions does Netwich support?",
-        a: "Netwich is built with Swift 6 toolchain compatibility and SwiftUI for macOS 14 or later, available as an open-source MIT-licensed release on GitHub (ParthKhansali/Netwich).",
+        q: "Which systems can run Netwich?",
+        a: "Netwich supports macOS 14 or later. The Swift source is available on GitHub under the MIT license.",
       },
     ],
     takeaway:
-      "For multi-link laptops, per-socket IP_BOUND_IF binding through a local SOCKS5 server eliminates cloud relay hops, subscriptions, and telemetry while putting every connected adapter to work.",
+      "Before comparing speeds, check whether the server supports byte ranges and whether the app uses the proxy. Those details determine which transfers can use more than one link.",
   },
   {
     slug: "orvess-pat-degraded-visibility-tracking",
-    title: "Why a shared tracker Perceptor hid optical lock failure under fog (ORVESS-PAT)",
-    seoTitle: "Optical Beacon Tracking Simulation Bugs (ORVESS-PAT)",
+    title: "Why two optical trackers made the same mistake in simulated fog",
+    seoTitle: "A shared-state bug in ORVESS-PAT",
     summary:
-      "Debugging our Python/PySide6 FSOC optical tracking simulator: isolating tracker Perceptor state, Adaptive-R Kalman filtering, and PID windup bounds.",
+      "Two trackers looked equally good in the same simulation. Tracing which observations each one received revealed a flaw in the comparison.",
     published: "2026-12-11T16:15:00+05:30",
-    updated: "2026-12-11T16:15:00+05:30",
-    readingTime: "4 min read",
+    updated: "2026-12-14T11:10:05+05:30",
+    readingTime: "2 min read",
     projectSlug: "orvess-pat",
     projectName: "ORVESS-PAT",
     tags: ["Python", "PySide6", "Kalman Filter", "Simulation", "Optics"],
     sections: [
       {
-        heading: "1. Simulating degraded free-space optical acquisition without a laser bench",
+        heading: "The comparison looked too close",
         paragraphs: [
-          "For Smart India Hackathon problem SIH26169, we needed to test how coarse optical beacon tracking behaves through atmospheric fog fade, Poisson shot noise, and pan/tilt gimbal speed limits without owning collimated optical benches.",
-          "In ORVESS-PAT, the Python simulator models a 640x480 monochrome focal-plane array moving across a 2000x2000 virtual coordinate scene, pairing Airy/Gaussian point-spread optics with Beer-Lambert attenuation and intensity-weighted sub-pixel centroiding.",
+          "ORVESS-PAT is a Python workbench for testing optical communication ideas in simulation. Two trackers see the same synthetic scene, and the dashboard plots how well each follows a faint beacon as the image gets noisier.",
+          "One tracker assumed a fixed level of measurement noise. The other adjusted its estimate as visibility changed. Even when the simulated fog grew thick, their results stayed surprisingly close.",
         ],
       },
       {
-        heading: "2. The shared-Perceptor state bug that flattered baseline trackers",
+        heading: "A shared object was influencing both results",
         paragraphs: [
-          "Early side-by-side runs comparing a baseline fixed-noise filter against an Adaptive-R Extended Kalman Filter looked suspiciously close during heavy fog dropouts. Tracing the test loop revealed both trackers were pulling observations from the same Perceptor instance.",
-          "Whenever one tracker's ROI window kept target lock intact, the baseline tracker benefited from that shared observation path instead of failing cleanly under low signal-to-noise frames. Giving each BaseTracker plugin its own isolated Perceptor state exposed the real divergence immediately.",
+          "Both trackers read from the same Perceptor object. That object remembered where to look in the next frame. When one tracker kept the beacon in view, its search window could also help the other tracker.",
+          "I gave each tracker its own observation history. They still see the same scene, but each now has to decide where to look using only its own previous observations. The comparison finally showed where their behavior differed.",
         ],
       },
       {
-        heading: "3. Clamping PID integrator windup and synthetic simulation limits",
+        heading: "A second bug appeared when the beacon disappeared",
         paragraphs: [
-          "Once fog caused momentary target loss, unclamped integral error in the pan/tilt controller kept winding up until the virtual 640x480 camera view flew completely outside the 2000x2000 world bounds. Adding physical gimbal travel clamps and coast velocity damping stopped runaway slew recovery.",
-          "Everything in ORVESS-PAT remains an active synthetic optical simulation workbench in Python and PySide6, not hardware-validated flight optics.",
+          "During a long dropout, the simulated camera could drift beyond the edge of the scene. I added travel limits and slowed its motion while the beacon was out of view. That kept the comparison inside the simulated environment.",
         ],
       },
     ],
     faqs: [
       {
-        q: "Why does ORVESS-PAT use intensity-weighted sub-pixel centroiding instead of bounding-box detectors?",
-        a: "Distant optical beacons span only a few pixels across the 640x480 focal-plane array; intensity-weighted centroiding preserves sub-pixel precision and provides quality scoring q_t to scale Kalman measurement covariance dynamically.",
+        q: "Why compare both trackers on the same scene?",
+        a: "A different noise pattern in each run could explain a difference in the results. A shared scene lets each tracker face the same sequence of frames.",
       },
       {
-        q: "Is ORVESS-PAT tested on physical free-space optical hardware?",
-        a: "No. It is strictly an in-progress desktop simulation workbench for comparing acquisition and tracking algorithms under synthetic noise, fog fade, and gimbal limits.",
+        q: "Has this been tested on physical equipment?",
+        a: "No. The workbench uses simulated images, motion and fog. Hardware testing remains open.",
       },
     ],
     takeaway:
-      "Shared benchmark plumbing creates fake parity: isolating perception state and clamping physical bounds reveals real estimator failure modes fast.",
+      "Two algorithms can share a test scene and still need separate memory. In this case, one shared search window was enough to distort the comparison.",
   },
 ];
+
+export const notes = entries.sort((a, b) => Date.parse(b.published) - Date.parse(a.published));
 
 export function getNote(slug: string): EngineeringNote | undefined {
   return notes.find((n) => n.slug === slug);

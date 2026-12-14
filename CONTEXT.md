@@ -6,10 +6,10 @@ A technical portfolio and interactive visitor lounge built with Next.js App Rout
 
 - **Framework**: Next.js 16 (App Router) with static HTML export (`output: "export"`).
 - **Styling**: Vanilla CSS tokens in `src/app/globals.css`. Strict near-black cyber-palette with electric emerald (`#00ef4e`) and cyan (`#00cbf0`) accents.
-- **Typography**: Plus Jakarta Sans (`--font-display`, `--font-body`) and JetBrains Mono (`--font-mono`).
+- **Typography**: Plus Jakarta Sans for the display, body and mono variables.
 - **Deployments**:
   - **GitHub Pages**: `https://parthkhansali.github.io/parthkhansali.tech/` (automated via `.github/workflows/deploy.yml` with `BASE_PATH=/parthkhansali.tech` and `withBasePath` helper in `src/data/site.ts`).
-  - **Production Custom Domain**: `https://parthkhansali.tech` (Vercel deployment).
+  - **Production Custom Domain**: `https://www.parthkhansali.tech` (Vercel deployment).
 - **Theme & UI**:
   - Full Light and Dark modes (`html.dark` / `html:not(.dark)`) with View Transitions feathered radial wave toggle (`src/components/ui/ThemeToggle.tsx`).
   - Consistent monochrome stroke SVG icon set (`src/components/ui/Icons.tsx`).
@@ -26,7 +26,7 @@ A technical portfolio and interactive visitor lounge built with Next.js App Rout
   - Connect section with magnetic reach-out actions.
 - `/projects` (`src/app/projects/page.tsx`): Full project index from `src/data/projects.ts`.
 - `/projects/[slug]` (`src/app/projects/[slug]/page.tsx`): Dedicated deep-dive folio for each project (GEHU Connect, Netwich, Duke Memory, Study Studio, ARANYA, ORVESS-PAT, Meghavyuha).
-- `/resume` (`src/app/resume/page.tsx`): Resume temporarily removed while new builds and milestones are in progress (`updating soon` status page).
+- `/resume` (`src/app/resume/page.tsx`): Printable HTML overview using shared projects, skills, leadership and education. The retired PDF remains offline.
 - `/lounge` (`src/app/lounge/page.tsx`):
   - **The Visitor Board**: 3-column corkboard masonry gallery of visitor notes and whiteboard sketches, with scotch tape accents, organic tilts, and heart counters.
   - **Pin Modal**: Tabbed drawer for writing notes and drawing on an interactive canvas, integrated with Google Sign-in.
@@ -62,7 +62,7 @@ A technical portfolio and interactive visitor lounge built with Next.js App Rout
 
 - The sibling Duke-Memory checkout owns the Android source. Begin with its AGENTS.md, CONTEXT.md and docs/RESEARCH.md. Public repository https://github.com/ParthKhansali/Duke-Memory and install page https://github.com/ParthKhansali/Duke-Memory/releases/latest. The APK belongs in GitHub Releases, never in this website repository.
 - `src/data/duke.ts` is the source for the visible version, GitHub URLs, launcher icon, share card and screenshots. `src/data/projects.ts` supplies the case study, status, description, search title, platform and download links. Keep the slug `duke-memory` and the stable latest-release link. Keep user device readings in the private Android handoff.
-- For an update, replace the connected, disconnected and settings emulator screenshots in `public/shots/duke-{connected,idle,settings}.png` with the latest Android captures. Keep the portrait ratio (369 x 820) and the full-bleed square icon at `public/shots/duke-icon.png`. Check alt text against the new screens. `src/components/ui/DukePreview.tsx` uses two images for linked project tiles, and three full-size links with native mobile scroll snap on the detail page. Use `withBasePath` for displayed assets on the GitHub Pages mirror.
+- For an update, replace the connected, disconnected, device list and settings emulator screenshots in `public/shots/duke-{connected,idle,devices,settings}.png` with the latest Android captures. Keep the portrait ratio (369 x 820) and the full-bleed square icon at `public/shots/duke-icon.png`. Check alt text against the new screens. `src/components/ui/DukePreview.tsx` uses two images for linked project tiles, and four full-size links with native mobile scroll snap on the detail page. Use `withBasePath` for displayed assets on the GitHub Pages mirror.
 - `src/app/projects/[slug]/page.tsx` generates the canonical case study, including the release and source links. `src/app/shots/duke-memory.png/route.tsx` generates a 1200 x 630 share image from the icon and the connected capture at build time. Inspect `out/shots/duke-memory.png` before publishing. Keep canonical, Open Graph, Twitter and JSON-LD URLs on www even on the mirror. `src/lib/seo.ts` supplies the SoftwareApplication version, links, license and screenshots. `src/app/sitemap.ts` enumerates projects. Update substantive route timestamps in `src/data/site.ts` and discovery text in `public/llms.txt` and `public/llms-full.txt`.
 - The original 19% to 88% jump was observed on a Mac. The 4 to 13 to 4 result used the Android emulator system slider with a simulated headset. Check the sibling Android test record before changing these figures. Never imply measured battery savings, prevention of all bursts, broad hardware verification or medical protection. The private Mac utility has no public release here.
 - Run lint on edited files and `npm run build`. Postbuild checks the project count, release version, share image, screenshot links and metadata. Inspect the gallery at phone and desktop widths. Check the Pages deployment independently from Vercel, including https://www.parthkhansali.tech/projects/duke-memory/, the work index, homepage and share card. Leave unrelated growth logs and drafts alone.
@@ -70,3 +70,12 @@ A technical portfolio and interactive visitor lounge built with Next.js App Rout
 ### Project totals
 
 The project list in src/data/projects.ts supplies the homepage stats, build heading, Work index and detail-page totals. Derive status counts from project.tier. Never type project counts into copy or animate the project stats. npm run build also runs tests/project-counts.mjs against the exported pages. If the wording or markup changes, keep the regression check aligned.
+
+
+## Portfolio consistency, December 14, 2026
+
+- `src/data/projects.ts` drives project counts, public summaries, release names, and project links. Update `src/data/portfolioContent.ts` for skills, workbench, history and bugs. Link each new project from a relevant skill. The printable resume in `src/app/resume` shares that data and falls back to the summary if a project has no custom contribution in `src/data/resume.ts`. Use the existing public contact fields. Do not restore the old private PDF.
+- The owner confirmed Model UN outreach to 15+ schools and 5 colleges. The shared phrase lives in `src/data/site.ts`. Keep both llms files aligned with the homepage, leadership timeline and printable resume.
+- `src/data/notes.ts` stores each article, project slug and publication and revision times. The corresponding project automatically lists every related article. The sitemap uses the note's own timestamp. Keep new writing linked with projectSlug and avoid manually hardcoding article URLs in project definitions.
+- `src/data/search.ts` generates a compact index for the command menu. Check search on desktop and mobile. The full-screen timer has its own shortcuts. Leaderboard sharing starts off. Signed-in workspace data can sync while custom uploads stay on the device.
+- The Duke 5.1 page and note cover the waveform, manual Reduce motion setting and adding paired devices without a scan. The My devices capture uses a test fixture. Never publish user Bluetooth identities. Confirm visible gallery, image schema, article navigation, leadership, site search, and print layout after npm run build.

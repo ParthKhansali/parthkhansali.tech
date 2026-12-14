@@ -1,6 +1,7 @@
 import DukePreview from "@/components/ui/DukePreview";
 import { IconDownload, IconExternalLink } from "@/components/ui/Icons";
 import Image from "next/image";
+import { notes } from "@/data/notes";
 import { duke } from "@/data/duke";
 import { withBasePath } from "@/data/site";
 import type { Metadata } from "next";
@@ -36,6 +37,9 @@ export default async function ProjectPage({ params }: PageProps) {
   if (!project) notFound();
 
   const isDuke = project.slug === "duke-memory";
+  const articles = notes.filter((note) => note.projectSlug === slug);
+  const index = projects.indexOf(project);
+  const nextProjects = [...projects.slice(index + 1), ...projects.slice(0, index)].slice(0, 3);
   const trail = [
     { name: "Home", path: "/" },
     { name: "Work", path: "/projects" },
@@ -146,7 +150,7 @@ export default async function ProjectPage({ params }: PageProps) {
           <figure className="detail-media duke-gallery">
             <div className="detail-media__frame"><DukePreview gallery /></div>
             <figcaption className="duke-caption">
-              <span>Emulator captures show a simulated Bluetooth connection, the phone speaker and Settings.</span>
+              <span>Emulator captures show a simulated headset, phone audio, saved devices and Settings.</span>
               <span>Open any screenshot at full size.</span>
             </figcaption>
           </figure>
@@ -183,7 +187,7 @@ export default async function ProjectPage({ params }: PageProps) {
                 <p key={paragraph}>{paragraph}</p>
               ))}
 
-              {!isDuke && (project.links.length || project.relatedNote) ? (
+              {!isDuke && project.links.length > 0 ? (
                 <div
                   style={{
                     display: "flex",
@@ -213,20 +217,18 @@ export default async function ProjectPage({ params }: PageProps) {
                       </a>
                     )
                   )}
-                  {project.relatedNote ? (
-                    <Link
-                      className={
-                        project.links.some((l) => l.href.startsWith("/"))
-                          ? "btn"
-                          : "btn btn--primary"
-                      }
-                      href={project.relatedNote.href}
-                    >
-                      {project.relatedNote.label}
-                    </Link>
-                  ) : null}
                 </div>
               ) : null}
+              {articles.length > 0 && (
+                <nav className="project-reading" aria-label="Related engineering notes">
+                  <h2 className="tag tag--dim">Engineering notes</h2>
+                  {articles.map((note) => (
+                    <Link key={note.slug} className="link" href={`/notes/${note.slug}/`}>
+                      {note.title} <span aria-hidden="true">→</span>
+                    </Link>
+                  ))}
+                </nav>
+              )}
             </div>
 
             <div>
@@ -253,7 +255,7 @@ export default async function ProjectPage({ params }: PageProps) {
                 <h2>Decisions, tradeoffs, and what broke.</h2>
               </div>
               <p className="section-note">
-                Verified from source code and shipped iterations, including current constraints.
+                What I tried, how I tested it and what still needs work.
               </p>
             </div>
 
@@ -331,10 +333,7 @@ export default async function ProjectPage({ params }: PageProps) {
               </span>
             </Link>
 
-            {projects
-              .filter((item) => item.slug !== project.slug)
-              .slice(0, 3)
-              .map((item) => (
+            {nextProjects.map((item) => (
                 <Link
                   key={item.slug}
                   className="trail-row trail-row--link"

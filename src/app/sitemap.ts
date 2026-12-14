@@ -21,7 +21,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/projects/",
     ...projects.map((project) => `/projects/${project.slug}/`),
     "/notes/",
-    ...notes.map((note) => `/notes/${note.slug}/`),
     "/resume/",
     "/lounge/",
     "/pomodoro/",
@@ -29,8 +28,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
     "/terms/",
   ];
 
-  return routes.map((routePath) => ({
-    url: absoluteUrl(routePath),
-    lastModified: lastModFor(routePath),
-  }));
+  return [
+    ...routes.map((path) => ({ url: absoluteUrl(path), lastModified: lastModFor(path) })),
+    ...notes.map((note) => ({
+      url: absoluteUrl(`/notes/${note.slug}/`),
+      lastModified: new Date(note.updated),
+    })),
+  ];
 }

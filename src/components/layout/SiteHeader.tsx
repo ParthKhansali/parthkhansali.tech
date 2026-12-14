@@ -5,8 +5,7 @@ import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { siteConfig, withBasePath } from "@/data/site";
-import { projects } from "@/data/projects";
-import { notes } from "@/data/notes";
+import type { SearchItem } from "@/data/search";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import { IconClose, IconFileText, IconInstagram } from "@/components/ui/Icons";
 
@@ -37,7 +36,7 @@ function isCurrent(pathname: string, href: string) {
   return normPath === normHref || normPath.startsWith(normHref);
 }
 
-export default function SiteHeader() {
+export default function SiteHeader({ items }: { items: SearchItem[] }) {
   const pathname = usePathname();
   const router = useRouter();
   const isPomodoroRoute = pathname.startsWith("/pomodoro");
@@ -60,7 +59,7 @@ export default function SiteHeader() {
   useEffect(() => {
     const updateIndicator = () => {
       const activeIndex = navigation.findIndex((item) => isCurrent(pathname, item.href));
-      const targetIdx = hoveredIdx !== null ? hoveredIdx : activeIndex >= 0 ? activeIndex : 0;
+      const targetIdx = hoveredIdx ?? activeIndex;
       const targetEl = linkRefs.current[targetIdx];
       const navEl = navRef.current;
 
@@ -87,20 +86,21 @@ export default function SiteHeader() {
 
   // Lock body scroll when modal is open
   useEffect(() => {
-    if (modalOpen) {
+    if (modalOpen && !isPomodoroRoute) {
+      const previous = document.body.style.overflow;
       document.body.style.overflow = "hidden";
       const focusTimer = setTimeout(() => searchInputRef.current?.focus(), 80);
       return () => {
         clearTimeout(focusTimer);
-        document.body.style.overflow = "";
+        document.body.style.overflow = previous;
       };
     }
-    document.body.style.overflow = "";
     return undefined;
-  }, [modalOpen]);
+  }, [modalOpen, isPomodoroRoute]);
 
   // Keyboard shortcut: Cmd+K or Ctrl+K to open, Esc to close
   useEffect(() => {
+    if (isPomodoroRoute) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -115,57 +115,17 @@ export default function SiteHeader() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [modalOpen]);
+  }, [modalOpen, isPomodoroRoute]);
 
-  // Filter projects and engineering notes by search
   const filteredResults = useMemo(() => {
-    if (!searchQuery.trim()) return [];
-    const q = searchQuery.toLowerCase().trim();
-    const matchedProjects = projects
-      .filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.kind.toLowerCase().includes(q) ||
-          p.summary.toLowerCase().includes(q) ||
-          p.stack.some((s) => s.toLowerCase().includes(q))
-      )
-      .map((p) => ({
-        key: `proj-${p.slug}`,
-        href: `/projects/${p.slug}/`,
-        name: p.name,
-        kind: p.kind,
-      }));
-    const matchedNotes = notes
-      .filter(
-        (n) =>
-          n.title.toLowerCase().includes(q) ||
-          n.projectName.toLowerCase().includes(q) ||
-          n.summary.toLowerCase().includes(q) ||
-          n.tags.some((t) => t.toLowerCase().includes(q))
-      )
-      .map((n) => ({
-        key: `note-${n.slug}`,
-        href: `/notes/${n.slug}/`,
-        name: n.title,
-        kind: `Note · ${n.projectName}`,
-      }));
-    const matchedStudio =
-      "pomodoro timer study studio marathon flowtime focus ambient sound".includes(q) ||
-      q.includes("pomodoro") ||
-      q.includes("timer") ||
-      q.includes("study") ||
-      q.includes("focus")
-        ? [
-            {
-              key: "page-pomodoro",
-              href: "/pomodoro/",
-              name: "Study Studio (Pomodoro & 24h Marathon)",
-              kind: "Interactive Workspace",
-            },
-          ]
-        : [];
-    return [...matchedStudio, ...matchedProjects, ...matchedNotes];
-  }, [searchQuery]);
+    const query = searchQuery.trim().toLowerCase();
+    if (!query) return [];
+    const words = query.split(/\s+/);
+    return items.filter(({ name, kind, terms }) => {
+      const text = [name, kind, terms].join(" ").toLowerCase();
+      return words.every((word) => text.includes(word));
+    });
+  }, [items, searchQuery]);
 
   // Robust Say Hi / Reach Out action
   const handleSayHi = (e: React.MouseEvent) => {
@@ -233,6 +193,7 @@ export default function SiteHeader() {
           className="nav-pill"
           aria-label="Primary navigation"
           onMouseLeave={() => setHoveredIdx(null)}
+          onBlur={() => setHoveredIdx(null)}
         >
           <div className="nav-glow-beam" aria-hidden="true" />
           <div className="nav-glow-core" aria-hidden="true" />
@@ -343,7 +304,14 @@ export default function SiteHeader() {
                 <input
                   ref={searchInputRef}
                   type="text"
-                  placeholder="Jump to a project..."
+                  placeholder="Search work, notes and more"
+                  aria-label="Search the portfolio"
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" && !event.nativeEvent.isComposing && filteredResults.length) {
+                      closeModal();
+                      router.push(filteredResults[0].href);
+                    }
+                  }}
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="awrs-search-input"
@@ -393,7 +361,7 @@ export default function SiteHeader() {
                 {filteredResults.length > 0 ? (
                   filteredResults.map((item) => (
                     <Link
-                      key={item.key}
+                      key={item.href}
                       href={item.href}
                       className="awrs-search-item"
                       onClick={closeModal}
@@ -406,7 +374,7 @@ export default function SiteHeader() {
                     </Link>
                   ))
                 ) : (
-                  <p className="awrs-search-empty">No projects or notes matching &quot;{searchQuery}&quot;</p>
+                  <p className="awrs-search-empty">No matches for &quot;{searchQuery}&quot;</p>
                 )}
               </div>
             )}

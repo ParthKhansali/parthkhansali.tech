@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import JsonLd from "@/components/seo/JsonLd";
 import { articleNode, breadcrumbNode, faqPageNode, pageMetadata, pageNode } from "@/lib/seo";
 import { GPaySupportTrigger } from "@/components/ui/GPaySupportModal";
+import { duke } from "@/data/duke";
 import { getNote, notes } from "@/data/notes";
 import { projectUrl } from "@/data/projects";
 
@@ -23,6 +24,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description: note.summary,
     path: `/notes/${note.slug}`,
     type: "article",
+    image: note.projectSlug === "duke-memory" ? duke.social : undefined,
   });
 }
 

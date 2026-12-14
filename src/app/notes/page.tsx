@@ -5,7 +5,7 @@ import { breadcrumbNode, pageMetadata, pageNode } from "@/lib/seo";
 import { notes } from "@/data/notes";
 
 const description =
-  "Engineering notes by Parth Khansali: socket bugs solved in Netwich, R2/Redis caching in GEHU Connect, and zero-server Study Studio & Pomodoro focus architecture.";
+  "Parth Khansali on Bluetooth volume jumps, campus uploads, macOS networking, browser timers and optical tracking in simulated fog.";
 
 export const metadata: Metadata = pageMetadata({
   title: "Engineering Notes & Bug Postmortems",
@@ -51,14 +51,14 @@ export default function NotesPage() {
             Engineering Notes<span style={{ color: "var(--accent)" }}>.</span>
           </h1>
           <p className="lede" style={{ marginTop: "0.9rem", maxWidth: "60ch" }}>
-            Short write-ups on real bugs, networking bottlenecks, and architecture tradeoffs debugged while building GEHU Connect, Netwich, and Study Studio. Companion code lives across{" "}
+            Why did a Bluetooth headset get louder? What cut an idle SSH session short? These are my notes from building and testing the projects here. You can find the public code on{" "}
             <a
               className="link"
               href="https://github.com/ParthKhansali"
               target="_blank"
               rel="me noopener noreferrer"
             >
-              Parth Khansali&apos;s GitHub repositories
+              GitHub
             </a>
             .
           </p>

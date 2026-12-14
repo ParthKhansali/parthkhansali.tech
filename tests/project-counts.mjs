@@ -19,3 +19,33 @@ for (const { name } of pages) {
   assert.equal(Number(detail.match(/(\d+) projects in total/)?.[1]), total, name);
 }
 console.log(`Verified project counts against ${total} exported project pages.`);
+
+// Count cards alone cannot catch a release missing from Skills or Resume.
+const resume = readPage("resume/");
+const skills = home.split('id="skills"')[1]?.split("</section>")[0] ?? "";
+const workbench = home.split('id="workbench"')[1]?.split("</section>")[0] ?? "";
+const leadership = home.split('id="leadership"')[1]?.split("</section>")[0] ?? "";
+const base = process.env.BASE_PATH || "";
+for (const { name } of pages) {
+  const url = base + "/projects/" + name + "/";
+  assert.ok(workbench.includes(url) || workbench.includes("/notes/" + name + "-"), name + " missing from Workbench");
+  for (const [surface, html] of [["Skills", skills], ["Resume", resume]]) {
+    assert.ok(html.includes('href="' + url + '"'), name + " missing from " + surface);
+  }
+}
+const outreach = "15+ schools and 5 colleges";
+for (const page of [leadership, resume, ...["llms.txt", "llms-full.txt"].map((file) => readFileSync("out/" + file, "utf8"))]) {
+  assert.ok(page.includes(outreach), "MUN outreach must match across the portfolio");
+}
+assert.ok(workbench.includes("Duke Memory") && workbench.includes("/notes/duke-memory-volume-jumps/"));
+assert.ok(!resume.includes("updating soon") && resume.includes("Print"));
+const sitemap = readFileSync("out/sitemap.xml", "utf8");
+const notes = readdirSync("out/notes", { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith("__"));
+for (const { name } of notes) {
+  const article = readPage("notes/" + name + "/");
+  const source = pages.find((p) => article.includes('href="' + base + '/projects/' + p.name + '/"'));
+  assert.ok(source, name + " needs a project link");
+  assert.ok(readPage("projects/" + source.name + "/").includes('href="' + base + '/notes/' + name + '/"'), "Missing related article " + name);
+  assert.ok(sitemap.includes("/notes/" + name + "/</loc>"), "Missing from sitemap " + name);
+}
+console.log("Verified skills, outreach, resume and bidirectional links for " + notes.length + " notes.");

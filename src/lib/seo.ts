@@ -5,10 +5,11 @@ import {
   canonicalPath,
   CONTENT_UPDATED,
   PROFILE_CREATED,
+  outreach,
   ROUTE_UPDATED,
   siteConfig,
 } from "@/data/site";
-import { projects, type Project } from "@/data/projects";
+import { projects, profileDescription, type Project } from "@/data/projects";
 
 const DEFAULT_OG_IMAGE = "/opengraph-image";
 const ISO_DATETIME_TZ_RE =
@@ -109,8 +110,7 @@ export function personNode() {
         name: siteConfig.location.city,
       },
     },
-    description:
-      "Parth Khansali is a computer science student at Graphic Era Hill University in Dehradun, India, and the developer of GEHU Connect, Netwich, and Study Studio.",
+    description: `${profileDescription} As Director General of the Graphic Era MUN Club, he led outreach to ${outreach}.`,
     email: `mailto:${siteConfig.email}`,
     nationality: {
       "@type": "Country",
@@ -127,7 +127,7 @@ export function personNode() {
       addressRegion: siteConfig.location.region,
       addressCountry: "IN",
     },
-    alumniOf: {
+    affiliation: {
       "@type": "CollegeOrUniversity",
       name: siteConfig.education.institution,
       url: "https://www.gehu.ac.in/",
@@ -137,6 +137,8 @@ export function personNode() {
       "React Native",
       "Spring Boot",
       "Java",
+      "Android SDK",
+      "Bluetooth audio",
       "TypeScript",
       "Next.js",
       "Swift",
@@ -383,8 +385,7 @@ export function homeGraph() {
       pageNode({
         path: "/",
         name: "Parth Khansali: Computer Science Student & Software Developer",
-        description:
-          "The work of Parth Khansali: GEHU Connect, a campus app used by roughly a thousand students, plus Netwich and other builds.",
+        description: profileDescription,
         type: "ProfilePage",
         dateCreated: PROFILE_CREATED,
       }),

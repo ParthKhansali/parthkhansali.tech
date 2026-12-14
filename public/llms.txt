@@ -1,6 +1,6 @@
 # Parth Khansali
 
-> Computer science student and software developer based in Dehradun, India. Developer of GEHU Connect, a campus networking app used by roughly a thousand students, and Netwich, a native macOS multi-interface network bonding utility.
+> Parth Khansali studies computer science in Dehradun and builds GEHU Connect, Duke Memory for Android, Netwich for macOS and Study Studio for the web.
 
 ## Identity
 - Name: Parth Khansali
@@ -9,22 +9,22 @@
 - Handle: @ParthKhansali
 - Location: Dehradun, Uttarakhand, India
 - Education: B.Tech Computer Science and Engineering at Graphic Era Hill University (2024 to 2028)
-- Role: Director General, Graphic Era Model United Nations Club (2024 to present)
+- Director General of the Graphic Era Model United Nations Club since 2024. Outreach includes 15+ schools and 5 colleges.
 
 ## Main Pages
 - [Home](https://www.parthkhansali.tech/): Portfolio overview, projects, engineering workbench, leadership, and contact
 - [Projects](https://www.parthkhansali.tech/projects/): Index of GEHU Connect, Netwich, Duke Memory, Study Studio, and in-progress prototypes
-- [Engineering Notes](https://www.parthkhansali.tech/notes/): Systems notes from Netwich, GEHU Connect, and Study Studio (Pomodoro / Flowtime architecture)
-- [Resume](https://www.parthkhansali.tech/resume/): Status page (resume temporarily pulled down while updates are in progress)
+- [Engineering Notes](https://www.parthkhansali.tech/notes/) cover Android Bluetooth volume jumps, campus uploads, socket handling, optical tracking and browser timers.
+- [Resume](https://www.parthkhansali.tech/resume/) includes projects, education, skills, Model UN outreach and awards. Print it or save a PDF in the browser.
 - [Lounge](https://www.parthkhansali.tech/lounge/): Interactive visitor wall (Google Sign-in via Firebase) and retro CRT workstation
 - [Pomodoro](https://www.parthkhansali.tech/pomodoro/): Interactive Study Studio with 24h Marathon, Pomodoro, Flowtime, custom IndexedDB media/fonts, Web Audio ambient mixer, weekly leaderboard, and roaming companions
 
 ## Main Projects
 - [GEHU Connect](https://www.parthkhansali.tech/projects/gehu-connect/): Campus community mobile app (React Native, Expo, Java 21, Spring Boot, Redis, Cloudflare R2) used by roughly 1,000 students at GEHU.
 - [Netwich](https://www.parthkhansali.tech/projects/netwich/): Native macOS 14+ link aggregator in Swift 6 and SwiftUI using a local SOCKS5 proxy and `IP_BOUND_IF` ([GitHub](https://github.com/ParthKhansali/Netwich)).
-- [Duke Memory](https://www.parthkhansali.tech/projects/duke-memory/) is an open-source app for Android 13+. It remembers each Bluetooth headset's volume, corrects sudden jumps and includes a Quiet now shortcut. [Signed APK](https://github.com/ParthKhansali/Duke-Memory/releases/latest) and [Java source](https://github.com/ParthKhansali/Duke-Memory).
-- [Study Studio](https://www.parthkhansali.tech/projects/study-studio/): Zero-server browser study timer and focus workspace ([launch at /pomodoro/](https://www.parthkhansali.tech/pomodoro/)) with IndexedDB media/font vault, Web Audio ambient synthesizer, Active Recall prompts, conflict-safe multi-device sync, and opt-in Firebase Spark weekly leagues.
-- [ARANYA](https://www.parthkhansali.tech/projects/aranya/): In-progress 3D CesiumJS geospatial wildlife conflict prototype piloted around Rajaji and Corbett in Uttarakhand ([GitHub](https://github.com/ParthKhansali/Project-Aranya)).
+- [Duke Memory](https://www.parthkhansali.tech/projects/duke-memory/) remembers volume separately for Bluetooth media devices on Android 13+. It offers an interactive waveform, per-device limits and Quiet now. [Signed APK](https://github.com/ParthKhansali/Duke-Memory/releases/latest), [source](https://github.com/ParthKhansali/Duke-Memory) and [volume jump notes](https://www.parthkhansali.tech/notes/duke-memory-volume-jumps/).
+- [Study Studio](https://www.parthkhansali.tech/projects/study-studio/) runs Pomodoro and Flowtime timers in the browser. Custom media stays local. Users can sign in for sync and choose to share weekly results. [Open the timer](https://www.parthkhansali.tech/pomodoro/).
+- [ARANYA](https://www.parthkhansali.tech/projects/aranya/) is a CesiumJS prototype exploring wildlife corridors around Rajaji and Corbett in Uttarakhand. [Source](https://github.com/ParthKhansali/Project-Aranya).
 - [ORVESS-PAT](https://www.parthkhansali.tech/projects/orvess-pat/): In-progress optical tracking and FSOC simulation workbench in Python/PySide6 with a 640x480 FPA model and Adaptive-R EKF.
 - [Meghavyuha](https://www.parthkhansali.tech/projects/meghavyuha/): In-progress SIH 2026 (SIH26080) probabilistic monsoon rainfall post-processing prototype built with Next.js and deck.gl ([meghavyuha.vercel.app](https://meghavyuha.vercel.app)).
 

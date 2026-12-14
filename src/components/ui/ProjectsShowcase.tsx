@@ -51,7 +51,7 @@ function GehuConnectMockup() {
             <span className="showcase-gehu__status-dot" aria-hidden="true" />
           </div>
           <p className="showcase-gehu__text">
-            Notice boards, peer discussions and campus updates unified into a single mobile feed designed to survive intermittent campus Wi-Fi.
+            Read campus notices, share lecture notes and catch up on class discussions, even on patchy campus Wi-Fi.
           </p>
           <div className="showcase-gehu__tags">
             <span>#campus</span>
@@ -154,7 +154,7 @@ export default function ProjectsShowcase({ projects }: ProjectsShowcaseProps) {
               </div>
               <div className="project-card__preview-badge">
                 <span className="project-card__preview-dot" aria-hidden="true" />
-                <span>{project.slug === "gehu-connect" ? "Live Client" : project.kind}</span>
+                <span>{project.slug === "gehu-connect" ? "Campus app mockup" : project.kind}</span>
               </div>
             </div>
 
