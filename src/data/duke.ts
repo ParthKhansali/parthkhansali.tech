@@ -2,9 +2,15 @@
 // and the static social card reads these same assets from public/ at build time.
 const repository = "https://github.com/ParthKhansali/Duke-Memory";
 
+const macVersion = "1.0";
+
 export const duke = {
-  version: "5.1",
+  version: "5.1.1",
   repository,
+  macVersion,
+  macRelease: `${repository}/releases/tag/mac-v${macVersion}`,
+  macDownload: `${repository}/releases/download/mac-v${macVersion}/Duke-Memory-macOS.zip`,
+  macScreen: "/shots/duke-mac.png",
   release: `${repository}/releases/latest`,
   icon: "/shots/duke-icon.png",
   social: "/shots/duke-memory.png",

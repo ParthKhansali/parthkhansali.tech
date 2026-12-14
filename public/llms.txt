@@ -1,6 +1,6 @@
 # Parth Khansali
 
-> Parth Khansali studies computer science in Dehradun and builds GEHU Connect, Duke Memory for Android, Netwich for macOS and Study Studio for the web.
+> Parth Khansali studies computer science in Dehradun and builds GEHU Connect, Duke Memory for Android and Mac, Netwich for macOS and Study Studio for the web.
 
 ## Identity
 - Name: Parth Khansali
@@ -14,7 +14,7 @@
 ## Main Pages
 - [Home](https://www.parthkhansali.tech/): Portfolio overview, projects, engineering workbench, leadership, and contact
 - [Projects](https://www.parthkhansali.tech/projects/): Index of GEHU Connect, Netwich, Duke Memory, Study Studio, and in-progress prototypes
-- [Engineering Notes](https://www.parthkhansali.tech/notes/) cover Android Bluetooth volume jumps, campus uploads, socket handling, optical tracking and browser timers.
+- [Engineering Notes](https://www.parthkhansali.tech/notes/) cover Bluetooth volume jumps on Android and Mac, campus uploads, socket handling, optical tracking and browser timers.
 - [Resume](https://www.parthkhansali.tech/resume/) includes projects, education, skills, Model UN outreach and awards. Print it or save a PDF in the browser.
 - [Lounge](https://www.parthkhansali.tech/lounge/): Interactive visitor wall (Google Sign-in via Firebase) and retro CRT workstation
 - [Pomodoro](https://www.parthkhansali.tech/pomodoro/): Interactive Study Studio with 24h Marathon, Pomodoro, Flowtime, custom IndexedDB media/fonts, Web Audio ambient mixer, weekly leaderboard, and roaming companions
@@ -22,7 +22,7 @@
 ## Main Projects
 - [GEHU Connect](https://www.parthkhansali.tech/projects/gehu-connect/): Campus community mobile app (React Native, Expo, Java 21, Spring Boot, Redis, Cloudflare R2) used by roughly 1,000 students at GEHU.
 - [Netwich](https://www.parthkhansali.tech/projects/netwich/): Native macOS 14+ link aggregator in Swift 6 and SwiftUI using a local SOCKS5 proxy and `IP_BOUND_IF` ([GitHub](https://github.com/ParthKhansali/Netwich)).
-- [Duke Memory](https://www.parthkhansali.tech/projects/duke-memory/) remembers volume separately for Bluetooth media devices on Android 13+. It offers an interactive waveform, per-device limits and Quiet now. [Signed APK](https://github.com/ParthKhansali/Duke-Memory/releases/latest), [source](https://github.com/ParthKhansali/Duke-Memory) and [volume jump notes](https://www.parthkhansali.tech/notes/duke-memory-volume-jumps/).
+- [Duke Memory](https://www.parthkhansali.tech/projects/duke-memory/) remembers volume separately for Bluetooth media devices on Android 13+ and macOS 13+. On Android it offers an interactive waveform, per-device limits and Quiet now. The Mac app uses Core Audio notifications. Each device learns its own level locally. [Signed APK](https://github.com/ParthKhansali/Duke-Memory/releases/latest), [Mac v1.0](https://github.com/ParthKhansali/Duke-Memory/releases/tag/mac-v1.0), [source](https://github.com/ParthKhansali/Duke-Memory) and [volume jump notes](https://www.parthkhansali.tech/notes/duke-memory-volume-jumps/).
 - [Study Studio](https://www.parthkhansali.tech/projects/study-studio/) runs Pomodoro and Flowtime timers in the browser. Custom media stays local. Users can sign in for sync and choose to share weekly results. [Open the timer](https://www.parthkhansali.tech/pomodoro/).
 - [ARANYA](https://www.parthkhansali.tech/projects/aranya/) is a CesiumJS prototype exploring wildlife corridors around Rajaji and Corbett in Uttarakhand. [Source](https://github.com/ParthKhansali/Project-Aranya).
 - [ORVESS-PAT](https://www.parthkhansali.tech/projects/orvess-pat/): In-progress optical tracking and FSOC simulation workbench in Python/PySide6 with a 640x480 FPA model and Adaptive-R EKF.

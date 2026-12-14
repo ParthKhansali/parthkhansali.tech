@@ -75,6 +75,11 @@ export default function PrivacyPage() {
               What We Collect &amp; Store
             </h2>
             <div style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
+              <p>
+                Interface sounds are off by default. If you use the speaker button, this browser stores your choice locally.
+                The browser generates short clicks without recording audio. Copy email writes my public email address to
+                your clipboard only when you press Copy.
+              </p>
               <div>
                 <h3 style={{ fontSize: "1.1rem", fontWeight: 600, color: "var(--accent)" }}>
                   1. Google Authentication (Firebase Auth)

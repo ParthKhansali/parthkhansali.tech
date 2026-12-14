@@ -22,15 +22,15 @@ const entries: EngineeringNote[] = [
   {
     slug: "duke-memory-volume-jumps",
     title: "When a Bluetooth headset jumps from 19% to 88%",
-    seoTitle: "Bluetooth Volume Jumps on Android | Duke Memory",
+    seoTitle: "Bluetooth Volume Jumps on Android and Mac | Duke Memory",
     summary:
-      "Disconnecting my phone sent my Mac's volume up. That led to an Android app and a tricky question. How can it tell a jump from a deliberate change?",
+      "Disconnecting my phone sent my Mac's volume up. That led to Duke Memory for Android and later a native Mac utility. How can an app tell a jump from a deliberate change?",
     published: "2026-12-14T11:11:56+05:30",
-    updated: "2026-12-14T19:05:00+05:30",
+    updated: "2026-12-14T23:50:27+05:30",
     readingTime: "2 min read",
     projectSlug: "duke-memory",
     projectName: "Duke Memory",
-    tags: ["Android", "Bluetooth A2DP", "Java", "AudioManager"],
+    tags: ["Android", "Bluetooth A2DP", "Java", "AudioManager", "macOS", "SwiftUI", "Core Audio"],
     sections: [
       {
         heading: "One headset, two connections",
@@ -60,19 +60,30 @@ const entries: EngineeringNote[] = [
           "That test covers the app's response to a reported change. A headset can change its own gain or play a startup tone without changing the Android step. Even when Android reports the jump, there can be a short burst before the correction.",
         ],
       },
+      {
+        heading: "Duke Memory for Mac 1.0",
+        paragraphs: [
+          "My first Mac build put a volume number in the menu bar all day. Now a small headphones icon appears when Duke is watching a saved output. I can hide it entirely and open the controls from Spotlight.",
+          "The tricky part was a drag that starts on headphones and ends after macOS switches to speakers. The SwiftUI panel holds the original output and volume. On release, Duke asks Core Audio for both again and drops the change if either has moved.",
+        ],
+      },
     ],
     faqs: [
       {
         q: "How can Android remember a different Bluetooth volume for each device?",
-        a: "Android shares one media volume slider across Bluetooth devices unless an app stores a separate target step per paired device address. Duke Memory saves your preferred step locally in SharedPreferences and applies it when that A2DP headset reconnects.",
+        a: "In Duke Memory, open My devices and save a profile for each headset. The app remembers gradual adjustments and can lower a higher level when that output reconnects.",
       },
       {
         q: "Why does disconnecting a laptop spike Bluetooth headphone volume?",
-        a: "Multipoint headphones track more than one host. When a laptop disconnects or switches roles, the headset can push an AVRCP absolute volume update or reset internal gain, causing Android's media step to jump upward unexpectedly.",
+        a: "With multipoint, one connection can end while the other keeps playing. On my headset the volume changed even though the Mac stayed connected. Duke watches for a reported jump during playback as well as on reconnect.",
       },
       {
         q: "Does Duke Memory poll in the background or use internet permissions?",
-        a: "No. Duke Memory v5.1 uses AudioManager callbacks and Bluetooth state receivers with zero repeating polling loops, zero internet permission, and no analytics or third-party SDKs.",
+        a: "The Android app listens for Bluetooth and media volume changes. The Mac app uses Core Audio notifications. Both can recheck a change briefly, and neither runs a repeating poll. The Android app requests no internet permission.",
+      },
+      {
+        q: "Can I use the same headphones on Android and Mac?",
+        a: "Yes. Save the headphones in each app. Each device remembers its own level, so the phone can still respond when you walk away from the Mac. The Mac download requires macOS 13 or later on Apple silicon.",
       },
     ],
     takeaway: "The volume I hear now, the level I want next time and the change I'm previewing are three different values. Keeping them separate made the slider usable.",

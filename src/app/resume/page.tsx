@@ -9,7 +9,7 @@ import { breadcrumbNode, pageMetadata, pageNode } from "@/lib/seo";
 import PrintResume from "./PrintResume";
 import styles from "./resume.module.css";
 
-const description = `Parth Khansali's resume covers GEHU Connect, Duke Memory for Android, Netwich for macOS, Study Studio and Model UN outreach to ${outreach}.`;
+const description = `Parth Khansali's resume covers GEHU Connect, Duke Memory for Android and Mac, Netwich for macOS, Study Studio and Model UN outreach to ${outreach}.`;
 
 export const metadata: Metadata = pageMetadata({
   title: "Resume",

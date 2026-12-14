@@ -19,7 +19,7 @@ export const projectContributions: Record<string, string> = {
   "gehu-connect":
     "Built a React Native campus app used by roughly 1,000 students. Routed uploads directly to Cloudflare R2 to keep media traffic off the Spring Boot API.",
   "duke-memory":
-    "Released a native Android app in Java that remembers Bluetooth volume per device. Tested 559,344 combinations of volume changes, limits and reconnects.",
+    "Built per-device Bluetooth volume memory for Android (Java) and macOS (SwiftUI, Core Audio). Tested 559,344 Android cases and 20,402 simulated Mac cases.",
   netwich:
     "Wrote a local SOCKS5 proxy to route macOS connections across network interfaces. Fixed a timeout that closed idle SSH sessions after 15 seconds.",
   "study-studio":

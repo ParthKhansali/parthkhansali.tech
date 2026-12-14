@@ -6,7 +6,7 @@ import { breadcrumbNode, pageMetadata, pageNode, projectNode } from "@/lib/seo";
 import { flagship, otherProjects, projects } from "@/data/projects";
 
 const description =
-  "Explore Parth Khansali's GEHU Connect, Duke Memory for Android, Netwich for macOS, Study Studio and engineering prototypes.";
+  "Explore Parth Khansali's GEHU Connect, Duke Memory for Android and Mac, Netwich for macOS, Study Studio and engineering prototypes.";
 
 export const metadata: Metadata = pageMetadata({
   title: "Projects & Engineering Work",

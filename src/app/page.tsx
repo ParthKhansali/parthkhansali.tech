@@ -4,6 +4,7 @@ import Image from "next/image";
 import JsonLd from "@/components/seo/JsonLd";
 import Marquee from "@/components/ui/Marquee";
 import Magnetic from "@/components/ui/Magnetic";
+import CopyEmail from "@/components/ui/CopyEmail";
 import ClockCard from "@/components/ui/ClockCard";
 import CountUp from "@/components/ui/CountUp";
 import HeroAsciiReveal from "@/components/ui/HeroAsciiReveal";
@@ -158,7 +159,7 @@ export default function HomePage() {
                 <Link className="link" href="/projects/netwich/">Netwich</Link>{" "}
                 lets my Mac share downloads across networks.{" "}
                 <Link className="link" href="/projects/duke-memory/">Duke Memory</Link>{" "}
-                remembers how loud I like each pair of Bluetooth headphones on Android.
+                remembers how loud I like each pair of Bluetooth headphones on Android and Mac.
               </p>
               <p className="bio-card__text">
                 Away from the keyboard, I lead the university&apos;s{" "}
@@ -439,9 +440,7 @@ export default function HomePage() {
               </Link>
             </div>
 
-            <p className="connect__note">
-              {siteConfig.email}
-            </p>
+            <CopyEmail email={siteConfig.email} />
 
             <div className="connect__links">
               {socialLinks.map((link) => (

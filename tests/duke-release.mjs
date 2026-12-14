@@ -27,3 +27,21 @@ for (const url of [app.thumbnailUrl, ...app.screenshot]) {
   assert.equal(readFileSync(`out${asset.pathname}`).toString("ascii", 1, 4), "PNG", url);
 }
 console.log(`Verified Duke Memory ${app.softwareVersion} metadata, share card and app images.`);
+
+const mac = app.workExample;
+assert.equal(mac.name, "Duke Memory for Mac");
+assert.equal(mac.url, origin + path + "#mac");
+assert.ok(html.includes('id="mac"'));
+assert.match(mac.operatingSystem, /macOS 13/);
+assert.ok(mac.installUrl.endsWith('/releases/tag/mac-v' + mac.softwareVersion));
+assert.ok(mac.downloadUrl.endsWith('/download/mac-v' + mac.softwareVersion + '/Duke-Memory-macOS.zip'));
+assert.ok(html.includes(`href="${mac.installUrl}"`));
+assert.ok(html.includes(`Mac ${mac.softwareVersion}`));
+for (const file of ["llms.txt", "llms-full.txt"]) {
+  assert.ok(readFileSync("out/" + file, "utf8").includes(mac.installUrl));
+}
+const preview = new URL(mac.screenshot);
+assert.equal(preview.origin, origin);
+assert.ok(html.includes(`src="${process.env.BASE_PATH || ""}${preview.pathname}"`));
+assert.equal(readFileSync("out" + preview.pathname).readUInt32BE(16), 780);
+console.log(`Verified Mac ${mac.softwareVersion} release, preview and structured data.`);

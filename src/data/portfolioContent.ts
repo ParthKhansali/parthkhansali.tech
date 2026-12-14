@@ -46,7 +46,7 @@ export interface OffDutyFacet {
 
 export const heroContent = {
   tagline: "I built GEHU Connect for the campus where I study. Around 1,000 students use it.",
-  proofLine: "I also built Duke Memory for Android and Netwich for macOS.",
+  proofLine: "I also built Duke Memory for Android and Mac, plus Netwich for macOS.",
 } as const;
 
 export const journeyBeats: JourneyBeat[] = [
@@ -75,7 +75,7 @@ export const journeyBeats: JourneyBeat[] = [
     period: "December 2026",
     title: "A jump from 19% to 88%",
     summary:
-      "Disconnecting my phone from a shared headset sent my Mac's volume up. After fixing it on the laptop, I built Duke Memory for Android.",
+      "Disconnecting my phone from a shared headset sent my Mac's volume up. I built a Mac utility, then an Android app for when I walk away with my phone.",
     link: { label: "Explore Duke Memory", href: "/projects/duke-memory/" },
   },
 ];
@@ -92,9 +92,9 @@ export const skillGroups: SkillGroup[] = [
     usedIn: [projectLink("duke-memory")],
   },
   {
-    area: "macOS & networking",
-    items: ["Swift 6", "SwiftUI", "POSIX sockets", "SOCKS5", "IP_BOUND_IF"],
-    usedIn: [projectLink("netwich")],
+    area: "Native macOS",
+    items: ["Swift 6", "SwiftUI", "Core Audio", "POSIX sockets", "SOCKS5", "IP_BOUND_IF"],
+    usedIn: [projectLink("netwich"), projectLink("duke-memory")],
   },
   {
     area: "Backend & cloud storage",
@@ -115,10 +115,10 @@ export const skillGroups: SkillGroup[] = [
 
 export const workbenchItems: WorkbenchItem[] = [
   {
-    label: `Android · v${duke.version}`,
+    label: `Android v${duke.version} · Mac v${duke.macVersion}`,
     title: "Duke Memory",
     detail:
-      "I can now save a second headset without disconnecting the first. Drag the waveform or press a volume key and the record turns with it.",
+      "The record turns as I drag the volume slider on either device. On Mac I can close the window and let Core Audio tell Duke when the volume changes.",
     links: [{ label: "Get Duke Memory", href: "/projects/duke-memory/" }],
   },
   {

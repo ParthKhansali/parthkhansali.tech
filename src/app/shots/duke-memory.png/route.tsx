@@ -24,9 +24,9 @@ export async function GET() {
         <div style={{ display: "flex", marginTop: 32, fontSize: 89, letterSpacing: -3, fontWeight: 700 }}>
           Duke Memory
         </div>
-        <div style={{ display: "flex", marginTop: 14, fontSize: 32 }}>Bluetooth volume control for Android</div>
+        <div style={{ display: "flex", marginTop: 14, fontSize: 32 }}>Bluetooth volume for Android and Mac</div>
         <div style={{ display: "flex", marginTop: 80, color: "#544876", fontSize: 26 }}>
-          {siteConfig.name} · Open source · v{duke.version}
+          {siteConfig.name} · Android {duke.version} · Mac {duke.macVersion}
         </div>
       </div>
       <div style={{

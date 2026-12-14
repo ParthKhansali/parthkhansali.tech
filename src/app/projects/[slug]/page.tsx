@@ -93,7 +93,7 @@ export default async function ProjectPage({ params }: PageProps) {
                   <Image src={withBasePath(duke.icon)} alt="" width={88} height={88} loading="eager" />
                   <div>
                     <h1 className="display display--page">{project.name}</h1>
-                    <p>Version {duke.version} · Android 13+ · Apache 2.0</p>
+                    <p>Android 13+ · Version {duke.version} · Mac {duke.macVersion} · Apache 2.0</p>
                   </div>
                 </div>
               ) : (
@@ -150,10 +150,30 @@ export default async function ProjectPage({ params }: PageProps) {
           <figure className="detail-media duke-gallery">
             <div className="detail-media__frame"><DukePreview gallery /></div>
             <figcaption className="duke-caption">
-              <span>Emulator captures show a simulated headset, phone audio, saved devices and Settings.</span>
-              <span>Open any screenshot at full size.</span>
+              <span>Android 5.1 emulator captures show a simulated headset, phone audio, saved devices and Settings.</span>
+              <span>Version 5.1.1 updates the icon.</span>
             </figcaption>
           </figure>
+          <section className="duke-mac" id="mac" aria-labelledby="mac-title">
+            <div>
+              <p className="eyebrow">macOS 13+ · Apple silicon</p>
+              <h2 className="display" id="mac-title">Duke Memory for Mac</h2>
+              <p>Choose your headphones in Sound settings, set the level you like and save it in My devices. Duke remembers a separate level for each Bluetooth output.</p>
+              <p>Close the window and a headphones icon appears only while Duke is watching a saved output. You can hide it or turn on Open at login in Settings.</p>
+              <div className="duke-links">
+                <a className="btn btn--primary" href={duke.macRelease}>Mac {duke.macVersion} <IconDownload /></a>
+                <a className="link" href={`${duke.repository}/tree/main/macos`}>Build from source <span aria-hidden="true">↗</span></a>
+              </div>
+              <small>The Mac build is ad hoc signed. Gatekeeper may block it because it hasn’t been notarized.</small>
+            </div>
+            <figure>
+              <a href={withBasePath(duke.macScreen)}>
+                <Image src={withBasePath(duke.macScreen)} width={780} height={1190} loading="lazy"
+                  alt="Open the Mac preview showing a simulated headphone profile at 31%." />
+              </a>
+              <figcaption>Mac preview with a simulated headset</figcaption>
+            </figure>
+          </section>
         </div>
       ) : project.media ? (
         <div className="shell">
