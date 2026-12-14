@@ -26,7 +26,7 @@ const entries: EngineeringNote[] = [
     summary:
       "Disconnecting my phone sent my Mac's volume up. That led to an Android app and a tricky question. How can it tell a jump from a deliberate change?",
     published: "2026-12-14T11:11:56+05:30",
-    updated: "2026-12-14T11:11:56+05:30",
+    updated: "2026-12-14T19:05:00+05:30",
     readingTime: "2 min read",
     projectSlug: "duke-memory",
     projectName: "Duke Memory",
@@ -59,6 +59,20 @@ const entries: EngineeringNote[] = [
           "I tested with audio disabled, using a temporary emulator build that treated the speaker as a headset. A deliberate drag from 4 to 11 stuck. In a separate test, a jump on the system slider from 4 to 13 while Duke was in the background came back down to 4.",
           "That test covers the app's response to a reported change. A headset can change its own gain or play a startup tone without changing the Android step. Even when Android reports the jump, there can be a short burst before the correction.",
         ],
+      },
+    ],
+    faqs: [
+      {
+        q: "How can Android remember a different Bluetooth volume for each device?",
+        a: "Android shares one media volume slider across Bluetooth devices unless an app stores a separate target step per paired device address. Duke Memory saves your preferred step locally in SharedPreferences and applies it when that A2DP headset reconnects.",
+      },
+      {
+        q: "Why does disconnecting a laptop spike Bluetooth headphone volume?",
+        a: "Multipoint headphones track more than one host. When a laptop disconnects or switches roles, the headset can push an AVRCP absolute volume update or reset internal gain, causing Android's media step to jump upward unexpectedly.",
+      },
+      {
+        q: "Does Duke Memory poll in the background or use internet permissions?",
+        a: "No. Duke Memory v5.1 uses AudioManager callbacks and Bluetooth state receivers with zero repeating polling loops, zero internet permission, and no analytics or third-party SDKs.",
       },
     ],
     takeaway: "The volume I hear now, the level I want next time and the change I'm previewing are three different values. Keeping them separate made the slider usable.",

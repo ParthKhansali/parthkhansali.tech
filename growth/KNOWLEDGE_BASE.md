@@ -7,7 +7,7 @@ Internal operations memory for SEO, AEO, GEO, technical publishing, and organic 
 * **Person / Entity**: Parth Khansali (`@ParthKhansali`, B.Tech CSE 2024 to 2028 at Graphic Era Hill University, Dehradun, India; Director General of GEHU Model UN Club).
 * **Canonical Website**: `https://www.parthkhansali.tech/` (Next.js static export hosted cleanly on Vercel + GitHub Pages mirror; `/robots.txt`, `/sitemap.xml`, `/llms.txt` live).
 * **Verified Public Profiles**:
-  * GitHub: `https://github.com/ParthKhansali` (9 public repos, active maintainer)
+  * GitHub: `https://github.com/ParthKhansali` (10 public repos, active maintainer)
   * LinkedIn: `https://www.linkedin.com/in/parth-khansali/`
   * YouTube: `https://www.youtube.com/@Its_Parth`
   * Instagram: `https://www.instagram.com/parth_khansali/`
@@ -28,16 +28,16 @@ Internal operations memory for SEO, AEO, GEO, technical publishing, and organic 
    * CesiumJS 3D geospatial wildlife-conflict intelligence prototype for Uttarakhand forest corridors.
 6. **ORVESS-PAT** (`/projects/orvess-pat/`):
    * Optical tracking simulation workbench under smoke, fog, and degraded visibility comparing CSRT/KCF classical trackers and shared perceptor setups. Currently `"Discovered - currently not indexed"`.
+7. **Duke Memory** (`/projects/duke-memory/`, `/notes/duke-memory-volume-jumps/`, repo `ParthKhansali/Duke-Memory`):
+   * Offline Android 13+ (API 33+, built against Android SDK 36) pure-Java utility (Apache-2.0, v5.1, `versionCode 6`) with zero Gradle, zero third-party SDKs, and zero internet permission. Remembers per-device Bluetooth A2DP media volume in `SharedPreferences` and guards against sudden upward multipoint reconnect/AVRCP spikes (`1.8s` reconnect window, downward-only correction, `559,344` tested combinations in `Rule.java`).
+   * **Primary Search & Distribution Opportunity**: Long-tail high-intent Android pain (`"remember bluetooth volume per device android"`, `"disable absolute volume alternative"`, `"stop bluetooth volume jumps max"`), open-source/privacy users (`r/opensource`, `IzzyOnDroid`/`F-Droid`, `AlternativeTo`), and zero-Gradle Java curiosity (`Show HN`, `DEV.to`).
 
-## 2. Live Search & Analytics Baseline (Observed 2026-12-11)
+## 2. Live Search & Analytics Baseline (Observed 2026-12-14)
 
 * **Google Search Console (`sc-domain:parthkhansali.tech`)**:
-  * Last 3 months: `6` clicks, `627` impressions, `1%` CTR, avg position `4.6`.
-  * Top queries: `netwich` (`486` impr, `3` clicks), `gehu notes` (`3` impr, `0` clicks), `geospatial hackathon` (`2` impr, `0` clicks).
-  * Top pages: `/projects/netwich/` (`3` clicks, `559` impr), `/` (`3` clicks, `34` impr), `/notes/` (`17` impr), `/resume/` (`14` + `6` non-slash impr), `/projects/` (`14` impr).
-  * Indexing baseline: `11` indexed, `9` not indexed (`4` expected redirects `http/non-www/trailing-slash`, `1` `"Crawled - currently not indexed"`, `4` `"Discovered - currently not indexed"`).
+  * Top growing queries (`2026-12-14`): `/projects/netwich/` at `4` clicks / `644` impressions; `/notes/netwich-socket-pitfalls/` reached `40` impressions; `/notes/bond-wifi-ethernet-usb-tethering-macos-ip-bound-if/` reached `12` impressions.
+  * Indexing progress: `11` indexed baseline (`2026-12-11`), plus `/projects/duke-memory/` and `/notes/duke-memory-volume-jumps/` inspected and indexing requested on `2026-12-14` (`HTTP 200`, `22` URLs in `sitemap.xml`).
   * **`/pomodoro/` live verification (`2026-12-11`)**: `URL is on Google` (`Page is indexed`), `2 valid items detected` in Rich Results Test, `FCP 100ms`, `LCP 100ms`, `CLS 0`, clean `H1 -> H2 -> H3` outline.
-  * Sitemap: `https://www.parthkhansali.tech/sitemap.xml` (`Success`, `19` URLs pre-`ORVESS-PAT` addition; `20` URLs post-deploy).
 * **Google Analytics 4 (`a407135812p553088666` / `portfolio-2addd`)**:
   * 7-day baseline: `20` active users, `93` events, `23` views (`India: 13`, `United States: 5`, `Georgia: 1`, `Ireland: 1`). Note: `~1,500 daily syncs` documented on `/notes/study-studio-zero-server-architecture/` is strictly a theoretical Spark-tier quota capacity estimate, never current daily traffic.
 * **IndexNow & Bing Webmaster Tools (`2026-12-11`)**:
@@ -62,10 +62,17 @@ Internal operations memory for SEO, AEO, GEO, technical publishing, and organic 
   * Always publish canonical originals on `https://www.parthkhansali.tech/notes/<slug>/` FIRST, deploy, verify HTTP `200`, and wait before syndicating externally with explicit `canonical_url` / `originalArticleURL`.
   * **DEV.to & Hashnode**: Free official APIs (`DEVTO_API_KEY`, `HASHNODE_TOKEN`) or Brave CDP; always set canonical URL to `parthkhansali.tech`.
   * **Medium**: Use `"Import a story"` (`medium.com/p/import`) in Brave CDP so Medium injects a rel=canonical link automatically.
-  * **Reddit**: Strictly human-in-the-loop compliance verified on `2026-12-09`:
+  * **Reddit**: Strictly human-in-the-loop compliance verified via live subreddit JSON rules (`2026-12-09` & `2026-12-14`):
     * `r/macos`: Rule 7 allows promotional posts **ONLY on Saturdays (UTC)** for established GitHub/App Store apps; Rule 8 explicitly bans bots.
     * `r/swift`: Rule V requires `< 5%` self-promotion and active helpful participation.
+    * `r/AndroidApps`: Self-promotion and developer app feedback are banned (redirected to `r/droidappshowcase`); direct APK links banned.
+    * `r/androiddev`: No app promo or tester recruitment; pure technical architecture/problem-solving discussions only (`Demonstrate Effort, Do Not Generate Content`).
+    * `r/opensource`: Allows sharing open-source projects with `Promotional` flair when an OSI-approved license (`Apache-2.0` on Duke Memory) is present and titles are factual.
+    * `r/headphones`: Self-promotion disallowed.
     * Always inspect rules via Brave before drafting; disclose authorship transparently; never automate mass posting.
+  * **Directories & Hacker News**:
+    * **Hacker News (`news.ycombinator.com`)**: Not yet logged in via Brave CDP; keep for genuine engineering/source-code `Show HN` launches once Parth signs in.
+    * **IzzyOnDroid / F-Droid**: Strong zero-dependency open-source fit for Duke Memory (pure JDK 21 + SDK 36 `./build.sh`, Apache-2.0, zero tracking).
   * **IndexNow**: Enabled (`INR 0`) with static verification file `public/e6c07c0af081d137f938aa97a1e04e68.txt` and `INDEXNOW_KEY` in `.env.local`.
   * **PageSpeed API**: Unauthenticated calls hit daily quota `429`; resolves once free `PSI_API_KEY` is added to `.env.local`.
 

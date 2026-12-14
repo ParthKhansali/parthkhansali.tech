@@ -9,6 +9,52 @@
   },
   "items": [
     {
+      "id": "syndicate-duke-memory-devto",
+      "title": "Why disconnecting my phone made my headphones jump to 88% (and building an offline zero-Gradle Java fix)",
+      "project": "duke-memory",
+      "pillar": "Android Systems & Privacy Utilities",
+      "targetKeywords": [
+        "android remember bluetooth volume per device",
+        "stop bluetooth volume jumping android",
+        "no gradle pure java android app",
+        "duke memory"
+      ],
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/duke-memory-volume-jumps/",
+      "status": "published_wave_1",
+      "publishedOn": ["devto", "x", "linkedin"],
+      "syndicateTo": [],
+      "priority": 100
+    },
+    {
+      "id": "syndicate-duke-memory-hashnode-medium",
+      "title": "Duke Memory Wave 2: Hashnode technical breakdown & Medium narrative import",
+      "project": "duke-memory",
+      "pillar": "Android Systems & Privacy Utilities",
+      "targetKeywords": [
+        "disable absolute volume alternative android",
+        "multipoint bluetooth volume spike",
+        "open source bluetooth volume manager"
+      ],
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/duke-memory-volume-jumps/",
+      "status": "scheduled_wave_2",
+      "syndicateTo": ["hashnode", "medium"],
+      "priority": 96
+    },
+    {
+      "id": "distribute-duke-memory-directories",
+      "title": "Duke Memory Wave 3: r/opensource, r/androiddev technical note, IzzyOnDroid/F-Droid, Show HN, AlternativeTo",
+      "project": "duke-memory",
+      "pillar": "Open-Source Distribution & Viral Engineering",
+      "targetKeywords": [
+        "open source bluetooth volume manager no internet",
+        "f-droid per device bluetooth volume"
+      ],
+      "canonicalUrl": "https://www.parthkhansali.tech/projects/duke-memory/",
+      "status": "scheduled_wave_3",
+      "syndicateTo": ["reddit", "hackernews", "izzyondroid", "alternativeto", "producthunt"],
+      "priority": 94
+    },
+    {
       "id": "note-netwich-ip-bound-if-guide",
       "title": "How to Bond Wi-Fi, Ethernet, and iPhone USB Tethering on macOS Locally with IP_BOUND_IF and SOCKS5",
       "project": "netwich",

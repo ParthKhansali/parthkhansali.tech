@@ -166,6 +166,78 @@
       "project": "portfolio",
       "publishedAt": "2026-12-09T19:18:00+05:30",
       "status": "Submitted to Bing Webmaster Tools (Processing)"
+    },
+    {
+      "id": "site-duke-memory",
+      "platform": "parthkhansali.tech",
+      "url": "https://www.parthkhansali.tech/projects/duke-memory/",
+      "canonicalUrl": "https://www.parthkhansali.tech/projects/duke-memory/",
+      "project": "duke-memory",
+      "publishedAt": "2026-12-14T11:11:56+05:30",
+      "verifiedAt": "2026-12-14T19:02:00+05:30",
+      "gscStatus": "Live HTTP 200, in sitemap.xml (22 URLs), IndexNow 200, GSC Indexing requested on 2026-12-14"
+    },
+    {
+      "id": "note-duke-memory-volume-jumps",
+      "platform": "parthkhansali.tech",
+      "url": "https://www.parthkhansali.tech/notes/duke-memory-volume-jumps/",
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/duke-memory-volume-jumps/",
+      "project": "duke-memory",
+      "publishedAt": "2026-12-14T11:11:56+05:30",
+      "updatedAt": "2026-12-14T19:05:00+05:30",
+      "verifiedAt": "2026-12-14T19:02:00+05:30",
+      "gscStatus": "Live HTTP 200, enhanced with 3 AEO FAQs, IndexNow 200, GSC Indexing requested on 2026-12-14"
+    },
+    {
+      "id": "devto-duke-memory-zero-gradle-java",
+      "platform": "dev.to",
+      "url": "https://dev.to/parth_khansali/disconnecting-my-phone-jumped-my-headphones-to-88-so-i-built-a-zero-gradle-java-fix-h87",
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/duke-memory-volume-jumps/",
+      "project": "duke-memory",
+      "publishedAt": "2026-12-14T19:15:00+05:30",
+      "verifiedAt": "2026-12-14T19:16:00+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "canonicalOk": true,
+        "targetLinksOk": true,
+        "disclosureOk": true,
+        "coverImageOk": true,
+        "inlineImageOk": true
+      },
+      "status": "Live HTTP 200 publicly: canonical locked to /notes/duke-memory-volume-jumps/, duke-memory.png 1200x630 cover + duke-connected.png inline via DEV CDN, clickable project/repo links, and transparent AI-assisted editing disclosure"
+    },
+    {
+      "id": "x-duke-memory-launch",
+      "platform": "x",
+      "url": "https://x.com/KhansaliParth/status/2132472468619264028",
+      "canonicalUrl": "https://www.parthkhansali.tech/projects/duke-memory/",
+      "project": "duke-memory",
+      "publishedAt": "2026-12-14T19:17:00+05:30",
+      "verifiedAt": "2026-12-14T19:19:00+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "targetLinksOk": true,
+        "mediaOk": true,
+        "shortUrl": "https://t.co/3KY1QIPMje"
+      },
+      "status": "Live on @KhansaliParth with duke-memory.png landscape graphic and verified t.co redirect to /projects/duke-memory/"
+    },
+    {
+      "id": "linkedin-duke-memory-launch",
+      "platform": "linkedin",
+      "url": "https://www.linkedin.com/posts/parth-khansali_androiddev-opensource-java-share-7538239571184992256-JwkN",
+      "alternateUrl": "https://www.linkedin.com/feed/update/urn:li:activity:7538239572774813696/",
+      "shortUrl": "https://lnkd.in/p/dTmG9NTd",
+      "canonicalUrl": "https://www.parthkhansali.tech/projects/duke-memory/",
+      "project": "duke-memory",
+      "publishedAt": "2026-12-14T19:22:00+05:30",
+      "verifiedAt": "2026-12-14T19:24:00+05:30",
+      "publicVerification": {
+        "httpStatus": 200,
+        "targetLinksOk": true,
+        "mediaOk": true
+      },
+      "status": "Live HTTP 200 publicly with duke-memory.png landscape vinyl card and links to /projects/duke-memory/ and /notes/duke-memory-volume-jumps/"
     }
   ]
 }

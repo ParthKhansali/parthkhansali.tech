@@ -50,4 +50,9 @@ Parth is an undergraduate developer and builder who learns by building real tool
    * **What it solves**: Evaluates coarse beacon acquisition and tracking under fog and noise for free-space optical links (ISRO SIH problem SIH26169) without physical laser benches.
    * **Stack & honest bugs**: Python, PySide6, NumPy, SciPy, OpenCV, Adaptive-R Extended Kalman Filter + sub-pixel centroiding (`q_t` quality gating). Fixed shared-perceptor masking bug and PID windup escaping the 2000x2000 canvas. Pure simulation, not flight hardware.
 
-7. **Other Public GitHub Experiments**: `collab-playground`, `achievement-quest`, `Fashion-Flex`. Mention only accurately from inspected code if relevant.
+7. **Duke Memory** (Completed Utility v5.1, `/projects/duke-memory/`, `/notes/duke-memory-volume-jumps/`, repo `ParthKhansali/Duke-Memory`)
+   * **What it solves**: Saves separate per-device Bluetooth A2DP media volume targets on Android 13+ and blocks sudden upward multipoint reconnect / AVRCP volume spikes without internet access or polling loops.
+   * **Origin story**: Multipoint ZEB-DUKE headphones stayed at 19% on Parth's Mac until disconnecting from his phone kicked the Mac volume up to 88%. He built a Mac menu-bar cap first, then ported the logic into a standalone offline Java Android app.
+   * **Stack & honest limits**: Pure Java (9 files: `Home.java`, `Stage.java`, `Panels.java`, `MediaSlider.java`, `RecordArt.java`, `QuietTile.java`, `Devices.java`, `Watch.java`, `Rule.java`) compiled via `./build.sh` (JDK 21 + Android SDK 36, zero Gradle, zero third-party SDKs, Apache-2.0). Never boosts volume upward (`559,344` tested rule combinations) and separates heard level, saved reconnect target, and drag preview. Honest caveat: tested via emulator headset simulation (`4 -> 13 -> 4` recovery) and exhaustive unit combinations; multi-manufacturer physical phone verification and screen-off battery data remain next validation steps.
+
+8. **Other Public GitHub Experiments**: `collab-playground`, `achievement-quest`, `Fashion-Flex`. Mention only accurately from inspected code if relevant.
