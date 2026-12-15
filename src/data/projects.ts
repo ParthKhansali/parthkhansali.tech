@@ -241,7 +241,7 @@ export const projects: Project[] = [
       { label: "GitHub source", href: duke.repository },
     ],
     details: [
-      { label: "Setup", text: "On Android 13 or later, open My devices and tap Add device. Pair new equipment in Bluetooth settings. Pause playback and take off your headphones for setup." },
+      { label: "Setup", text: "Pause playback and take off your headphones. On Android, allow Nearby devices so Duke can recognize your headphones. Use My devices to add another pair. Notifications are optional in Settings." },
       { label: "Controls", text: "Quiet now lowers the volume in a tap. Both apps offer per-device limits. Android can also pause unwanted autoplay." },
       { label: "Battery", text: "The Android prototype checked five times a second. The Android app now reacts to audio events and stops monitoring when the last saved device disconnects." },
       { label: "Privacy", text: "Saved levels and the last correction stay on each device. Neither app records audio or uploads your profiles." },

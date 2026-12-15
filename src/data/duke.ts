@@ -5,7 +5,7 @@ const repository = "https://github.com/ParthKhansali/Duke-Memory";
 const macVersion = "1.0";
 
 export const duke = {
-  version: "5.1.1",
+  version: "5.1.2",
   repository,
   macVersion,
   macRelease: `${repository}/releases/tag/mac-v${macVersion}`,

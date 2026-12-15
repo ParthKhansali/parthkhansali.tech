@@ -154,7 +154,7 @@ export default async function ProjectPage({ params }: PageProps) {
             <div className="detail-media__frame"><DukePreview gallery /></div>
             <figcaption className="duke-caption">
               <span>Android 5.1 emulator captures show a simulated headset, phone audio, saved devices and Settings.</span>
-              <span>Version 5.1.1 updates the icon.</span>
+              <a className="link" href={`${duke.repository}/blob/main/docs/PRIVACY.md#android`}>Android permissions <span aria-hidden="true">↗</span></a>
             </figcaption>
           </figure>
           <section className="duke-mac" id="mac" aria-labelledby="mac-title">
@@ -165,9 +165,9 @@ export default async function ProjectPage({ params }: PageProps) {
               <p>Close the window and a headphones icon appears only while Duke is watching a saved output. You can hide it or turn on Open at login in Settings.</p>
               <div className="duke-links">
                 <a className="btn btn--primary" href={duke.macRelease}>Mac {duke.macVersion} <IconDownload /></a>
-                <a className="link" href={`${duke.repository}/tree/main/macos`}>Build from source <span aria-hidden="true">↗</span></a>
+                <a className="link" href={`${duke.repository}/blob/main/macos/README.md#free-local-install`}>Build locally for free <span aria-hidden="true">↗</span></a>
               </div>
-              <small>The Mac build is ad hoc signed. Gatekeeper may block it because it hasn’t been notarized.</small>
+              <small>The Mac app has an ad hoc signature and no Apple notarization ticket. If Gatekeeper blocks it, you can build the app on your Mac with Xcode Command Line Tools.</small>
             </div>
             <figure>
               <a href={withBasePath(duke.macScreen)}>
