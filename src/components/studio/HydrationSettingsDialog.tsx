@@ -257,7 +257,7 @@ export function HydrationSettingsDialog({
                     Elemental Atmosphere ({spirit.effectName})
                   </p>
                   <p className="text-[10.5px] opacity-70">
-                    Gentle rainfall, drifting petals, fireflies, or tide mist blooming around hydrated spirits at 100%.
+                    Gentle drifting mist, bubbles, embers, petals, or fireflies blooming around your hydrated spirit.
                   </p>
                 </div>
                 <button

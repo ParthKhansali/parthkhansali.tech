@@ -312,35 +312,25 @@ export function MinimalHydrationEdge({
         </div>
       )}
 
-      {/* Wide Volumetric Mist Field around Baize Mist Kirin (extends gently over a large area without hard edges) */}
+      {/* Gentle, slow ambient mist halo right around Baize Mist Kirin when resting on the side */}
       {spirit.id === "mist-kirin" && atmosphereEnabled && !needsSipCue && (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -left-40 -right-12 -top-36 -bottom-36 z-0 overflow-visible"
-          style={{ opacity: goalMet ? 0.96 : Math.max(0.52, fillFraction * 0.88) }}
+          className="pointer-events-none absolute -inset-10 z-0 overflow-visible"
+          style={{ opacity: goalMet ? 0.56 : 0.34 }}
         >
-          {/* Outer broad pearl-cyan highland mist bank */}
           <div
-            className="wc-kirin-mist-orbit absolute inset-0 rounded-full blur-3xl"
+            className="wc-kirin-mist-orbit absolute inset-0 rounded-full blur-2xl"
             style={{
               background:
-                "radial-gradient(circle at 68% 50%, rgba(224,242,254,0.42) 0%, rgba(186,230,253,0.24) 36%, rgba(153,246,228,0.12) 60%, transparent 78%)",
+                "radial-gradient(circle at 50% 54%, rgba(224,242,254,0.34) 0%, rgba(165,243,252,0.14) 50%, transparent 78%)",
             }}
           />
-          {/* Mid-layer drifting jade-silver mist veil */}
           <div
-            className="wc-kirin-mist-veil absolute inset-6 rounded-full blur-2xl"
+            className="wc-kirin-mist-veil absolute inset-2 rounded-full blur-xl"
             style={{
               background:
-                "radial-gradient(ellipse at 60% 58%, rgba(255,255,255,0.44) 0%, rgba(165,243,252,0.26) 44%, rgba(186,230,253,0.1) 68%, transparent 86%)",
-            }}
-          />
-          {/* Inner pearl third-eye mist luminescence */}
-          <div
-            className="wc-kirin-orb-pulse absolute left-[28%] top-[24%] h-40 w-40 rounded-full blur-2xl"
-            style={{
-              background:
-                "radial-gradient(circle, rgba(240,249,255,0.52) 0%, rgba(153,246,228,0.22) 52%, transparent 78%)",
+                "radial-gradient(ellipse at 52% 62%, rgba(240,249,255,0.26) 0%, rgba(153,246,228,0.1) 52%, transparent 80%)",
             }}
           />
         </div>

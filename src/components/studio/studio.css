@@ -816,49 +816,72 @@ html[data-perf="lite"] .studio-root dialog.studio-dialog {
 
 @keyframes wc-mist-sway {
   0%, 100% {
-    transform: translate3d(-14px, 0, 0) scaleX(0.95) scaleY(0.98);
-    opacity: 0.42;
+    transform: translate3d(-6px, 0, 0) scaleX(0.97);
+    opacity: 0.24;
   }
   50% {
-    transform: translate3d(18px, -4px, 0) scaleX(1.08) scaleY(1.04);
-    opacity: 0.78;
+    transform: translate3d(7px, -2px, 0) scaleX(1.04);
+    opacity: 0.44;
   }
 }
 
 @keyframes wc-kirin-mist-orbit {
   0%, 100% {
-    transform: translate3d(-18px, 6px, 0) scale(0.96);
-    opacity: 0.46;
+    transform: translate3d(-5px, 2px, 0) scale(0.97);
+    opacity: 0.24;
   }
-  33% {
-    transform: translate3d(14px, -8px, 0) scale(1.07);
-    opacity: 0.76;
-  }
-  66% {
-    transform: translate3d(-6px, -14px, 0) scale(1.03);
-    opacity: 0.64;
+  50% {
+    transform: translate3d(5px, -3px, 0) scale(1.03);
+    opacity: 0.42;
   }
 }
 
 @keyframes wc-kirin-mist-veil {
   0%, 100% {
-    transform: translate3d(16px, -4px, 0) scaleX(1.05) scaleY(0.96);
-    opacity: 0.38;
+    transform: translate3d(4px, -2px, 0) scaleX(1.02);
+    opacity: 0.18;
   }
   50% {
-    transform: translate3d(-20px, 8px, 0) scaleX(0.95) scaleY(1.08);
-    opacity: 0.72;
+    transform: translate3d(-5px, 3px, 0) scaleX(0.97);
+    opacity: 0.36;
   }
 }
 
-@keyframes wc-kirin-orb-pulse {
-  0%, 100% {
-    transform: scale(0.92);
-    opacity: 0.48;
+@keyframes wc-mist-surge-sweep {
+  0% {
+    transform: translate3d(42vw, 4vh, 0) scale(0.9);
+    opacity: 0;
   }
-  50% {
-    transform: scale(1.16);
-    opacity: 0.88;
+  26% {
+    transform: translate3d(4vw, 0, 0) scale(1.04);
+    opacity: 0.85;
+  }
+  65% {
+    transform: translate3d(-18vw, -3vh, 0) scale(1.1);
+    opacity: 0.56;
+  }
+  100% {
+    transform: translate3d(-52vw, -6vh, 0) scale(1.18);
+    opacity: 0;
+  }
+}
+
+@keyframes wc-mist-surge-horizon {
+  0% {
+    transform: translate3d(0, 14vh, 0) scaleY(0.85);
+    opacity: 0;
+  }
+  24% {
+    transform: translate3d(0, 0, 0) scaleY(1.04);
+    opacity: 0.78;
+  }
+  70% {
+    transform: translate3d(-2vw, -3vh, 0) scaleY(1.08);
+    opacity: 0.46;
+  }
+  100% {
+    transform: translate3d(-4vw, -8vh, 0) scaleY(1.12);
+    opacity: 0;
   }
 }
 
@@ -988,19 +1011,23 @@ html[data-perf="lite"] .studio-root dialog.studio-dialog {
 }
 
 .wc-mist-band {
-  animation: wc-mist-sway 7.5s ease-in-out infinite;
+  animation: wc-mist-sway 12s ease-in-out infinite;
 }
 
 .wc-kirin-mist-orbit {
-  animation: wc-kirin-mist-orbit 11s ease-in-out infinite;
+  animation: wc-kirin-mist-orbit 16s ease-in-out infinite;
 }
 
 .wc-kirin-mist-veil {
-  animation: wc-kirin-mist-veil 14s ease-in-out infinite;
+  animation: wc-kirin-mist-veil 19s ease-in-out infinite;
 }
 
-.wc-kirin-orb-pulse {
-  animation: wc-kirin-orb-pulse 4.6s ease-in-out infinite;
+.wc-mist-surge-sweep {
+  animation: wc-mist-surge-sweep 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.wc-mist-surge-horizon {
+  animation: wc-mist-surge-horizon 3.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .wc-bubble-float {
@@ -1037,7 +1064,8 @@ html[data-perf="lite"] .studio-root dialog.studio-dialog {
   .wc-mist-band,
   .wc-kirin-mist-orbit,
   .wc-kirin-mist-veil,
-  .wc-kirin-orb-pulse,
+  .wc-mist-surge-sweep,
+  .wc-mist-surge-horizon,
   .wc-bubble-float,
   .wc-screen-rise-item,
   .wc-ember-float,
@@ -1074,7 +1102,8 @@ html[data-perf="lite"] .studio-water-wave-slow,
 html[data-perf="lite"] .studio-water-bubble,
 html[data-perf="lite"] .wc-kirin-mist-orbit,
 html[data-perf="lite"] .wc-kirin-mist-veil,
-html[data-perf="lite"] .wc-kirin-orb-pulse,
+html[data-perf="lite"] .wc-mist-surge-sweep,
+html[data-perf="lite"] .wc-mist-surge-horizon,
 html[data-perf="lite"] .wc-bloom-float,
 html[data-perf="lite"] .wc-dehydrate-shrink,
 html[data-perf="lite"] .wc-hop-step {

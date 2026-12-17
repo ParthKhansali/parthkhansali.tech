@@ -902,6 +902,7 @@ export function StudyStudio() {
 
         <SpiritScreenAtmosphere
           spiritId={store.hydrationMetrics.activeSpirit.id}
+          evolutionStage={store.hydrationMetrics.evolutionStage}
           progressPct={store.hydrationMetrics.rawPct}
           enabled={store.hydration.spiritAtmosphereEnabled !== false}
           filmMode={store.filmMode}
