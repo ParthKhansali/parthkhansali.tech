@@ -1,15 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { CompanionScene } from "@/components/studio/companions/CompanionScene";
+import { WatercolorChibiSprite } from "@/components/studio/WatercolorChibiArt";
 import { CoffeeBowlIcon } from "@/components/studio/StudyIcons";
 import { StudioDialog } from "@/components/studio/StudioDialog";
-import type { CompanionId } from "@/types/studio";
+import type { CompanionId, HydrationVitality, WaterSpiritId } from "@/types/studio";
 
 interface ActiveRecallModalProps {
   open: boolean;
   companionId: CompanionId;
   customCompanionUrl: string | null;
+  activeSpiritId?: WaterSpiritId;
+  spiritName?: string;
+  hydrationVitality?: HydrationVitality;
   subject: string;
   durationSeconds: number;
   initialHook: string;
@@ -22,6 +25,9 @@ export function ActiveRecallModal({
   open,
   companionId,
   customCompanionUrl,
+  activeSpiritId = "oak-dryad",
+  spiritName = "Sanctuary Spirit",
+  hydrationVitality = "hydrated",
   subject,
   durationSeconds,
   initialHook,
@@ -29,6 +35,8 @@ export function ActiveRecallModal({
   onSkip,
   onOpenFoodSupport,
 }: ActiveRecallModalProps) {
+  void companionId;
+  void customCompanionUrl;
   const [recallNote, setRecallNote] = useState("");
   const [hook, setHook] = useState(initialHook);
 
@@ -49,17 +57,22 @@ export function ActiveRecallModal({
         }}
         className="flex flex-col gap-4"
       >
-        <div className="flex items-center gap-4 rounded-2xl border border-[var(--st-border)] bg-black/20 p-3">
-          <CompanionScene
-            companionId={companionId}
-            state="celebrate"
-            size={72}
-            customUrl={customCompanionUrl}
+        <div className="studio-paper-card flex items-center gap-4 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-3.5">
+          <WatercolorChibiSprite
+            spiritId={activeSpiritId}
+            vitality={hydrationVitality}
+            pose="celebrate"
+            size={74}
           />
-          <p className="text-xs leading-relaxed opacity-85">
-            Active retrieval cements memory far better than passive rereading, and
-            leaving a deliberate Zeigarnik bookmark makes returning from break effortless.
-          </p>
+          <div className="min-w-0 space-y-1">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--st-accent)]">
+              {spiritName} · Block Complete
+            </p>
+            <p className="text-xs leading-relaxed opacity-85">
+              Active retrieval cements memory far better than passive rereading, and
+              leaving a deliberate Zeigarnik bookmark makes returning from break effortless.
+            </p>
+          </div>
         </div>
 
         <div className="space-y-1.5">
@@ -72,7 +85,7 @@ export function ActiveRecallModal({
             value={recallNote}
             onChange={(e) => setRecallNote(e.target.value)}
             placeholder="1. Core formula or concept...&#10;2. What confused me...&#10;3. Next step..."
-            className="w-full rounded-2xl border border-[var(--st-border)] bg-black/25 p-3 text-sm"
+            className="studio-paper-ruled w-full rounded-2xl border border-[var(--st-border)] py-2 pr-3 pl-8 text-sm leading-[24px]"
           />
         </div>
 
@@ -86,7 +99,7 @@ export function ActiveRecallModal({
             value={hook}
             onChange={(e) => setHook(e.target.value)}
             placeholder="e.g., Halfway through Lemma 2 proof..."
-            className="w-full rounded-xl border border-[var(--st-border)] bg-black/25 px-3 py-2 text-sm"
+            className="w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 py-2 text-sm"
           />
         </div>
 

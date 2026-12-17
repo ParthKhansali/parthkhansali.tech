@@ -190,22 +190,22 @@ export default function HomePage() {
             </article>
 
             <article className="card quote-card reveal">
-              <h3 className="quote">Study Studio</h3>
+              <h3 className="quote">Plomodoro</h3>
               <p className="edu-card__degree">
-                Pick a Pomodoro or Flowtime session, mix your own background sounds and get to work.
+                Pick a Pomodoro or Flowtime session, drag the paper water bottle to track sips, mix ambient sounds, and get to work.
               </p>
               <div>
                 <Link className="link" href="/pomodoro/" prefetch={false}>
-                  Start a focus timer <span aria-hidden="true">→</span>
+                  Open Plomodoro timer <span aria-hidden="true">→</span>
                 </Link>
               </div>
             </article>
 
             <article className="card vision-card reveal">
-              <h3 className="vision-card__title">Looking for a software engineering intern?</h3>
+              <h3 className="vision-card__title">Building things fast and shipping almost every week.</h3>
               <Magnetic strength={6}>
-                <Link className="btn btn--dark" href="/resume/">
-                  View my resume <span aria-hidden="true">→</span>
+                <Link className="btn btn--dark" href="/projects/">
+                  See all {projects.length} builds <span aria-hidden="true">→</span>
                 </Link>
               </Magnetic>
             </article>
@@ -364,8 +364,8 @@ export default function HomePage() {
             <div>
               <h2>Model UN &amp; hackathons</h2>
             </div>
-            <Link className="link section-head__link" href="/resume/">
-              View my resume <span aria-hidden="true">→</span>
+            <Link className="link section-head__link" href="/notes/">
+              Read engineering notes <span aria-hidden="true">→</span>
             </Link>
           </div>
 
@@ -436,8 +436,11 @@ export default function HomePage() {
                   Email me <span aria-hidden="true">↗</span>
                 </a>
               </Magnetic>
+              <Link className="btn btn--ghost" href="/projects/">
+                Browse my work
+              </Link>
               <Link className="btn btn--ghost" href="/resume/">
-                Resume
+                Resume (updating soon)
               </Link>
             </div>
 

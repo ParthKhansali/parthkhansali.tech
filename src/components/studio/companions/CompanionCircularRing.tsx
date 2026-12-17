@@ -2,7 +2,12 @@
 
 import { useMemo } from "react";
 import { CompanionScene } from "@/components/studio/companions/CompanionScene";
-import type { CompanionId, CompanionState, TimerVisualStyle } from "@/types/studio";
+import type {
+  CompanionId,
+  CompanionState,
+  HydrationVitality,
+  TimerVisualStyle,
+} from "@/types/studio";
 
 interface CompanionCircularRingProps {
   /** 1.0 = full circle remaining, 0.0 = finished */
@@ -11,6 +16,8 @@ interface CompanionCircularRingProps {
   companionId: CompanionId;
   companionState: CompanionState;
   customCompanionUrl?: string | null;
+  hydrationVitality?: HydrationVitality;
+  evolutionStage?: 1 | 2 | 3;
   isCountUp: boolean;
   sizePx: number;
   children: React.ReactNode;
@@ -22,6 +29,8 @@ export function CompanionCircularRing({
   companionId,
   companionState,
   customCompanionUrl,
+  hydrationVitality,
+  evolutionStage,
   isCountUp,
   sizePx,
   children,
@@ -145,6 +154,8 @@ export function CompanionCircularRing({
             customUrl={customCompanionUrl}
             facing={facing}
             spritePose={clamped > 0 && companionState === "focus" ? "walk" : undefined}
+            hydrationVitality={hydrationVitality}
+            evolutionStage={evolutionStage}
           />
         </div>
       )}

@@ -1,14 +1,24 @@
+/* eslint-disable @next/next/no-img-element */
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { ActionProgressButton } from "@/components/ui/ActionProgressButton";
+import { HoldToConfirmButton } from "@/components/ui/HoldToConfirmButton";
+import { SlidingTabGroup } from "@/components/ui/SlidingTabGroup";
 import { StudioDialog } from "@/components/studio/StudioDialog";
 import { CloudSyncIcon, TrophyIcon } from "@/components/studio/StudyIcons";
+import {
+  FramedSpiritAvatar,
+  getProfileBannerSrc,
+  WatercolorChibiSprite,
+} from "@/components/studio/WatercolorChibiArt";
 import { formatGoogleAuthError, sanitizeAvatarUrl, type LoungeUser } from "@/lib/lounge";
 import {
   computeFocusStreakDays,
   fetchLeaderboardEntries,
   fetchStudioCommunityStats,
+  findLatestPostableStudyLog,
   getCurrentIsoWeekKey,
   getFocusLeagueBadge,
   getQuotaPauseRemainingMinutes,
@@ -17,8 +27,9 @@ import {
   type LeaderboardTimeframe,
   type StudioCommunityStats,
 } from "@/lib/studio/cloudSync";
+import { WATER_SPIRIT_CATALOG, type HydrationMetrics } from "@/lib/studio/hydration";
 import type { DailyArchiveMap } from "@/lib/studio/useStudioStoreHelpers";
-import type { StudySessionLog } from "@/types/studio";
+import type { CosmeticThemeId, StudySessionLog, WaterSpiritId } from "@/types/studio";
 
 interface AccountLeaderboardDialogProps {
   open: boolean;
@@ -30,11 +41,18 @@ interface AccountLeaderboardDialogProps {
   shareToLeaderboard: boolean;
   logs: StudySessionLog[];
   dailyArchive?: DailyArchiveMap;
+  hydrationMetrics?: HydrationMetrics;
+  onUpdateProfileCosmetics?: (patch: {
+    activeSpiritId?: WaterSpiritId;
+    avatarFrameId?: CosmeticThemeId;
+    bannerId?: CosmeticThemeId;
+    profileEffectId?: CosmeticThemeId;
+  }) => Promise<{ ok: boolean; error?: string }> | void;
   onSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onSyncNow: () => Promise<void>;
   onToggleShareToLeaderboard: (next: boolean) => Promise<{ ok: boolean; error?: string }>;
-  onPostLatestSession: () => Promise<boolean>;
+  onPostLatestSession: () => Promise<{ ok: boolean; weekKey?: string; error?: string }>;
   onDeleteAccount: () => Promise<{ ok: boolean; requiresRecentLogin?: boolean; error?: string }>;
 }
 
@@ -54,6 +72,8 @@ export function AccountLeaderboardDialog({
   shareToLeaderboard,
   logs,
   dailyArchive,
+  hydrationMetrics,
+  onUpdateProfileCosmetics,
   onSignIn,
   onSignOut,
   onSyncNow,
@@ -69,11 +89,11 @@ export function AccountLeaderboardDialog({
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [timeframe, setTimeframe] = useState<LeaderboardTimeframe>("weekly");
   const [loadingBoard, setLoadingBoard] = useState(false);
-  const [postingSession, setPostingSession] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
+  const [cosmeticTab, setCosmeticTab] = useState<"bundles" | "spirit" | "frame" | "banner">("bundles");
 
   const loadData = useCallback(
     async (force = false, nextFrame: LeaderboardTimeframe = timeframe) => {
@@ -180,21 +200,23 @@ export function AccountLeaderboardDialog({
     }
   };
 
-  const handlePostLatest = async () => {
-    setPostingSession(true);
-    try {
-      const ok = await onPostLatestSession();
-      if (ok) {
-        await loadData(true);
+  const handlePostLatest = async (): Promise<boolean> => {
+    setActionError(null);
+    const res = await onPostLatestSession();
+    if (res.ok) {
+      const targetFrame =
+        res.weekKey && res.weekKey !== getCurrentIsoWeekKey() ? "all-time" : timeframe;
+      if (targetFrame !== timeframe) {
+        setTimeframe(targetFrame);
       }
-    } finally {
-      setPostingSession(false);
+      await loadData(true, targetFrame);
+      return true;
     }
+    if (res.error) setActionError(res.error);
+    return false;
   };
 
-  const latestEligibleLog = [...logs]
-    .reverse()
-    .find((l) => l.durationSeconds >= 60);
+  const latestEligibleLog = findLatestPostableStudyLog(logs);
 
   return (
     <StudioDialog
@@ -206,7 +228,7 @@ export function AccountLeaderboardDialog({
       <div className="space-y-5 text-xs">
         {/* Community Usage Counter */}
         <div className="grid gap-2.5 sm:grid-cols-3">
-          <div className="rounded-2xl border border-[var(--st-border)] bg-black/25 p-3">
+          <div className="studio-paper-card rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-3">
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] opacity-65">
               Registered Learners
             </p>
@@ -214,7 +236,7 @@ export function AccountLeaderboardDialog({
               {communityStats.uniqueUsers}
             </p>
           </div>
-          <div className="rounded-2xl border border-[var(--st-border)] bg-black/25 p-3">
+          <div className="studio-paper-card rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-3">
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] opacity-65">
               Sessions Logged
             </p>
@@ -222,7 +244,7 @@ export function AccountLeaderboardDialog({
               {communityStats.totalSessions}
             </p>
           </div>
-          <div className="rounded-2xl border border-[var(--st-border)] bg-black/25 p-3">
+          <div className="studio-paper-card rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-3">
             <p className="text-[10px] font-semibold uppercase tracking-[0.14em] opacity-65">
               Self-Reported Hours
             </p>
@@ -233,7 +255,7 @@ export function AccountLeaderboardDialog({
         </div>
 
         {/* Account Auth & Low-Load Cloud Sync Card */}
-        <div className="rounded-2xl border border-[var(--st-border)] bg-black/25 p-4">
+        <div className="studio-paper-card rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-4">
           {!user ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div className="max-w-md space-y-1">
@@ -263,7 +285,6 @@ export function AccountLeaderboardDialog({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   {user.photoURL ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       src={user.photoURL}
                       alt={user.displayName}
@@ -300,14 +321,14 @@ export function AccountLeaderboardDialog({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
+                  <ActionProgressButton
+                    idleContent="Sync Now"
+                    workingContent="Syncing..."
+                    doneContent="Synced ✓"
                     disabled={syncStatus === "syncing"}
-                    onClick={() => void onSyncNow()}
-                    className="studio-btn !min-h-8 text-xs disabled:opacity-50"
-                  >
-                    Sync Now
-                  </button>
+                    onAction={onSyncNow}
+                    className="studio-btn !min-h-8 px-3 text-xs disabled:opacity-50"
+                  />
                   <button
                     type="button"
                     onClick={() => void onSignOut()}
@@ -319,6 +340,360 @@ export function AccountLeaderboardDialog({
               </div>
 
               <div className="space-y-3 border-t border-[var(--st-border)] pt-3">
+                {/* Discord-Style Leaderboard Profile Card Customizer */}
+                {hydrationMetrics && (
+                  <div className="studio-paper-card overflow-hidden rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)]">
+                    <div
+                      className="relative h-24 w-full overflow-hidden"
+                      style={{
+                        background:
+                          "linear-gradient(125deg, var(--st-card-well) 0%, var(--st-surface) 50%, var(--st-card-well) 100%)",
+                      }}
+                    >
+                      {hydrationMetrics.bannerId !== "none" && (
+                        <img
+                          src={getProfileBannerSrc(hydrationMetrics.bannerId)}
+                          alt=""
+                          aria-hidden="true"
+                          className="h-full w-full object-cover opacity-90"
+                        />
+                      )}
+                      <div
+                        aria-hidden="true"
+                        className="absolute inset-0"
+                        style={{
+                          background:
+                            "linear-gradient(to top, var(--st-surface-paper) 0%, transparent 72%)",
+                        }}
+                      />
+                      <div className="absolute right-3 top-2.5 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setCustomizeOpen((c) => !c)}
+                          className="rounded-full border border-white/25 bg-black/55 px-3 py-1 text-[10px] font-bold text-white backdrop-blur-sm transition hover:bg-black/75"
+                        >
+                          {customizeOpen ? "Close Card Editor" : "Customize Card"}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="relative flex flex-wrap items-end justify-between gap-3 px-4 pb-3 pt-1">
+                      <div className="flex items-end gap-3">
+                        <div className="-mt-9">
+                          <FramedSpiritAvatar
+                            photoUrl={user.photoURL}
+                            fallbackSpiritId={hydrationMetrics.activeSpirit.id}
+                            frameId={hydrationMetrics.avatarFrameId}
+                            displayName={user.displayName}
+                            size={66}
+                          />
+                        </div>
+                        <div className="min-w-0 pb-0.5">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-sm font-bold text-[var(--st-ink)]">
+                              {user.displayName}
+                            </p>
+                            <span className="rounded-full border border-[var(--st-accent)]/40 bg-[var(--st-accent)]/15 px-2 py-0.5 text-[10px] font-bold text-[var(--st-accent)]">
+                              Lv.{hydrationMetrics.spiritLevel} Spirit
+                            </span>
+                            {hydrationMetrics.hydrationStreakDays > 0 && (
+                              <span className="rounded-full border border-[var(--st-border)] bg-[var(--st-chip-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--st-secondary)]">
+                                {hydrationMetrics.hydrationStreakDays}d water streak
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] opacity-75">
+                            {hydrationMetrics.activeSpirit.name} · {hydrationMetrics.unlockedSpiritIds.length}/8 sets unlocked ({hydrationMetrics.totalDewXp} Dew XP)
+                          </p>
+                        </div>
+                      </div>
+
+                      <WatercolorChibiSprite
+                        spiritId={hydrationMetrics.activeSpirit.id}
+                        vitality={hydrationMetrics.vitality}
+                        size={52}
+                      />
+                    </div>
+
+                    {onUpdateProfileCosmetics && (
+                      <div
+                        className={`kx-accordion ${customizeOpen ? "is-open" : ""}`}
+                        aria-hidden={!customizeOpen}
+                      >
+                        <div className="kx-accordion-inner">
+                          <div className="space-y-3 border-t border-[var(--st-border)] bg-[var(--st-card-well)] p-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <SlidingTabGroup<"bundles" | "spirit" | "frame" | "banner">
+                                ariaLabel="Cosmetic category"
+                                activeId={cosmeticTab}
+                                onChange={setCosmeticTab}
+                                buttonClassName="rounded-full px-2.5 py-1 text-[10px] font-semibold"
+                                items={[
+                                  { id: "bundles", label: "Full Sets" },
+                                  { id: "spirit", label: "Spirit" },
+                                  { id: "frame", label: "Avatar Frame" },
+                                  { id: "banner", label: "Banner" },
+                                ]}
+                              />
+                              {syncStatus === "syncing" && (
+                                <span className="text-[10px] text-[var(--st-accent)]">
+                                  Syncing card look...
+                                </span>
+                              )}
+                            </div>
+
+                        {cosmeticTab === "bundles" && (
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            {WATER_SPIRIT_CATALOG.map((spec) => {
+                              const unlocked = hydrationMetrics.unlockedSpiritIds.includes(spec.id);
+                              const isEquipped =
+                                hydrationMetrics.activeSpirit.id === spec.id &&
+                                hydrationMetrics.avatarFrameId === spec.id &&
+                                hydrationMetrics.bannerId === spec.id;
+                              return (
+                                <button
+                                  key={spec.id}
+                                  type="button"
+                                  disabled={!unlocked}
+                                  onClick={() => {
+                                    setActionError(null);
+                                    void onUpdateProfileCosmetics({
+                                      activeSpiritId: spec.id,
+                                      avatarFrameId: spec.id,
+                                      bannerId: spec.id,
+                                      profileEffectId: "none",
+                                    });
+                                  }}
+                                  title={
+                                    unlocked
+                                      ? `Equip ${spec.name} Spirit, ${spec.frameName} & ${spec.bannerName}`
+                                      : `Complete ${spec.unlockGoalsNeeded} daily water goals to unlock ${spec.name} Set`
+                                  }
+                                  className={`flex flex-col items-center rounded-xl border p-2 text-center transition ${
+                                    isEquipped
+                                      ? "border-[var(--st-accent)] bg-[var(--st-accent)]/15 ring-1 ring-[var(--st-accent)]/50"
+                                      : unlocked
+                                      ? "border-[var(--st-border)] bg-[var(--st-card-well)] hover:border-[var(--st-accent)]"
+                                      : "border-[var(--st-border)] bg-[var(--st-card-well)] opacity-50"
+                                  }`}
+                                >
+                                  <FramedSpiritAvatar
+                                    fallbackSpiritId={spec.id}
+                                    frameId={spec.id}
+                                    size={46}
+                                  />
+                                  <span className="mt-1 w-full truncate text-[10px] font-bold">
+                                    {spec.name}
+                                  </span>
+                                  <span className="text-[9px] opacity-70">
+                                    {unlocked ? (isEquipped ? "Equipped" : "Equip Set") : `${spec.unlockGoalsNeeded}G Goal`}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {cosmeticTab === "spirit" && (
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            {WATER_SPIRIT_CATALOG.map((spec) => {
+                              const unlocked = hydrationMetrics.unlockedSpiritIds.includes(spec.id);
+                              const isEquipped = hydrationMetrics.activeSpirit.id === spec.id;
+                              return (
+                                <button
+                                  key={spec.id}
+                                  type="button"
+                                  disabled={!unlocked}
+                                  onClick={() => {
+                                    setActionError(null);
+                                    void onUpdateProfileCosmetics({ activeSpiritId: spec.id });
+                                  }}
+                                  title={
+                                    unlocked
+                                      ? `Select ${spec.name}`
+                                      : `Complete ${spec.unlockGoalsNeeded} daily water goals to unlock ${spec.name}`
+                                  }
+                                  className={`flex flex-col items-center rounded-xl border p-2 text-center transition ${
+                                    isEquipped
+                                      ? "border-[var(--st-accent)] bg-[var(--st-accent)]/15 ring-1 ring-[var(--st-accent)]/50"
+                                      : unlocked
+                                      ? "border-[var(--st-border)] bg-[var(--st-card-well)] hover:border-[var(--st-accent)]"
+                                      : "border-[var(--st-border)] bg-[var(--st-card-well)] opacity-50"
+                                  }`}
+                                >
+                                  <WatercolorChibiSprite
+                                    spiritId={spec.id}
+                                    vitality={hydrationMetrics.vitality}
+                                    size={46}
+                                    locked={!unlocked}
+                                  />
+                                  <span className="mt-1 w-full truncate text-[10px] font-bold">
+                                    {spec.name}
+                                  </span>
+                                  <span className="text-[9px] opacity-70">
+                                    {unlocked ? (isEquipped ? "Selected" : "Spirit") : `${spec.unlockGoalsNeeded}G Goal`}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {cosmeticTab === "frame" && (
+                          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActionError(null);
+                                void onUpdateProfileCosmetics({ avatarFrameId: "none" });
+                              }}
+                              className={`flex flex-col items-center rounded-xl border p-2 text-center transition ${
+                                hydrationMetrics.avatarFrameId === "none"
+                                  ? "border-[var(--st-accent)] bg-[var(--st-accent)]/15 ring-1 ring-[var(--st-accent)]/50"
+                                  : "border-[var(--st-border)] bg-[var(--st-card-well)] hover:border-[var(--st-accent)]"
+                              }`}
+                            >
+                              <FramedSpiritAvatar
+                                photoUrl={user.photoURL}
+                                fallbackSpiritId={hydrationMetrics.activeSpirit.id}
+                                frameId="none"
+                                displayName={user.displayName}
+                                size={44}
+                              />
+                              <span className="mt-1 w-full truncate text-[10px] font-bold">
+                                None / Minimal
+                              </span>
+                              <span className="text-[9px] opacity-70">
+                                {hydrationMetrics.avatarFrameId === "none" ? "Selected" : "Clean Ring"}
+                              </span>
+                            </button>
+                            {WATER_SPIRIT_CATALOG.map((spec) => {
+                              const unlocked = hydrationMetrics.unlockedSpiritIds.includes(spec.id);
+                              const isEquipped = hydrationMetrics.avatarFrameId === spec.id;
+                              return (
+                                <button
+                                  key={spec.id}
+                                  type="button"
+                                  disabled={!unlocked}
+                                  onClick={() => {
+                                    setActionError(null);
+                                    void onUpdateProfileCosmetics({ avatarFrameId: spec.id });
+                                  }}
+                                  title={
+                                    unlocked
+                                      ? `Equip ${spec.frameName}`
+                                      : `Complete ${spec.unlockGoalsNeeded} daily water goals to unlock ${spec.frameName}`
+                                  }
+                                  className={`flex flex-col items-center rounded-xl border p-2 text-center transition ${
+                                    isEquipped
+                                      ? "border-[var(--st-accent)] bg-[var(--st-accent)]/15 ring-1 ring-[var(--st-accent)]/50"
+                                      : unlocked
+                                      ? "border-[var(--st-border)] bg-[var(--st-card-well)] hover:border-[var(--st-accent)]"
+                                      : "border-[var(--st-border)] bg-[var(--st-card-well)] opacity-50"
+                                  }`}
+                                >
+                                  <FramedSpiritAvatar
+                                    photoUrl={user.photoURL}
+                                    fallbackSpiritId={spec.id}
+                                    frameId={spec.id}
+                                    displayName={user.displayName}
+                                    size={44}
+                                  />
+                                  <span className="mt-1 w-full truncate text-[10px] font-bold">
+                                    {spec.frameName}
+                                  </span>
+                                  <span className="text-[9px] opacity-70">
+                                    {unlocked ? (isEquipped ? "Equipped" : "Frame") : `${spec.unlockGoalsNeeded}G Goal`}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {cosmeticTab === "banner" && (
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActionError(null);
+                                void onUpdateProfileCosmetics({ bannerId: "none" });
+                              }}
+                              className={`overflow-hidden rounded-xl border text-left transition ${
+                                hydrationMetrics.bannerId === "none"
+                                  ? "border-[var(--st-accent)] bg-[var(--st-accent)]/15 ring-1 ring-[var(--st-accent)]/50"
+                                  : "border-[var(--st-border)] bg-[var(--st-card-well)] hover:border-[var(--st-accent)]"
+                              }`}
+                            >
+                              <div
+                                className="h-12 w-full"
+                                style={{
+                                  background:
+                                    "linear-gradient(125deg, var(--st-card-well) 0%, var(--st-surface) 50%, var(--st-card-well) 100%)",
+                                }}
+                              />
+                              <div className="flex items-center justify-between px-2.5 py-1.5">
+                                <span className="truncate text-[10px] font-bold">None / Minimal</span>
+                                <span className="text-[9px] opacity-70">
+                                  {hydrationMetrics.bannerId === "none" ? "Equipped" : "Clean Paper"}
+                                </span>
+                              </div>
+                            </button>
+                            {WATER_SPIRIT_CATALOG.map((spec) => {
+                              const unlocked = hydrationMetrics.unlockedSpiritIds.includes(spec.id);
+                              const isEquipped = hydrationMetrics.bannerId === spec.id;
+                              return (
+                                <button
+                                  key={spec.id}
+                                  type="button"
+                                  disabled={!unlocked}
+                                  onClick={() => {
+                                    setActionError(null);
+                                    void onUpdateProfileCosmetics({ bannerId: spec.id });
+                                  }}
+                                  title={
+                                    unlocked
+                                      ? `Equip ${spec.bannerName}`
+                                      : `Complete ${spec.unlockGoalsNeeded} daily water goals to unlock ${spec.bannerName}`
+                                  }
+                                  className={`overflow-hidden rounded-xl border text-left transition ${
+                                    isEquipped
+                                      ? "border-[var(--st-accent)] bg-[var(--st-accent)]/15 ring-1 ring-[var(--st-accent)]/50"
+                                      : unlocked
+                                      ? "border-[var(--st-border)] bg-[var(--st-card-well)] hover:border-[var(--st-accent)]"
+                                      : "border-[var(--st-border)] bg-[var(--st-card-well)] opacity-50"
+                                  }`}
+                                >
+                                  <div className="h-12 w-full overflow-hidden bg-[var(--st-surface)]">
+                                    <img
+                                      src={getProfileBannerSrc(spec.id)}
+                                      alt={spec.bannerName}
+                                      draggable={false}
+                                      className={`h-full w-full object-cover ${
+                                        unlocked ? "" : "grayscale"
+                                      }`}
+                                    />
+                                  </div>
+                                  <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
+                                    <span className="truncate text-[10px] font-bold">
+                                      {spec.bannerName}
+                                    </span>
+                                    <span className="shrink-0 text-[9px] opacity-70">
+                                      {unlocked ? (isEquipped ? "Equipped" : "Banner") : `${spec.unlockGoalsNeeded}G Goal`}
+                                    </span>
+                                  </div>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <label className="flex cursor-pointer items-center gap-2.5 text-[11px] opacity-90">
                     <input
@@ -344,19 +719,20 @@ export function AccountLeaderboardDialog({
                   </label>
 
                   {latestEligibleLog && (
-                    <button
-                      type="button"
-                      disabled={postingSession}
-                      onClick={() => void handlePostLatest()}
-                      className="studio-btn !min-h-8 text-[11px] disabled:opacity-50"
-                    >
-                      <TrophyIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />
-                      <span>
-                        {postingSession
-                          ? "Posting..."
-                          : `Post Latest (${Math.max(1, Math.round(latestEligibleLog.durationSeconds / 60))}m)`}
-                      </span>
-                    </button>
+                    <ActionProgressButton
+                      idleContent={
+                        <>
+                          <TrophyIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />
+                          <span>
+                            {`Post Latest (${Math.max(1, Math.round(latestEligibleLog.durationSeconds / 60))}m)`}
+                          </span>
+                        </>
+                      }
+                      workingContent="Posting..."
+                      doneContent="Posted ✓"
+                      onAction={handlePostLatest}
+                      className="studio-btn !min-h-8 px-3 text-[11px] disabled:opacity-50"
+                    />
                   )}
                 </div>
 
@@ -370,55 +746,29 @@ export function AccountLeaderboardDialog({
                   <Link href="/privacy/" className="underline hover:text-[var(--st-accent)]">
                     Privacy &amp; Data Deletion Policy
                   </Link>
-                  {!confirmDeleteOpen ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActionError(null);
-                        setConfirmDeleteOpen(true);
-                      }}
-                      className="text-[11px] text-rose-300 hover:underline"
-                    >
-                      Delete Account &amp; Cloud Data
-                    </button>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] text-rose-200">
-                        Remove cloud profile, sessions, and leaderboard row?
-                      </span>
-                      <button
-                        type="button"
-                        disabled={deletingAccount}
-                        onClick={() => {
-                          setDeletingAccount(true);
-                          setActionError(null);
-                          void onDeleteAccount()
-                            .then((res) => {
-                              if (!res.ok) {
-                                setActionError(
-                                  res.error || "Could not complete account deletion."
-                                );
-                              } else {
-                                setConfirmDeleteOpen(false);
-                                void loadData(true);
-                              }
-                            })
-                            .finally(() => setDeletingAccount(false));
-                        }}
-                        className="rounded-full border border-rose-400/60 bg-rose-500/20 px-2.5 py-0.5 text-[10px] font-semibold text-rose-100 hover:bg-rose-500/35 disabled:opacity-50"
-                      >
-                        {deletingAccount ? "Deleting..." : "Confirm Delete"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={deletingAccount}
-                        onClick={() => setConfirmDeleteOpen(false)}
-                        className="rounded-full border border-[var(--st-border)] px-2.5 py-0.5 text-[10px]"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  )}
+                  <HoldToConfirmButton
+                    idleLabel="Hold to Delete Cloud Data"
+                    holdingLabel="Keep holding..."
+                    confirmedLabel="Deleted"
+                    holdMs={1150}
+                    busy={deletingAccount}
+                    onConfirm={() => {
+                      setDeletingAccount(true);
+                      setActionError(null);
+                      void onDeleteAccount()
+                        .then((res) => {
+                          if (!res.ok) {
+                            setActionError(
+                              res.error || "Could not complete account deletion."
+                            );
+                          } else {
+                            void loadData(true);
+                          }
+                        })
+                        .finally(() => setDeletingAccount(false));
+                    }}
+                    className="!min-h-8 rounded-full border border-rose-400/50 bg-rose-500/15 px-3 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/25 disabled:opacity-50"
+                  />
                 </div>
               </div>
             </div>
@@ -441,38 +791,16 @@ export function AccountLeaderboardDialog({
             </div>
 
             <div className="flex items-center gap-1.5">
-              <div
-                role="tablist"
-                aria-label="Leaderboard timeframe"
-                className="inline-flex rounded-full border border-[var(--st-border)] bg-black/30 p-0.5"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={timeframe === "weekly"}
-                  onClick={() => setTimeframe("weekly")}
-                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
-                    timeframe === "weekly"
-                      ? "bg-[var(--st-accent)] text-[var(--st-on-accent)]"
-                      : "opacity-75 hover:opacity-100"
-                  }`}
-                >
-                  This Week
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={timeframe === "all-time"}
-                  onClick={() => setTimeframe("all-time")}
-                  className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors ${
-                    timeframe === "all-time"
-                      ? "bg-[var(--st-accent)] text-[var(--st-on-accent)]"
-                      : "opacity-75 hover:opacity-100"
-                  }`}
-                >
-                  All Time
-                </button>
-              </div>
+              <SlidingTabGroup<LeaderboardTimeframe>
+                ariaLabel="Leaderboard timeframe"
+                activeId={timeframe}
+                onChange={setTimeframe}
+                buttonClassName="rounded-full px-2.5 py-1 text-[10px] font-semibold"
+                items={[
+                  { id: "weekly", label: "This Week" },
+                  { id: "all-time", label: "All Time" },
+                ]}
+              />
               {user && (
                 <button
                   type="button"
@@ -486,7 +814,7 @@ export function AccountLeaderboardDialog({
           </div>
 
           {user && standingSummary && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--st-accent)]/40 bg-[var(--st-accent)]/10 px-3.5 py-2.5">
+            <div className="studio-paper-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--st-accent)]/40 bg-[var(--st-accent)]/10 px-3.5 py-2.5">
               <div className="flex items-center gap-2.5">
                 <span className="studio-digit rounded-xl bg-[var(--st-accent)] px-2.5 py-1 text-xs font-bold text-[var(--st-on-accent)]">
                   {standingSummary.rank ? `#${standingSummary.rank}` : "Unranked"}
@@ -494,11 +822,11 @@ export function AccountLeaderboardDialog({
                 <div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="font-semibold text-[var(--st-ink)]">Your Standing</span>
-                    <span className="rounded-full border border-[var(--st-border)] bg-black/30 px-2 py-0.5 text-[10px] font-medium text-[var(--st-secondary)]">
+                    <span className="rounded-full border border-[var(--st-border)] bg-[var(--st-chip-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--st-secondary)]">
                       {standingSummary.league.label}
                     </span>
                     {standingSummary.streakDays > 0 && (
-                      <span className="rounded-full border border-[var(--st-border)] bg-black/30 px-2 py-0.5 text-[10px] opacity-85">
+                      <span className="rounded-full border border-[var(--st-border)] bg-[var(--st-chip-bg)] px-2 py-0.5 text-[10px] opacity-85">
                         {standingSummary.streakDays}d streak
                       </span>
                     )}
@@ -526,7 +854,7 @@ export function AccountLeaderboardDialog({
           )}
 
           {!user ? (
-            <div className="rounded-2xl border border-dashed border-[var(--st-border)] bg-black/20 px-4 py-8 text-center">
+            <div className="studio-paper-card rounded-2xl border border-dashed border-[var(--st-border)] bg-[var(--st-card-well)] px-4 py-8 text-center">
               <p className="text-sm font-semibold text-[var(--st-ink)]">
                 Leaderboard locked
               </p>
@@ -535,15 +863,31 @@ export function AccountLeaderboardDialog({
               </p>
             </div>
           ) : loadingBoard ? (
-            <div className="rounded-2xl border border-[var(--st-border)] bg-black/20 px-4 py-8 text-center opacity-75">
-              Loading leaderboard rankings...
+            <div className="space-y-2" aria-label="Loading leaderboard rankings">
+              {[0, 1, 2].map((row) => (
+                <div
+                  key={row}
+                  className="kx-skel-card h-16 w-full border border-[var(--st-border)] opacity-80"
+                />
+              ))}
             </div>
           ) : entries.length === 0 ? (
-            <div className="rounded-2xl border border-[var(--st-border)] bg-black/20 px-4 py-8 text-center opacity-75">
-              No sessions posted for {timeframe === "weekly" ? "this week" : "the board"} yet. Finish a focus block or click Post Latest above to take #1.
+            <div className="studio-paper-card flex flex-col items-center gap-3 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-4 py-7 text-center">
+              <p className="opacity-80">
+                No sessions posted for {timeframe === "weekly" ? "this week" : "the board"} yet. Finish a focus block or click Post Latest above to take #1.
+              </p>
+              {timeframe === "weekly" && (
+                <button
+                  type="button"
+                  onClick={() => setTimeframe("all-time")}
+                  className="studio-btn !min-h-8 px-3.5 text-[11px]"
+                >
+                  Check All Time Rankings
+                </button>
+              )}
             </div>
           ) : (
-            <div className="space-y-1.5">
+            <div className="kx-handoff space-y-2">
               {entries.map((entry, idx) => {
                 const isMe = entry.uid === user.uid;
                 const safeAvatar = sanitizeAvatarUrl(entry.avatar);
@@ -552,72 +896,115 @@ export function AccountLeaderboardDialog({
                 const sessShown =
                   timeframe === "weekly" ? entry.weeklySessions : entry.sessionsCount;
                 const rowLeague = getFocusLeagueBadge(entry.weeklyMinutes);
+                const spiritId =
+                  (isMe && hydrationMetrics
+                    ? hydrationMetrics.activeSpirit.id
+                    : entry.activeSpiritId) ?? "oak-dryad";
+                const frameId =
+                  (isMe && hydrationMetrics
+                    ? hydrationMetrics.avatarFrameId
+                    : entry.avatarFrameId) ?? "none";
+                const bannerId =
+                  (isMe && hydrationMetrics
+                    ? hydrationMetrics.bannerId
+                    : entry.bannerId) ?? "none";
+                const spiritLevel =
+                  (isMe && hydrationMetrics
+                    ? hydrationMetrics.spiritLevel
+                    : entry.spiritLevel) ?? 1;
                 return (
                   <div
                     key={entry.uid}
-                    className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-3.5 py-2.5 ${
+                    className={`studio-paper-card relative overflow-hidden rounded-2xl border px-3.5 py-2.5 ${
                       isMe
-                        ? "border-[var(--st-accent)]/65 bg-[var(--st-accent)]/12"
-                        : "border-[var(--st-border)] bg-black/20"
+                        ? "border-[var(--st-accent)]/75 bg-[var(--st-accent)]/12"
+                        : "border-[var(--st-border)] bg-[var(--st-card-well)]"
                     }`}
                   >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span
-                        className={`studio-digit w-6 text-center text-sm font-bold ${
-                          idx === 0
-                            ? "text-amber-300"
-                            : idx === 1
-                            ? "text-zinc-200"
-                            : idx === 2
-                            ? "text-amber-500"
-                            : "opacity-60"
-                        }`}
-                      >
-                        #{idx + 1}
-                      </span>
-                      {safeAvatar ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
+                    {bannerId !== "none" && (
+                      <>
                         <img
-                          src={safeAvatar}
-                          alt={entry.displayName}
-                          width={28}
-                          height={28}
-                          referrerPolicy="no-referrer"
-                          className="h-7 w-7 shrink-0 rounded-full border border-white/15 object-cover"
+                          src={getProfileBannerSrc(bannerId)}
+                          alt=""
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-48"
                         />
-                      ) : (
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-[11px] font-bold">
-                          {entry.displayName.slice(0, 1).toUpperCase()}
-                        </span>
-                      )}
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate font-semibold text-[var(--st-ink)]">
-                            {entry.displayName}
-                            {isMe ? " (You)" : ""}
-                          </p>
-                          <span className="rounded-full border border-[var(--st-border)] bg-black/30 px-1.5 py-0.5 text-[9px] font-medium text-[var(--st-secondary)]">
-                            {rowLeague.label}
-                          </span>
-                          {entry.streakDays > 0 && (
-                            <span className="text-[10px] opacity-70">
-                              {entry.streakDays}d
-                            </span>
-                          )}
-                        </div>
-                        <p className="truncate text-[11px] opacity-75">
-                          Last: {entry.lastSubject} · {entry.lastMode} ({entry.lastSessionMinutes}m)
-                        </p>
-                      </div>
-                    </div>
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0"
+                          style={{
+                            background:
+                              "linear-gradient(90deg, var(--st-surface-paper) 0%, var(--st-surface) 52%, var(--st-surface-paper) 100%)",
+                          }}
+                        />
+                      </>
+                    )}
 
-                    <div className="text-right">
-                      <p className="studio-digit font-bold text-[var(--st-ink)]">
-                        {formatFocusMinutes(minsShown)}
-                      </p>
-                      <p className="text-[10px] opacity-65">
-                        {sessShown} {sessShown === 1 ? "session" : "sessions"}
-                      </p>
+                    <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          className={`studio-digit w-6 text-center text-sm font-bold ${
+                            idx === 0
+                              ? "text-[var(--st-accent)]"
+                              : idx === 1
+                              ? "opacity-90"
+                              : idx === 2
+                              ? "text-[var(--st-secondary)]"
+                              : "opacity-70"
+                          }`}
+                        >
+                          #{idx + 1}
+                        </span>
+
+                        <FramedSpiritAvatar
+                          photoUrl={safeAvatar}
+                          fallbackSpiritId={spiritId}
+                          frameId={frameId}
+                          displayName={entry.displayName}
+                          size={44}
+                        />
+
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate font-bold text-[var(--st-ink)]">
+                              {entry.displayName}
+                              {isMe ? " (You)" : ""}
+                            </p>
+                            <span className="rounded-full border border-[var(--st-border)] bg-[var(--st-chip-bg)] px-1.5 py-0.5 text-[9px] font-medium text-[var(--st-secondary)]">
+                              {rowLeague.label}
+                            </span>
+                            <span className="rounded-full border border-[var(--st-accent)]/35 bg-[var(--st-accent)]/15 px-1.5 py-0.5 text-[9px] font-semibold text-[var(--st-accent)]">
+                              Lv.{spiritLevel}
+                            </span>
+                            {entry.streakDays > 0 && (
+                              <span className="text-[10px] opacity-75">
+                                {entry.streakDays}d focus
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate text-[11px] opacity-75">
+                            Last: {entry.lastSubject} · {entry.lastMode} ({entry.lastSessionMinutes}m)
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5 text-right">
+                        <div className="hidden sm:block">
+                          <WatercolorChibiSprite
+                            spiritId={spiritId}
+                            vitality={(entry.hydrationStreakDays ?? 0) > 0 ? "blooming" : "hydrated"}
+                            size={34}
+                          />
+                        </div>
+                        <div>
+                          <p className="studio-digit font-bold text-[var(--st-ink)]">
+                            {formatFocusMinutes(minsShown)}
+                          </p>
+                          <p className="text-[10px] opacity-75">
+                            {sessShown} {sessShown === 1 ? "session" : "sessions"}
+                          </p>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 );

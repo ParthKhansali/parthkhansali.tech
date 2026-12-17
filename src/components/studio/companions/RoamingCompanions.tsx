@@ -32,7 +32,12 @@ import {
   type StudioWorldEventType,
   type WorldPropId,
 } from "@/lib/studio/companionSimEngine";
-import type { CompanionId, CompanionState } from "@/types/studio";
+import type {
+  CompanionId,
+  CompanionState,
+  HydrationShiftEvent,
+  HydrationVitality,
+} from "@/types/studio";
 
 interface RoamingCompanionsProps {
   activeCompanions: CompanionId[];
@@ -44,6 +49,10 @@ interface RoamingCompanionsProps {
   dialogueOpacity?: number;
   tossSignal: number;
   easterEggSignal?: number;
+  hydrationSignal?: number;
+  hydrationShift?: HydrationShiftEvent | null;
+  hydrationVitality?: HydrationVitality;
+  hydrationEvolutionStage?: 1 | 2 | 3;
   dropPropRequest?: { id: number; prop: WorldPropId } | null;
   onNudgeWidget?: (widgetId: string, dxPct: number, dyPct: number) => void;
   onUnlockEasterEgg?: (title: string, message: string) => void;
@@ -894,6 +903,10 @@ export function RoamingCompanions({
   onNudgeWidget,
   onUnlockEasterEgg,
   onEcosystemUpdate,
+  hydrationSignal = 0,
+  hydrationShift = null,
+  hydrationVitality = "hydrated",
+  hydrationEvolutionStage = 1,
   disabled = false,
 }: RoamingCompanionsProps) {
   const uniquePets = useMemo(
@@ -947,8 +960,16 @@ export function RoamingCompanions({
   const latestTossSignalRef = useRef(tossSignal);
   const lastEggSignalRef = useRef(easterEggSignal);
   const latestEggSignalRef = useRef(easterEggSignal);
+  const lastHydrationSignalRef = useRef(hydrationSignal);
+  const latestHydrationSignalRef = useRef(hydrationSignal);
+  const lastHydrationShiftIdRef = useRef<number>(hydrationShift?.id ?? 0);
+  const latestHydrationShiftRef = useRef<HydrationShiftEvent | null>(hydrationShift);
   const lastDropPropIdRef = useRef<number>(0);
   const latestDropPropRef = useRef(dropPropRequest);
+
+  useEffect(() => {
+    latestHydrationShiftRef.current = hydrationShift;
+  }, [hydrationShift]);
 
   useEffect(() => {
     latestTossSignalRef.current = tossSignal;
@@ -957,6 +978,10 @@ export function RoamingCompanions({
   useEffect(() => {
     latestEggSignalRef.current = easterEggSignal;
   }, [easterEggSignal]);
+
+  useEffect(() => {
+    latestHydrationSignalRef.current = hydrationSignal;
+  }, [hydrationSignal]);
 
   useEffect(() => {
     latestDropPropRef.current = dropPropRequest;
@@ -1305,9 +1330,17 @@ export function RoamingCompanions({
       pet.emoteUntil = now + 1600;
     }
 
-    pet.pose = isDoubleClick ? "dance" : "swipe";
+    pet.pose = isDoubleClick
+      ? id === "totoro" || id === "miku"
+        ? "jump"
+        : "dance"
+      : id === "totoro"
+      ? (["swipe", "climb", "wallgrab", "dance"] as PetSpritePose[])[pet.petClicks % 4]!
+      : id === "miku"
+      ? (["dance", "think", "swipe", "jump"] as PetSpritePose[])[pet.petClicks % 4]!
+      : "swipe";
     pet.onekoKey = isDoubleClick ? "alert" : "scratchSelf";
-    pet.waitUntil = now + (isDoubleClick ? 1900 : 1200);
+    pet.waitUntil = now + (isDoubleClick ? 2100 : 1600);
     pet.mode = "wait";
 
     setSnapshots((prev) => ({
@@ -1638,7 +1671,7 @@ export function RoamingCompanions({
       const hasLiveEvent = Boolean(currentEvent && now < currentEvent.endsAt);
 
       const picked: SimGoalType =
-        firstBoot && (pet.id === "panda" || pet.id === "totoro")
+        firstBoot && pet.id === "panda"
           ? "long_sleep_dwell"
           : selectBestUtilityGoal({
               id: pet.id,
@@ -2065,6 +2098,52 @@ export function RoamingCompanions({
           pet.emoteUntil = now + 2600;
           pet.mode = "chase_treat";
         });
+      }
+
+      if (latestHydrationSignalRef.current !== lastHydrationSignalRef.current) {
+        lastHydrationSignalRef.current = latestHydrationSignalRef.current;
+        const drinks = ["💧✨", "🥤💚", "🚰🌿", "😌💧"];
+        let idx = 0;
+        physicsRef.current.forEach((pet) => {
+          pet.emote = "💧";
+          pet.emoteUntil = now + 2400;
+          if (!pet.quip && idx < 2) {
+            const place = chooseOppositeBubblePlacement(pet, undefined, vw);
+            pet.quip = drinks[idx % drinks.length]!;
+            pet.bubbleSide = place.side;
+            pet.bubbleIsText = false;
+            pet.bubbleLiftPx = place.liftPx;
+            pet.quipUntil = now + 2400;
+          }
+          idx += 1;
+        });
+        const lead = uniquePets[0] ?? "cat";
+        pushStory(lead, "Logged a refreshing water sip at the desk.");
+      }
+
+      const activeShift = latestHydrationShiftRef.current;
+      if (
+        activeShift &&
+        activeShift.id !== lastHydrationShiftIdRef.current &&
+        activeShift.direction === "down"
+      ) {
+        lastHydrationShiftIdRef.current = activeShift.id;
+        let idx = 0;
+        physicsRef.current.forEach((pet) => {
+          pet.emote = "💧";
+          pet.emoteUntil = now + 2400;
+          if (!pet.quip && idx < 2) {
+            const place = chooseOppositeBubblePlacement(pet, undefined, vw);
+            pet.quip = idx === 0 ? "🥀💧" : "🫧😟";
+            pet.bubbleSide = place.side;
+            pet.bubbleIsText = false;
+            pet.bubbleLiftPx = place.liftPx;
+            pet.quipUntil = now + 2400;
+          }
+          idx += 1;
+        });
+        const lead = uniquePets[0] ?? "cat";
+        pushStory(lead, "Water level decreased; companions look thirsty.");
       }
 
       if (treatsRef.current.some((t) => now > t.expiresAt)) {
@@ -2708,10 +2787,15 @@ export function RoamingCompanions({
                   g.stepTimerUntil = now + randomBetween(prof.dwellMinMs, prof.dwellMaxMs);
                   pet.facing = pet.x > vw * 0.5 ? "left" : "right";
                   pet.stationProp = prof.homeZone.stationProp ?? "open_book";
-                  pet.pose = "sit";
+                  pet.pose = pet.id === "totoro" ? "swipe" : "sit";
                   pet.onekoKey = "idle";
                   showSoloExpression(pet, "reading", now, vw, true);
-                  pushStory(pet.id, `${prof.name} opened a book in its quiet reading corner.`);
+                  pushStory(
+                    pet.id,
+                    pet.id === "totoro"
+                      ? `${prof.name} gathered leaves & mini spirits beside its plant.`
+                      : `${prof.name} opened a book in its quiet reading corner.`
+                  );
                 } else if (g.type === "perch_widget_roof") {
                   g.stepTimerUntil = now + randomBetween(prof.dwellMinMs, prof.dwellMaxMs);
                   pet.pose = "sit";
@@ -2802,14 +2886,20 @@ export function RoamingCompanions({
                   pet.goal = null;
                 } else if (g.type === "meander_patrol") {
                   pet.needs.curiosity = Math.max(0, pet.needs.curiosity - 28);
-                  pet.mode = "wait";
-                  pet.waitUntil = now + randomBetween(2400, 4200);
-                  pet.pose = "sit";
-                  pet.onekoKey = "idle";
-                  pet.goal = null;
+                  if (pet.id === "totoro" || pet.id === "miku") {
+                    g.stepTimerUntil = now + randomBetween(3800, 5600);
+                    pet.pose = pet.id === "totoro" ? "swipe" : "dance";
+                    pet.onekoKey = "scratchSelf";
+                  } else {
+                    pet.mode = "wait";
+                    pet.waitUntil = now + randomBetween(2400, 4200);
+                    pet.pose = "sit";
+                    pet.onekoKey = "idle";
+                    pet.goal = null;
+                  }
                 } else if (g.type === "groom_self") {
-                  g.stepTimerUntil = now + randomBetween(4200, 6800);
-                  pet.pose = "swipe";
+                  g.stepTimerUntil = now + randomBetween(5200, 7800);
+                  pet.pose = pet.id === "totoro" ? "wallgrab" : pet.id === "miku" ? "think" : "swipe";
                   pet.onekoKey = "scratchSelf";
                 } else {
                   // long_sleep_dwell -> settle onto plush pillow with multi-stage resting poses!
@@ -2865,22 +2955,33 @@ export function RoamingCompanions({
                   pet.pose = "idle";
                   pet.onekoKey = "idle";
                 } else if (ev.type === "bonfire_gathering") {
-                  const bonfirePoses: PetSpritePose[] = ["sit", "swipe", "sleep", "dance"];
-                  pet.pose = bonfirePoses[Math.floor(elapsed / 1450) % bonfirePoses.length]!;
+                  const bonfirePoses: PetSpritePose[] =
+                    pet.id === "totoro"
+                      ? ["sit", "wallgrab", "swipe", "climb", "sleep", "dance"]
+                      : pet.id === "miku"
+                      ? ["sit", "think", "dance", "swipe", "sleep"]
+                      : ["sit", "swipe", "sleep", "dance"];
+                  pet.pose = bonfirePoses[Math.floor(elapsed / 1300) % bonfirePoses.length]!;
                   pet.onekoKey = onekoKeyForPose(pet.pose);
                 } else if (ev.type === "pillow_slumber") {
                   pet.pose = elapsed < 1000 ? "sit" : elapsed < 2200 ? "swipe" : "sleep";
                   pet.onekoKey = onekoKeyForPose(pet.pose);
                 } else if (ev.type === "music_dance_party") {
                   const hasJump = pet.id === "miku" || pet.id === "shimeji" || pet.id === "totoro";
-                  const dancePoses: PetSpritePose[] = hasJump
-                    ? ["dance", "swipe", "jump", "dance"]
-                    : ["dance", "swipe", "sit", "dance"];
-                  pet.pose = dancePoses[Math.floor(elapsed / 1700) % dancePoses.length]!;
+                  const dancePoses: PetSpritePose[] =
+                    pet.id === "totoro"
+                      ? ["swipe", "climb", "jump", "land", "wallgrab", "dance"]
+                      : hasJump
+                      ? ["dance", "swipe", "jump", "land", "think"]
+                      : ["dance", "swipe", "sit", "dance"];
+                  pet.pose = dancePoses[Math.floor(elapsed / 1350) % dancePoses.length]!;
                   pet.onekoKey = onekoKeyForPose(pet.pose);
                 } else {
-                  const picnicPoses: PetSpritePose[] = ["swipe", "sit", "dance", "swipe"];
-                  pet.pose = picnicPoses[Math.floor(elapsed / 1500) % picnicPoses.length]!;
+                  const picnicPoses: PetSpritePose[] =
+                    pet.id === "totoro"
+                      ? ["swipe", "wallgrab", "jump", "climb", "sit"]
+                      : ["swipe", "sit", "dance", "think", "swipe"];
+                  pet.pose = picnicPoses[Math.floor(elapsed / 1350) % picnicPoses.length]!;
                   pet.onekoKey = onekoKeyForPose(pet.pose);
                 }
               } else if (g.type === "work_at_office") {
@@ -2894,9 +2995,14 @@ export function RoamingCompanions({
                   pet.goal = null;
                 }
               } else if (g.type === "read_book_study") {
-                const tick = Math.floor(elapsed / 2100);
-                pet.stationProp = "open_book";
-                const studyPoses: PetSpritePose[] = ["sit", "think", "swipe", "idle"];
+                const tick = Math.floor(elapsed / 1350);
+                pet.stationProp = SPECIES_PROFILES[pet.id].homeZone.stationProp ?? "open_book";
+                const studyPoses: PetSpritePose[] =
+                  pet.id === "totoro"
+                    ? ["swipe", "wallgrab", "climb", "jump", "land", "idle"]
+                    : pet.id === "miku"
+                    ? ["sit", "think", "swipe", "dance", "jump", "idle"]
+                    : ["sit", "think", "swipe", "idle"];
                 pet.pose = studyPoses[tick % studyPoses.length]!;
                 pet.onekoKey = onekoKeyForPose(pet.pose);
                 if (now >= g.stepTimerUntil) {
@@ -2911,7 +3017,15 @@ export function RoamingCompanions({
                   pet.goal = null;
                 } else {
                   pet.y = Math.max(TOP_SAFE_Y, box.top - PET_SIZE + 2);
-                  if (elapsed < 2200) {
+                  if (pet.id === "totoro") {
+                    const roofPoses: PetSpritePose[] = ["land", "wallgrab", "swipe", "climb", "jump", "sleep"];
+                    pet.pose = roofPoses[Math.floor(elapsed / 1400) % roofPoses.length]!;
+                    pet.underProp = pet.pose === "sleep" ? prof.homeZone.sleepPillow : null;
+                  } else if (pet.id === "miku") {
+                    const mikuRoof: PetSpritePose[] = ["sit", "dangle", "think", "dance", "swipe", "sleep"];
+                    pet.pose = mikuRoof[Math.floor(elapsed / 1400) % mikuRoof.length]!;
+                    pet.underProp = pet.pose === "sleep" ? prof.homeZone.sleepPillow : null;
+                  } else if (elapsed < 2200) {
                     pet.pose = "sit";
                     pet.underProp = null;
                   } else if (elapsed < 4800) {
@@ -2926,8 +3040,16 @@ export function RoamingCompanions({
                   }
                   pet.onekoKey = onekoKeyForPose(pet.pose);
                 }
-              } else if (g.type === "groom_self") {
-                pet.pose = Math.floor(elapsed / 1600) % 2 === 0 ? "swipe" : "sit";
+              } else if (g.type === "groom_self" || g.type === "meander_patrol") {
+                if (pet.id === "totoro") {
+                  const totoroSeq: PetSpritePose[] = ["swipe", "wallgrab", "climb", "jump", "land", "idle"];
+                  pet.pose = totoroSeq[Math.floor(elapsed / 1150) % totoroSeq.length]!;
+                } else if (pet.id === "miku") {
+                  const mikuSeq: PetSpritePose[] = ["think", "swipe", "dance", "jump", "land", "sit"];
+                  pet.pose = mikuSeq[Math.floor(elapsed / 1200) % mikuSeq.length]!;
+                } else {
+                  pet.pose = Math.floor(elapsed / 1600) % 2 === 0 ? "swipe" : "sit";
+                }
                 pet.onekoKey = onekoKeyForPose(pet.pose);
                 if (now >= g.stepTimerUntil) {
                   clearTransientProps(pet);
@@ -2937,9 +3059,25 @@ export function RoamingCompanions({
                 }
               } else if (g.type === "long_sleep_dwell") {
                 if (pet.underProp) {
-                  pet.pose = elapsed < 950 ? "sit" : elapsed < 2000 ? "swipe" : "sleep";
+                  pet.pose =
+                    pet.id === "totoro" && elapsed < 2600
+                      ? elapsed < 1200
+                        ? "wallgrab"
+                        : "swipe"
+                      : elapsed < 950
+                      ? "sit"
+                      : elapsed < 2000
+                      ? "swipe"
+                      : "sleep";
                 } else {
-                  pet.pose = Math.floor(elapsed / 1500) % 2 === 0 ? "swipe" : "sit";
+                  pet.pose =
+                    pet.id === "totoro"
+                      ? (["swipe", "climb", "wallgrab", "sleep"] as PetSpritePose[])[
+                          Math.floor(elapsed / 1350) % 4
+                        ]!
+                      : Math.floor(elapsed / 1500) % 2 === 0
+                      ? "swipe"
+                      : "sit";
                 }
                 pet.onekoKey = onekoKeyForPose(pet.pose);
                 if (now >= g.stepTimerUntil) {
@@ -3234,7 +3372,7 @@ export function RoamingCompanions({
 
   return (
     <div
-      className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+      className="pointer-events-none absolute inset-0 z-[12] overflow-hidden"
       aria-label="Interactive animated study companions ecosystem"
     >
       {/* Subtle optional home anchors placed in 2D territories */}
@@ -3532,6 +3670,10 @@ export function RoamingCompanions({
                 facing={facing}
                 spritePose={pose}
                 onekoKey={onekoKey}
+                hydrationVitality={
+                  hydrationShift?.direction === "down" ? "dehydrated" : hydrationVitality
+                }
+                evolutionStage={hydrationEvolutionStage}
               />
             </div>
           </button>

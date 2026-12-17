@@ -41,7 +41,7 @@ rules_version = '2';
 //   - sessionId: string (required, matches ^[A-Za-z0-9_-]{8,64}$) - Client-generated idempotent session identifier
 //   - shardId: string (required, enum ['shard_0', 'shard_1', 'shard_2', 'shard_3']) - Metrics shard credited in same batch
 //   - startedAtMs: int (required, < endedAtMs) - Session start time in epoch milliseconds
-//   - endedAtMs: int (required, > startedAtMs, within [request.time - 7d, request.time + 2m]) - Session end time in epoch milliseconds
+//   - endedAtMs: int (required, > startedAtMs, within [request.time - 30d, request.time + 2m]) - Session end time in epoch milliseconds
 //   - durationSeconds: int (required, 60..86400, consistent with endedAtMs - startedAtMs) - Elapsed focus duration in seconds
 //   - creditedMinutes: int (required, 1..1440, rounded from durationSeconds within +/- 30s) - Credited focus minutes
 //   - mode: string (required, enum ['marathon', 'pomodoro', 'flowtime', 'stopwatch']) - Timer mode used
@@ -78,20 +78,27 @@ rules_version = '2';
 //   - uid: string (required, immutable, equals request.auth.uid) - Owner Firebase Auth UID
 //   - displayName: string (required, length 1..40, no URLs, anti-impersonation, matches token.name when present) - Leaderboard display name
 //   - avatar: string | null (optional, if non-null must match ^https://[a-z0-9-]+\\.googleusercontent\\.com/.* and length <= 512) - Google profile avatar URL
-//   - totalMinutes: int (required, 0..10000000; == lastSessionMinutes on create; == prev + lastSessionMinutes on update) - Total focus minutes
-//   - sessionsCount: int (required, 0..1000000; == 1 on create; == prev + 1 on update) - Total sessions
-//   - weeklyMinutes: int (required, 0..10000000; same-week prev + lastSessionMinutes, new-week == lastSessionMinutes) - Weekly cohort focus minutes
-//   - weeklySessions: int (required, 0..1000000; same-week prev + 1, new-week == 1) - Weekly cohort session count
-//   - weekKey: string (required, matches ^[0-9]{4}-W[0-9]{2}$) - ISO week cohort identifier (e.g. 2026-W50)
-//   - dailyDateKey: string (required, matches ^[0-9]{4}-[0-9]{2}-[0-9]{2}$) - Daily cap cohort date key
-//   - dailyMinutes: int (required, 1..1440; same-day prev + lastSessionMinutes <= 1440, new-day == lastSessionMinutes) - Daily focus minutes
-//   - dailySessions: int (required, 1..48; same-day prev + 1 <= 48, new-day == 1) - Daily session count
-//   - streakDays: int (required, 0..3650) - Current consecutive study day streak
-//   - lastSessionDocId: string (required, length 9..256, no '/') - Newly created studio_sessions doc ID bound in same batch
-//   - lastSessionMinutes: int (required, 1..1440; matches bound session creditedMinutes) - Most recent session duration in minutes
-//   - lastSubject: string (required, length 1..64, no URLs) - Most recent study subject label
-//   - lastMode: string (required, enum ['marathon', 'pomodoro', 'flowtime', 'stopwatch']) - Timer mode used
-//   - updatedAt: timestamp (required, equals request.time; >= prev + 10s on update) - Server-assigned update timestamp
+//   - totalMinutes: int (required, 0..10000000; == lastSessionMinutes on create; == prev + lastSessionMinutes on session update; unchanged on cosmetic update) - Total focus minutes
+//   - sessionsCount: int (required, 0..1000000; == 1 on create; == prev + 1 on session update; unchanged on cosmetic update) - Total sessions
+//   - weeklyMinutes: int (required, 0..10000000; same-week prev + lastSessionMinutes, new-week == lastSessionMinutes on session update; unchanged on cosmetic update) - Weekly cohort focus minutes
+//   - weeklySessions: int (required, 0..1000000; same-week prev + 1, new-week == 1 on session update; unchanged on cosmetic update) - Weekly cohort session count
+//   - weekKey: string (required, matches ^[0-9]{4}-W[0-9]{2}$; unchanged on cosmetic update) - ISO week cohort identifier (e.g. 2026-W50)
+//   - dailyDateKey: string (required, matches ^[0-9]{4}-[0-9]{2}-[0-9]{2}$; unchanged on cosmetic update) - Daily cap cohort date key
+//   - dailyMinutes: int (required, 1..1440; same-day prev + lastSessionMinutes <= 1440, new-day == lastSessionMinutes on session update; unchanged on cosmetic update) - Daily focus minutes
+//   - dailySessions: int (required, 1..48; same-day prev + 1 <= 48, new-day == 1 on session update; unchanged on cosmetic update) - Daily session count
+//   - streakDays: int (required, 0..3650; unchanged on cosmetic update) - Current consecutive study day streak
+//   - lastSessionDocId: string (required, length 9..256, no '/'; newly created studio_sessions doc ID bound in same batch on create/session update; unchanged on cosmetic update) - Bound verified session doc ID
+//   - lastSessionMinutes: int (required, 1..1440; matches bound session creditedMinutes on create/session update; unchanged on cosmetic update) - Most recent session duration in minutes
+//   - lastSubject: string (required, length 1..64, no URLs; unchanged on cosmetic update) - Most recent study subject label
+//   - lastMode: string (required, enum ['marathon', 'pomodoro', 'flowtime', 'stopwatch']; unchanged on cosmetic update) - Timer mode used
+//   - activeSpiritId: string (optional, enum ['oak-dryad', 'shark-cat', 'star-bunny', 'bonsai-frog', 'ember-dragon', 'grove-serpent', 'mist-kirin', 'ocean-whale']) - Active Plomodoro Spirit Sanctuary companion ID
+//   - avatarFrameId: string (optional, enum ['none', 'oak-dryad', 'shark-cat', 'star-bunny', 'bonsai-frog', 'ember-dragon', 'grove-serpent', 'mist-kirin', 'ocean-whale']) - Discord-style leaderboard avatar frame ID
+//   - bannerId: string (optional, enum ['none', 'oak-dryad', 'shark-cat', 'star-bunny', 'bonsai-frog', 'ember-dragon', 'grove-serpent', 'mist-kirin', 'ocean-whale']) - Discord-style leaderboard profile banner ID
+//   - profileEffectId: string (optional, enum ['none', 'oak-dryad', 'shark-cat', 'star-bunny', 'bonsai-frog', 'ember-dragon', 'grove-serpent', 'mist-kirin', 'ocean-whale']) - Discord-style leaderboard profile effect ID
+//   - spiritLevel: int (optional, 1..99) - Sanctuary water spirit level badge
+//   - unlockedSpiritCount: int (optional, 1..8) - Number of unlocked Sanctuary water spirits
+//   - hydrationStreakDays: int (optional, 0..3650) - Consecutive hydration goal streak days
+//   - updatedAt: timestamp (required, equals request.time; >= prev + 10s on both session and cosmetic updates) - Server-assigned update timestamp
 //
 // ===============================================================
 
@@ -102,7 +109,8 @@ rules_version = '2';
  * scraping, oversized sketch payloads, spam bursts via 1:1 mutually bound
  * lounge_rate_limits/{uid} <-> lounge_messages/{messageId} batches,
  * arbitrary metric inflation via studio_registrations + studio_sessions
- * event-bound shards, and replay/overflow cheats on studio_leaderboard.
+ * event-bound shards, and replay/overflow/cosmetic-stat-tampering cheats
+ * on studio_leaderboard.
  *
  * Deploy with:  firebase deploy --only firestore:rules
  */
@@ -380,7 +388,7 @@ service cloud.firestore {
         data.endedAtMs - data.startedAtMs >= data.durationSeconds * 950 &&
         data.endedAtMs - data.startedAtMs <= data.durationSeconds * 1050 + 10000 &&
         data.endedAtMs <= request.time.toMillis() + 120000 &&
-        data.endedAtMs >= request.time.toMillis() - 7 * 86400000 &&
+        data.endedAtMs >= request.time.toMillis() - 30 * 86400000 &&
         data.creditedMinutes is int &&
         data.creditedMinutes >= 1 &&
         data.creditedMinutes <= 1440 &&
@@ -563,8 +571,29 @@ service cloud.firestore {
         );
     }
 
-    // Domain validator for studio_leaderboard/{userId} creates and updates.
-    function isValidStudioLeaderboardEntry(data, userId) {
+    // Allowed Plomodoro Spirit Sanctuary water spirit IDs.
+    function isValidWaterSpiritId(value) {
+      return value is string &&
+        value in [
+          'oak-dryad',
+          'shark-cat',
+          'star-bunny',
+          'bonsai-frog',
+          'ember-dragon',
+          'grove-serpent',
+          'mist-kirin',
+          'ocean-whale'
+        ];
+    }
+
+    // Allowed Discord-style leaderboard card cosmetic IDs ('none' or a sanctuary spirit theme).
+    function isValidLeaderboardCosmeticId(value) {
+      return value is string &&
+        (value == 'none' || isValidWaterSpiritId(value));
+    }
+
+    // Base schema, type, enum, range, avatar, and displayName validator for studio_leaderboard/{userId}.
+    function isValidStudioLeaderboardBase(data, userId) {
       return hasRequiredFields(data, [
           'uid',
           'displayName',
@@ -600,7 +629,14 @@ service cloud.firestore {
           'lastSessionMinutes',
           'lastSubject',
           'lastMode',
-          'updatedAt'
+          'updatedAt',
+          'activeSpiritId',
+          'avatarFrameId',
+          'bannerId',
+          'profileEffectId',
+          'spiritLevel',
+          'unlockedSpiritCount',
+          'hydrationStreakDays'
         ]) &&
         data.uid is string &&
         data.uid == request.auth.uid &&
@@ -640,8 +676,20 @@ service cloud.firestore {
         hasNoUrl(data.lastSubject) &&
         data.lastMode is string &&
         data.lastMode in ['marathon', 'pomodoro', 'flowtime', 'stopwatch'] &&
+        (!('activeSpiritId' in data) || isValidWaterSpiritId(data.activeSpiritId)) &&
+        (!('avatarFrameId' in data) || isValidLeaderboardCosmeticId(data.avatarFrameId)) &&
+        (!('bannerId' in data) || isValidLeaderboardCosmeticId(data.bannerId)) &&
+        (!('profileEffectId' in data) || isValidLeaderboardCosmeticId(data.profileEffectId)) &&
+        (!('spiritLevel' in data) || (data.spiritLevel is int && data.spiritLevel >= 1 && data.spiritLevel <= 99)) &&
+        (!('unlockedSpiritCount' in data) || (data.unlockedSpiritCount is int && data.unlockedSpiritCount >= 1 && data.unlockedSpiritCount <= 8)) &&
+        (!('hydrationStreakDays' in data) || (data.hydrationStreakDays is int && data.hydrationStreakDays >= 0 && data.hydrationStreakDays <= 3650)) &&
         data.updatedAt is timestamp &&
-        data.updatedAt == request.time &&
+        data.updatedAt == request.time;
+    }
+
+    // Domain validator for session-bound studio_leaderboard/{userId} creates and updates.
+    function isValidStudioLeaderboardEntry(data, userId) {
+      return isValidStudioLeaderboardBase(data, userId) &&
         hasValidLeaderboardSessionBinding(data.lastSessionDocId, userId, data.lastSessionMinutes);
     }
 
@@ -700,6 +748,26 @@ service cloud.firestore {
             newData.dailySessions == 1
           )
         );
+    }
+
+    // Check 10s cooldown and strict immutability of all session-verified fields for pure cosmetic card updates.
+    function isValidStudioLeaderboardCosmeticUpdate(newData, oldData) {
+      return oldData.updatedAt is timestamp &&
+        request.time >= oldData.updatedAt + duration.value(10, 's') &&
+        'uid' in oldData && newData.uid == oldData.uid &&
+        'totalMinutes' in oldData && newData.totalMinutes == oldData.totalMinutes &&
+        'sessionsCount' in oldData && newData.sessionsCount == oldData.sessionsCount &&
+        'weeklyMinutes' in oldData && newData.weeklyMinutes == oldData.weeklyMinutes &&
+        'weeklySessions' in oldData && newData.weeklySessions == oldData.weeklySessions &&
+        'weekKey' in oldData && newData.weekKey == oldData.weekKey &&
+        'dailyDateKey' in oldData && newData.dailyDateKey == oldData.dailyDateKey &&
+        'dailyMinutes' in oldData && newData.dailyMinutes == oldData.dailyMinutes &&
+        'dailySessions' in oldData && newData.dailySessions == oldData.dailySessions &&
+        'streakDays' in oldData && newData.streakDays == oldData.streakDays &&
+        'lastSessionDocId' in oldData && newData.lastSessionDocId == oldData.lastSessionDocId &&
+        'lastSessionMinutes' in oldData && newData.lastSessionMinutes == oldData.lastSessionMinutes &&
+        'lastSubject' in oldData && newData.lastSubject == oldData.lastSubject &&
+        'lastMode' in oldData && newData.lastMode == oldData.lastMode;
     }
 
     // ===============================================================
@@ -822,8 +890,18 @@ service cloud.firestore {
 
       allow update: if isOwner(userId) &&
         uidNotModified() &&
-        isValidStudioLeaderboardEntry(request.resource.data, userId) &&
-        isValidStudioLeaderboardUpdate(request.resource.data, resource.data);
+        isValidStudioLeaderboardBase(request.resource.data, userId) &&
+        (
+          (
+            hasValidLeaderboardSessionBinding(
+              request.resource.data.lastSessionDocId,
+              userId,
+              request.resource.data.lastSessionMinutes
+            ) &&
+            isValidStudioLeaderboardUpdate(request.resource.data, resource.data)
+          ) ||
+          isValidStudioLeaderboardCosmeticUpdate(request.resource.data, resource.data)
+        );
 
       allow delete: if isOwner(userId);
     }

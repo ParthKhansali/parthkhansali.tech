@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   completeGoogleRedirect,
+  isStudioAdminEmail,
   loadUserSession,
   loginWithGoogle,
   logoutUser,
@@ -16,11 +17,14 @@ import {
   deleteAccountAndCloudData,
   ensureRegisteredLearnerMetric,
   fetchCloudStudioProfile,
+  findLatestPostableStudyLog,
   getQuotaPauseRemainingMinutes,
   recordVerifiedStudioSession,
   removeLeaderboardEntry,
   saveCloudStudioProfile,
   trackStudioEvent,
+  updateLeaderboardProfileCosmetics,
+  type LeaderboardCosmeticPayload,
 } from "@/lib/studio/cloudSync";
 import {
   clearStoredCustomFont,
@@ -52,6 +56,19 @@ import {
   type RecoveredPauseNotice,
 } from "@/lib/studio/timerHeartbeat";
 import {
+  applyHydrationDelta,
+  clampHydrationGoalMl,
+  clampVesselSizeMl,
+  computeHydrationMetrics,
+  DEFAULT_HYDRATION_STATE,
+  formatWaterVolume,
+  getWaterSpiritSpec,
+  type HydrationMetrics,
+  isWaterSpiritId,
+  reconcileHydrationGoalProgress,
+  setTodayHydrationTargetMl,
+} from "@/lib/studio/hydration";
+import {
   calculateEarnedBreakSeconds,
   formatDurationClock,
   getLocalDateKey,
@@ -78,8 +95,13 @@ import type {
   BatterySettings,
   ClockConfig,
   CompanionId,
+  CosmeticThemeId,
   CustomFontMeta,
   FontChoiceId,
+  HydrationLogEntry,
+  HydrationShiftEvent,
+  HydrationState,
+  WaterSpiritId,
   MediaAssetMeta,
   SciencePlanState,
   SizePreset,
@@ -102,6 +124,7 @@ export interface ToastBanner {
   title: string;
   message: string;
   kind: "info" | "celebrate" | "warning";
+  spiritId?: WaterSpiritId;
 }
 
 export interface ComputedTimerMetrics {
@@ -177,6 +200,22 @@ export function useStudioStore() {
   const [filmMode, setFilmMode] = useState(false);
   const [liveAnnouncement, setLiveAnnouncement] = useState("");
   const [toasts, setToasts] = useState<ToastBanner[]>([]);
+  const [hydrationReminder, setHydrationReminder] = useState<{
+    visible: boolean;
+    reason: "break-window" | "focus-cap";
+    focusMinutesSinceSip: number;
+  } | null>(null);
+  const [hydrationCelebrationSignal, setHydrationCelebrationSignal] = useState(0);
+  const [hydrationShift, setHydrationShift] = useState<HydrationShiftEvent | null>(null);
+  const hydrationShiftCounterRef = useRef(0);
+
+  useEffect(() => {
+    if (!hydrationShift) return;
+    const id = window.setTimeout(() => {
+      setHydrationShift((curr) => (curr?.id === hydrationShift.id ? null : curr));
+    }, 2600);
+    return () => window.clearTimeout(id);
+  }, [hydrationShift]);
   const [recoveredPauseNotice, setRecoveredPauseNotice] =
     useState<RecoveredPauseNotice | null>(null);
   const [showRecallModal, setShowRecallModal] = useState(false);
@@ -216,8 +255,12 @@ export function useStudioStore() {
   const cloudRevisionRef = useRef<number | null>(null);
   const authEpochRef = useRef<number>(0);
   const syncTimerRef = useRef<number | null>(null);
+  const cosmeticSyncTimerRef = useRef<number | null>(null);
+  const lastCloudCosmeticWriteMsRef = useRef<number>(0);
   const lastTickAliveMsRef = useRef<number>(0);
   const lastHbWriteMsRef = useRef<number>(0);
+  const lastHydrationTickMsRef = useRef<number>(0);
+  const hydrationFocusSecRef = useRef<number>(0);
 
   useEffect(() => {
     stateRef.current = state;
@@ -251,9 +294,14 @@ export function useStudioStore() {
       : null;
 
   const pushToast = useCallback(
-    (title: string, message: string, kind: ToastBanner["kind"] = "info") => {
+    (
+      title: string,
+      message: string,
+      kind: ToastBanner["kind"] = "info",
+      spiritId?: WaterSpiritId
+    ) => {
       const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-      setToasts((prev) => [...prev.slice(-2), { id, title, message, kind }]);
+      setToasts((prev) => [...prev.slice(-2), { id, title, message, kind, spiritId }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
       }, 6500);
@@ -272,6 +320,10 @@ export function useStudioStore() {
     if (syncTimerRef.current) {
       window.clearTimeout(syncTimerRef.current);
       syncTimerRef.current = null;
+    }
+    if (cosmeticSyncTimerRef.current) {
+      window.clearTimeout(cosmeticSyncTimerRef.current);
+      cosmeticSyncTimerRef.current = null;
     }
   }, []);
 
@@ -895,6 +947,10 @@ export function useStudioStore() {
   useEffect(() => {
     const urls = objectUrlsRef.current;
     return () => {
+      if (cosmeticSyncTimerRef.current) {
+        window.clearTimeout(cosmeticSyncTimerRef.current);
+        cosmeticSyncTimerRef.current = null;
+      }
       if (urls.bg) URL.revokeObjectURL(urls.bg);
       if (urls.companion) URL.revokeObjectURL(urls.companion);
       if (urls.audio) URL.revokeObjectURL(urls.audio);
@@ -983,6 +1039,20 @@ export function useStudioStore() {
       const activeUser = userRef.current;
       if (activeUser?.uid) {
         void flushCloudSync(nextState);
+        const hydMetrics = computeHydrationMetrics(
+          nextState.hydration ?? DEFAULT_HYDRATION_STATE,
+          getLocalDateKey(new Date()),
+          { unlockAll: isStudioAdminEmail(activeUser.email) }
+        );
+        const cosmetics: LeaderboardCosmeticPayload = {
+          activeSpiritId: hydMetrics.activeSpirit.id,
+          avatarFrameId: hydMetrics.avatarFrameId,
+          bannerId: hydMetrics.bannerId,
+          profileEffectId: hydMetrics.profileEffectId,
+          spiritLevel: hydMetrics.spiritLevel,
+          unlockedSpiritCount: hydMetrics.unlockedSpiritIds.length,
+          hydrationStreakDays: hydMetrics.hydrationStreakDays,
+        };
         for (const entry of newEntries) {
           if (entry.durationSeconds < 60) continue;
           void recordVerifiedStudioSession({
@@ -990,6 +1060,7 @@ export function useStudioStore() {
             session: entry,
             shareToLeaderboard: shareToLeaderboardRef.current,
             streakDays: computeFocusStreakDays(nextState.logs, nextState.dailyArchive),
+            cosmetics,
           }).then((res) => {
             if (res.ok && res.leaderboardUpdated) {
               try {
@@ -1087,25 +1158,45 @@ export function useStudioStore() {
     [pushToast]
   );
 
-  const postLatestToLeaderboard = useCallback(async () => {
+  const postLatestToLeaderboard = useCallback(async (): Promise<{
+    ok: boolean;
+    weekKey?: string;
+    error?: string;
+  }> => {
     const activeUser = userRef.current;
-    if (!activeUser?.uid) return false;
-    const eligible = [...stateRef.current.logs]
-      .reverse()
-      .find((l) => l.durationSeconds >= 60);
+    if (!activeUser?.uid) {
+      return { ok: false, error: "Sign in first to post a study block." };
+    }
+    const eligible = findLatestPostableStudyLog(stateRef.current.logs);
     if (!eligible) {
       pushToast("No Session Yet", "Complete at least 1 minute of focus first.", "warning");
-      return false;
+      return { ok: false, error: "Complete at least 1 minute of focus first." };
     }
 
+    const hydMetrics = computeHydrationMetrics(
+      stateRef.current.hydration ?? DEFAULT_HYDRATION_STATE,
+      getLocalDateKey(new Date()),
+      { unlockAll: isStudioAdminEmail(activeUser.email) }
+    );
     const res = await recordVerifiedStudioSession({
       user: activeUser,
       session: eligible,
       shareToLeaderboard: true,
+      allowLeaderboardClaimDoc: true,
       streakDays: computeFocusStreakDays(stateRef.current.logs, stateRef.current.dailyArchive),
+      cosmetics: {
+        activeSpiritId: hydMetrics.activeSpirit.id,
+        avatarFrameId: hydMetrics.avatarFrameId,
+        bannerId: hydMetrics.bannerId,
+        profileEffectId: hydMetrics.profileEffectId,
+        spiritLevel: hydMetrics.spiritLevel,
+        unlockedSpiritCount: hydMetrics.unlockedSpiritIds.length,
+        hydrationStreakDays: hydMetrics.hydrationStreakDays,
+      },
     });
 
     if (res.ok && res.leaderboardUpdated) {
+      lastCloudCosmeticWriteMsRef.current = Date.now();
       const mins = Math.max(1, Math.round(eligible.durationSeconds / 60));
       if (!shareToLeaderboardRef.current) {
         setShareToLeaderboard(true);
@@ -1127,15 +1218,18 @@ export function useStudioStore() {
         window.localStorage.setItem(`pk_studio_last_posted_${activeUser.uid}`, eligible.id);
       } catch {}
       pushToast("Posted to Leaderboard", `Shared ${mins}m (${eligible.subject}).`, "celebrate");
-      return true;
+      return { ok: true, weekKey: res.weekKey };
     }
 
+    const fallbackMsg = res.duplicate
+      ? "Your latest focus session is already posted on the leaderboard."
+      : res.error || "Could not post this session right now.";
     pushToast(
-      res.duplicate ? "Already Recorded" : "Post Blocked",
-      res.error || "Could not post this session right now.",
+      res.duplicate ? "Already Posted" : "Post Blocked",
+      fallbackMsg,
       res.duplicate ? "info" : "warning"
     );
-    return false;
+    return { ok: false, error: fallbackMsg };
   }, [pushToast]);
 
   const deleteAccountData = useCallback(async (): Promise<{
@@ -1210,6 +1304,92 @@ export function useStudioStore() {
         }
       } else {
         lastTickAliveMsRef.current = tickNow;
+      }
+
+      // Accumulate active focus time in a ref and flush to React state once per focus-minute (zero 10Hz storage churn)
+      const anyStudyFocusRunning = entries.some(
+        (item) =>
+          item.runtime.running &&
+          item.runtime.phase === "focus" &&
+          item.countsTowardStudy
+      );
+      if (anyStudyFocusRunning) {
+        const hyd = curr.hydration ?? DEFAULT_HYDRATION_STATE;
+        if (lastHydrationTickMsRef.current === 0) {
+          lastHydrationTickMsRef.current = tickNow;
+          hydrationFocusSecRef.current = hyd.focusSecondsSinceLastSip || 0;
+        }
+        const deltaSec = Math.min(2.5, Math.max(0, (tickNow - lastHydrationTickMsRef.current) / 1000));
+        lastHydrationTickMsRef.current = tickNow;
+        if (deltaSec > 0) {
+          const prevSec = hydrationFocusSecRef.current;
+          const nextFocusSec = prevSec + deltaSec;
+          hydrationFocusSecRef.current = nextFocusSec;
+
+          const onlyScheduledPomodoroFocus =
+            entries.some(
+              (item) =>
+                item.runtime.running &&
+                item.runtime.phase === "focus" &&
+                item.countsTowardStudy &&
+                item.settings.mode === "pomodoro"
+            ) &&
+            !entries.some(
+              (item) =>
+                item.runtime.running &&
+                item.runtime.phase === "focus" &&
+                item.countsTowardStudy &&
+                item.settings.mode !== "pomodoro"
+            );
+
+          const intervalSec = Math.max(15, hyd.intervalMinutes || 45) * 60;
+          const snoozed = Boolean(hyd.snoozedUntilMs && tickNow < hyd.snoozedUntilMs);
+          const cooledDown =
+            !hyd.lastReminderAtMs ||
+            tickNow - hyd.lastReminderAtMs >= Math.max(20, hyd.intervalMinutes || 45) * 60_000;
+          const shouldCapNudge =
+            !onlyScheduledPomodoroFocus &&
+            hyd.remindersEnabled &&
+            !snoozed &&
+            cooledDown &&
+            nextFocusSec >= intervalSec;
+          const crossedMinuteBoundary =
+            Math.floor(nextFocusSec / 60) > Math.floor((hyd.focusSecondsSinceLastSip || 0) / 60);
+
+          if (shouldCapNudge || crossedMinuteBoundary) {
+            const roundedSec = Math.floor(nextFocusSec);
+            setState((prev) => {
+              const pHyd = prev.hydration ?? DEFAULT_HYDRATION_STATE;
+              return {
+                ...prev,
+                hydration: {
+                  ...pHyd,
+                  focusSecondsSinceLastSip: roundedSec,
+                  lastReminderAtMs: shouldCapNudge ? tickNow : pHyd.lastReminderAtMs,
+                },
+              };
+            });
+          }
+
+          if (shouldCapNudge) {
+            const mins = Math.max(25, Math.round(nextFocusSec / 60));
+            setHydrationReminder({
+              visible: true,
+              reason: "focus-cap",
+              focusMinutesSinceSip: mins,
+            });
+            if (hyd.chimeOnReminder) {
+              soundEngine.playWaterDrop(
+                curr.sound.masterVolume,
+                curr.sound.muted,
+                "nudge"
+              );
+            }
+            announce(`Hydration check: ${mins} active minutes since your last sip.`);
+          }
+        }
+      } else {
+        lastHydrationTickMsRef.current = 0;
       }
 
       for (const t of entries) {
@@ -1335,6 +1515,44 @@ export function useStudioStore() {
                   : "Countdown completed.",
                 "celebrate"
               );
+              const hyd = curr.hydration ?? DEFAULT_HYDRATION_STATE;
+              const liveFocusSec = Math.max(
+                hyd.focusSecondsSinceLastSip || 0,
+                hydrationFocusSecRef.current
+              );
+              const snoozed = Boolean(hyd.snoozedUntilMs && tickNow < hyd.snoozedUntilMs);
+              const minBreakFocusSec = Math.min(
+                18 * 60,
+                Math.max(10 * 60, Math.round(durationSecs * 0.75))
+              );
+              if (
+                hyd.remindersEnabled &&
+                !snoozed &&
+                liveFocusSec >= minBreakFocusSec
+              ) {
+                const mins = Math.max(10, Math.round(liveFocusSec / 60));
+                setState((prev) => ({
+                  ...prev,
+                  hydration: {
+                    ...(prev.hydration ?? DEFAULT_HYDRATION_STATE),
+                    lastReminderAtMs: tickNow,
+                  },
+                }));
+                setHydrationReminder({
+                  visible: true,
+                  reason: "break-window",
+                  focusMinutesSinceSip: mins,
+                });
+                if (hyd.chimeOnReminder) {
+                  window.setTimeout(() => {
+                    soundEngine.playWaterDrop(
+                      stateRef.current.sound.masterVolume,
+                      stateRef.current.sound.muted,
+                      "nudge"
+                    );
+                  }, 700);
+                }
+              }
             } else {
               setState((prev) => {
                 const target = prev.timers[t.id];
@@ -1393,6 +1611,9 @@ export function useStudioStore() {
               "Break Finished",
               "Dive smoothly into your next focus block.",
               "info"
+            );
+            setHydrationReminder((prev) =>
+              prev?.reason === "break-window" ? null : prev
             );
           }
         }
@@ -1453,7 +1674,7 @@ export function useStudioStore() {
     if (!hydrated) return;
     const baseTitle =
       initialTitleRef.current ||
-      "Study Studio: 24h Marathon & Pomodoro Focus Timer | Parth Khansali";
+      "Plomodoro: Online Pomodoro Timer, Flowtime & Hydration App";
     const runningTimer =
       (primaryTimerConfig.runtime.running ? primaryTimerConfig : null) ??
       Object.values(state.timers).find((t) => t.runtime.running);
@@ -1476,7 +1697,7 @@ export function useStudioStore() {
       runningTimer.runtime.phase === "focus"
         ? runningTimer.subject || "Focus"
         : "Break";
-    document.title = `${label} · ${phaseLabel} | Study Studio`;
+    document.title = `${label} · ${phaseLabel} | Plomodoro`;
   }, [hydrated, primaryTimerConfig, state.timers, nowMs]);
 
   useEffect(() => {
@@ -1682,6 +1903,41 @@ export function useStudioStore() {
           targetDurationMs: getPhaseDurationMs(curr.settings, phase),
         },
       }));
+      if (phase === "focus") {
+        setHydrationReminder((prev) =>
+          prev?.reason === "break-window" ? null : prev
+        );
+      } else {
+        const now = Date.now();
+        const hyd = stateRef.current.hydration ?? DEFAULT_HYDRATION_STATE;
+        const liveFocusSec = Math.max(
+          hyd.focusSecondsSinceLastSip || 0,
+          hydrationFocusSecRef.current
+        );
+        const snoozed = Boolean(hyd.snoozedUntilMs && now < hyd.snoozedUntilMs);
+        if (hyd.remindersEnabled && !snoozed && liveFocusSec >= 12 * 60) {
+          const mins = Math.max(12, Math.round(liveFocusSec / 60));
+          setState((prev) => ({
+            ...prev,
+            hydration: {
+              ...(prev.hydration ?? DEFAULT_HYDRATION_STATE),
+              lastReminderAtMs: now,
+            },
+          }));
+          setHydrationReminder({
+            visible: true,
+            reason: "break-window",
+            focusMinutesSinceSip: mins,
+          });
+          if (hyd.chimeOnReminder) {
+            soundEngine.playWaterDrop(
+              stateRef.current.sound.masterVolume,
+              stateRef.current.sound.muted,
+              "nudge"
+            );
+          }
+        }
+      }
     },
     [mutateTimerInstance]
   );
@@ -1735,6 +1991,36 @@ export function useStudioStore() {
         `Earned ${Math.round(earnedSecs / 60)}m break from your deep focus block.`,
         "celebrate"
       );
+      const hyd = stateRef.current.hydration ?? DEFAULT_HYDRATION_STATE;
+      const liveFocusSec = Math.max(
+        hyd.focusSecondsSinceLastSip || 0,
+        hydrationFocusSecRef.current
+      );
+      const snoozed = Boolean(hyd.snoozedUntilMs && now < hyd.snoozedUntilMs);
+      if (hyd.remindersEnabled && !snoozed && liveFocusSec >= 20 * 60) {
+        const mins = Math.max(20, Math.round(liveFocusSec / 60));
+        setState((prev) => ({
+          ...prev,
+          hydration: {
+            ...(prev.hydration ?? DEFAULT_HYDRATION_STATE),
+            lastReminderAtMs: now,
+          },
+        }));
+        setHydrationReminder({
+          visible: true,
+          reason: "break-window",
+          focusMinutesSinceSip: mins,
+        });
+        if (hyd.chimeOnReminder) {
+          window.setTimeout(() => {
+            soundEngine.playWaterDrop(
+              stateRef.current.sound.masterVolume,
+              stateRef.current.sound.muted,
+              "nudge"
+            );
+          }, 700);
+        }
+      }
     },
     [mutateTimerInstance, pushToast, recordStudySession]
   );
@@ -2478,6 +2764,385 @@ export function useStudioStore() {
     }));
   }, []);
 
+  const hydration = useMemo(
+    () => state.hydration ?? DEFAULT_HYDRATION_STATE,
+    [state.hydration]
+  );
+  const hydrationMetrics = useMemo(() => {
+    const key = nowMs > 0 ? getLocalDateKey(new Date(nowMs)) : "";
+    return computeHydrationMetrics(hydration, key, {
+      unlockAll: isStudioAdminEmail(user?.email),
+    });
+  }, [hydration, nowMs, user?.email]);
+
+  const triggerWaterFeedback = useCallback(
+    (
+      deltaMl: number,
+      before: HydrationMetrics,
+      after: HydrationMetrics,
+      unit: HydrationState["unit"],
+      source?: HydrationLogEntry["source"]
+    ) => {
+      if (deltaMl === 0) return;
+      const now = Date.now();
+      hydrationShiftCounterRef.current += 1;
+      const shiftId = hydrationShiftCounterRef.current;
+
+      if (deltaMl > 0) {
+        if (deltaMl >= 50) {
+          hydrationFocusSecRef.current = 0;
+          if (source !== "break-prompt") {
+            setHydrationReminder(null);
+          }
+        }
+        const hitGoalNow = before.todayMl < before.goalMl && after.todayMl >= after.goalMl;
+        const unlockedMore = after.unlockedSpiritIds.length > before.unlockedSpiritIds.length;
+        const direction: HydrationShiftEvent["direction"] = hitGoalNow ? "bloom" : "up";
+
+        if (deltaMl >= 25 || hitGoalNow) {
+          soundEngine.playWaterDrop(
+            stateRef.current.sound.masterVolume,
+            stateRef.current.sound.muted,
+            hitGoalNow ? "bloom" : "glug"
+          );
+          setHydrationCelebrationSignal((s) => s + 1);
+        }
+        setHydrationShift({ id: shiftId, direction, deltaMl, atMs: now });
+
+        if (unlockedMore) {
+          const newestId = after.unlockedSpiritIds[after.unlockedSpiritIds.length - 1]!;
+          const spec = getWaterSpiritSpec(newestId);
+          pushToast(
+            `Unlocked ${spec.name}!`,
+            `Daily goal met (${after.totalGoalsCompleted} goal day${after.totalGoalsCompleted === 1 ? "" : "s"}). Equip its Spirit, Frame & Banner in Leaderboard Profile!`,
+            "celebrate",
+            newestId
+          );
+        } else if (hitGoalNow) {
+          pushToast(
+            "Daily Hydration Goal Bloom!",
+            `${after.activeSpirit.treeName} & ${after.activeSpirit.name} bloomed at ${formatWaterVolume(after.goalMl, unit)}.`,
+            "celebrate",
+            after.activeSpirit.id
+          );
+        }
+        announce(`Logged ${formatWaterVolume(deltaMl, unit)} of water`);
+      } else {
+        soundEngine.playWaterDrop(
+          stateRef.current.sound.masterVolume,
+          stateRef.current.sound.muted,
+          "drain"
+        );
+        setHydrationShift({ id: shiftId, direction: "down", deltaMl, atMs: now });
+        announce(`Reduced intake by ${formatWaterVolume(Math.abs(deltaMl), unit)}`);
+      }
+    },
+    [announce, pushToast]
+  );
+
+  const logWater = useCallback(
+    (deltaMl: number, source: HydrationLogEntry["source"] = "quick-sip") => {
+      const now = Date.now();
+      const todayKey = getLocalDateKey(new Date(now));
+      const accessOpts = { unlockAll: isStudioAdminEmail(userRef.current?.email) };
+      const currHyd = stateRef.current.hydration ?? DEFAULT_HYDRATION_STATE;
+      const before = computeHydrationMetrics(currHyd, todayKey, accessOpts);
+      const nextHyd = applyHydrationDelta(currHyd, deltaMl, todayKey, source, now, accessOpts);
+      if (nextHyd === currHyd) return;
+      const after = computeHydrationMetrics(nextHyd, todayKey, accessOpts);
+      const nextState: StudioPersistedState = { ...stateRef.current, hydration: nextHyd };
+      stateRef.current = nextState;
+      setState(nextState);
+      triggerWaterFeedback(after.todayMl - before.todayMl, before, after, nextHyd.unit, source);
+    },
+    [triggerWaterFeedback]
+  );
+
+  const setWaterTodayMl = useCallback(
+    (targetMl: number, source: HydrationLogEntry["source"] = "bottle-drag") => {
+      const now = Date.now();
+      const todayKey = getLocalDateKey(new Date(now));
+      const accessOpts = { unlockAll: isStudioAdminEmail(userRef.current?.email) };
+      const currHyd = stateRef.current.hydration ?? DEFAULT_HYDRATION_STATE;
+      const before = computeHydrationMetrics(currHyd, todayKey, accessOpts);
+      const { nextState: nextHyd, deltaMl } = setTodayHydrationTargetMl(
+        currHyd,
+        targetMl,
+        todayKey,
+        source,
+        now,
+        accessOpts
+      );
+      if (deltaMl === 0) return;
+      const after = computeHydrationMetrics(nextHyd, todayKey, accessOpts);
+      const nextState: StudioPersistedState = { ...stateRef.current, hydration: nextHyd };
+      stateRef.current = nextState;
+      setState(nextState);
+      triggerWaterFeedback(deltaMl, before, after, nextHyd.unit, source);
+    },
+    [triggerWaterFeedback]
+  );
+
+  const undoLastWater = useCallback(() => {
+    const now = Date.now();
+    const todayKey = getLocalDateKey(new Date(now));
+    const accessOpts = { unlockAll: isStudioAdminEmail(userRef.current?.email) };
+    const currHyd = stateRef.current.hydration ?? DEFAULT_HYDRATION_STATE;
+    const before = computeHydrationMetrics(currHyd, todayKey, accessOpts);
+    const idx = [...currHyd.logs]
+      .reverse()
+      .findIndex((l) => l.dateKey === todayKey && l.amountMl > 0);
+    if (idx === -1) return;
+    const removeIndex = currHyd.logs.length - 1 - idx;
+    const nextLogs = currHyd.logs.filter((_, i) => i !== removeIndex);
+    const nextHyd = reconcileHydrationGoalProgress(
+      { ...currHyd, logs: nextLogs },
+      todayKey,
+      accessOpts
+    );
+    const after = computeHydrationMetrics(nextHyd, todayKey, accessOpts);
+    const nextState: StudioPersistedState = { ...stateRef.current, hydration: nextHyd };
+    stateRef.current = nextState;
+    setState(nextState);
+    triggerWaterFeedback(after.todayMl - before.todayMl, before, after, nextHyd.unit);
+  }, [triggerWaterFeedback]);
+
+  const updateHydrationSettings = useCallback((patch: Partial<HydrationState>) => {
+    const now = Date.now();
+    const todayKey = getLocalDateKey(new Date(now));
+    const accessOpts = { unlockAll: isStudioAdminEmail(userRef.current?.email) };
+    setState((prev) => {
+      const curr = prev.hydration ?? DEFAULT_HYDRATION_STATE;
+      const next: HydrationState = {
+        ...curr,
+        ...patch,
+        dailyGoalMl:
+          patch.dailyGoalMl !== undefined
+            ? clampHydrationGoalMl(patch.dailyGoalMl)
+            : curr.dailyGoalMl,
+        vesselSizeMl:
+          patch.vesselSizeMl !== undefined
+            ? clampVesselSizeMl(patch.vesselSizeMl)
+            : curr.vesselSizeMl,
+        activeSpiritId:
+          patch.activeSpiritId && isWaterSpiritId(patch.activeSpiritId)
+            ? patch.activeSpiritId
+            : curr.activeSpiritId,
+      };
+      return {
+        ...prev,
+        hydration: reconcileHydrationGoalProgress(next, todayKey, accessOpts),
+      };
+    });
+  }, []);
+
+  const selectWaterSpirit = useCallback(
+    (spiritId: WaterSpiritId) => {
+      const todayKey = getLocalDateKey(new Date());
+      const accessOpts = { unlockAll: isStudioAdminEmail(userRef.current?.email) };
+      const currHyd = stateRef.current.hydration ?? DEFAULT_HYDRATION_STATE;
+      const metrics = computeHydrationMetrics(currHyd, todayKey, accessOpts);
+      const spec = getWaterSpiritSpec(spiritId);
+      if (!metrics.unlockedSpiritIds.includes(spiritId)) {
+        pushToast(
+          `${spec.name} Locked`,
+          `Complete ${spec.unlockGoalsNeeded} daily water goal${spec.unlockGoalsNeeded === 1 ? "" : "s"} to unlock.`,
+          "info"
+        );
+        return;
+      }
+      const nextHyd = reconcileHydrationGoalProgress(
+        {
+          ...currHyd,
+          activeSpiritId: spiritId,
+          cosmeticsUpdatedAtMs: Date.now(),
+        },
+        todayKey,
+        accessOpts
+      );
+      const nextState: StudioPersistedState = {
+        ...stateRef.current,
+        hydration: nextHyd,
+      };
+      stateRef.current = nextState;
+      setState(nextState);
+      if (userRef.current?.uid && cloudHydratedUidRef.current === userRef.current.uid) {
+        void flushCloudSync(nextState);
+      }
+      announce(`Summoned ${spec.name} in your hydration sanctuary`);
+      pushToast(
+        `${spec.name} Joined`,
+        "Your companion stays by your studio and break check-ins.",
+        "info",
+        spiritId
+      );
+    },
+    [announce, flushCloudSync, pushToast]
+  );
+
+  const scheduleCosmeticCloudSync = useCallback(
+    (initialAttempt = 0) => {
+      const enqueue = (retryAttempt: number) => {
+        if (cosmeticSyncTimerRef.current) {
+          window.clearTimeout(cosmeticSyncTimerRef.current);
+          cosmeticSyncTimerRef.current = null;
+        }
+        const activeUser = userRef.current;
+        if (!activeUser?.uid) return;
+
+        const epoch = authEpochRef.current;
+        const elapsed = Date.now() - lastCloudCosmeticWriteMsRef.current;
+        // Coalesce rapid cosmetic clicks and honor the 10s Firestore write cooldown transparently.
+        const delayMs = elapsed < 10_600 ? Math.max(900, 10_600 - elapsed) : 850;
+        setSyncStatus("syncing");
+
+        cosmeticSyncTimerRef.current = window.setTimeout(() => {
+          cosmeticSyncTimerRef.current = null;
+          if (epoch !== authEpochRef.current || userRef.current?.uid !== activeUser.uid) {
+            return;
+          }
+          void (async () => {
+            const currentState = stateRef.current;
+            const profileOk =
+              cloudHydratedUidRef.current === activeUser.uid
+                ? await flushCloudSync(currentState)
+                : true;
+
+            let boardCooldown = false;
+            if (shareToLeaderboardRef.current) {
+              const todayKey = getLocalDateKey(new Date());
+              const accessOpts = { unlockAll: isStudioAdminEmail(activeUser.email) };
+              const latestHyd = computeHydrationMetrics(
+                currentState.hydration ?? DEFAULT_HYDRATION_STATE,
+                todayKey,
+                accessOpts
+              );
+              const boardRes = await updateLeaderboardProfileCosmetics({
+                user: activeUser,
+                cosmetics: {
+                  activeSpiritId: latestHyd.activeSpirit.id,
+                  avatarFrameId: latestHyd.avatarFrameId,
+                  bannerId: latestHyd.bannerId,
+                  profileEffectId: latestHyd.profileEffectId,
+                  spiritLevel: latestHyd.spiritLevel,
+                  unlockedSpiritCount: latestHyd.unlockedSpiritIds.length,
+                  hydrationStreakDays: latestHyd.hydrationStreakDays,
+                },
+              });
+              if (boardRes.ok) {
+                lastCloudCosmeticWriteMsRef.current = Date.now();
+              } else if (boardRes.cooldown) {
+                boardCooldown = true;
+              }
+            }
+
+            if (epoch !== authEpochRef.current || userRef.current?.uid !== activeUser.uid) {
+              return;
+            }
+
+            if ((!profileOk || boardCooldown) && retryAttempt < 2) {
+              lastCloudCosmeticWriteMsRef.current = Date.now();
+              enqueue(retryAttempt + 1);
+              return;
+            }
+            setSyncStatus("synced");
+            setLastSyncedAtMs(Date.now());
+          })();
+        }, delayMs);
+      };
+      enqueue(initialAttempt);
+    },
+    [flushCloudSync]
+  );
+
+  const updateProfileCosmetics = useCallback(
+    async (patch: {
+      activeSpiritId?: WaterSpiritId;
+      avatarFrameId?: CosmeticThemeId;
+      bannerId?: CosmeticThemeId;
+      profileEffectId?: CosmeticThemeId;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      const todayKey = getLocalDateKey(new Date());
+      const accessOpts = { unlockAll: isStudioAdminEmail(userRef.current?.email) };
+      const currHyd = stateRef.current.hydration ?? DEFAULT_HYDRATION_STATE;
+      const merged: HydrationState = {
+        ...currHyd,
+        ...(patch.activeSpiritId ? { activeSpiritId: patch.activeSpiritId } : {}),
+        ...(patch.avatarFrameId ? { avatarFrameId: patch.avatarFrameId } : {}),
+        ...(patch.bannerId ? { bannerId: patch.bannerId } : {}),
+        ...(patch.profileEffectId ? { profileEffectId: patch.profileEffectId } : {}),
+        cosmeticsUpdatedAtMs: Date.now(),
+      };
+      const sanitized = reconcileHydrationGoalProgress(merged, todayKey, accessOpts);
+      const nextState: StudioPersistedState = {
+        ...stateRef.current,
+        hydration: sanitized,
+      };
+
+      stateRef.current = nextState;
+      setState(nextState);
+      const activeUser = userRef.current;
+      try {
+        window.localStorage.setItem(
+          studioStorageKeyForUser(activeUser?.uid),
+          JSON.stringify(nextState)
+        );
+      } catch {}
+      announce("Updated profile spirit cosmetics");
+
+      if (activeUser?.uid) {
+        scheduleCosmeticCloudSync(0);
+      }
+      return { ok: true };
+    },
+    [announce, scheduleCosmeticCloudSync]
+  );
+
+  const dismissHydrationReminder = useCallback(() => {
+    setHydrationReminder(null);
+  }, []);
+
+  const acknowledgeHydrationCheckIn = useCallback(() => {
+    const now = Date.now();
+    hydrationFocusSecRef.current = 0;
+    setHydrationReminder(null);
+    setState((prev) => ({
+      ...prev,
+      hydration: {
+        ...(prev.hydration ?? DEFAULT_HYDRATION_STATE),
+        focusSecondsSinceLastSip: 0,
+        lastReminderAtMs: now,
+        snoozedUntilMs: null,
+      },
+    }));
+    announce("Hydration check-in acknowledged");
+  }, [announce]);
+
+  const snoozeHydrationReminder = useCallback((minutes = 25) => {
+    const now = Date.now();
+    setHydrationReminder(null);
+    setState((prev) => ({
+      ...prev,
+      hydration: {
+        ...(prev.hydration ?? DEFAULT_HYDRATION_STATE),
+        snoozedUntilMs: now + minutes * 60_000,
+        lastReminderAtMs: now,
+      },
+    }));
+    announce(`Snoozed hydration reminder for ${minutes} minutes`);
+  }, [announce]);
+
+  const triggerHydrationNudgePreview = useCallback(() => {
+    setHydrationReminder({
+      visible: true,
+      reason: "break-window",
+      focusMinutesSinceSip: Math.max(
+        1,
+        stateRef.current.hydration?.intervalMinutes ?? 45
+      ),
+    });
+  }, []);
+
   const uploadBackgroundFile = useCallback(
     async (file: File) => {
       setMediaBusy(true);
@@ -3124,5 +3789,20 @@ export function useStudioStore() {
     submitRecallModal,
     skipRecallModal,
     pushToast,
+    hydration,
+    hydrationMetrics,
+    hydrationReminder,
+    hydrationCelebrationSignal,
+    hydrationShift,
+    logWater,
+    setWaterTodayMl,
+    undoLastWater,
+    updateHydrationSettings,
+    selectWaterSpirit,
+    updateProfileCosmetics,
+    dismissHydrationReminder,
+    acknowledgeHydrationCheckIn,
+    snoozeHydrationReminder,
+    triggerHydrationNudgePreview,
   };
 }

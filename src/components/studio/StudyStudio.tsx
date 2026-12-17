@@ -13,8 +13,14 @@ import {
 import { AccountLeaderboardDialog } from "@/components/studio/AccountLeaderboardDialog";
 import { ActiveRecallModal } from "@/components/studio/ActiveRecallModal";
 import { BackgroundLayer } from "@/components/studio/BackgroundLayer";
+import { HydrationNudgeOverlay } from "@/components/studio/HydrationNudgeOverlay";
+import { HydrationSettingsDialog } from "@/components/studio/HydrationSettingsDialog";
+import { MinimalHydrationEdge } from "@/components/studio/MinimalHydrationEdge";
+import { SpiritScreenAtmosphere } from "@/components/studio/SpiritScreenAtmosphere";
 import { CanvasStage, isStudioShortcut } from "@/components/studio/CanvasStage";
 import { CompanionScene } from "@/components/studio/companions/CompanionScene";
+import { PaperCraftDefs } from "@/components/studio/PaperCraftDefs";
+import { WatercolorChibiSprite } from "@/components/studio/WatercolorChibiArt";
 import { RoamingCompanions } from "@/components/studio/companions/RoamingCompanions";
 import { StudioPipController } from "@/components/studio/PipController";
 import { ScienceAnalyticsDialog } from "@/components/studio/ScienceAnalyticsDialog";
@@ -32,6 +38,7 @@ import {
 } from "@/components/studio/widgets/BatteryWidget";
 import { ClockWidget } from "@/components/studio/widgets/ClockWidget";
 import { CompanionWidget } from "@/components/studio/widgets/CompanionWidget";
+import { HydrationBottleWidget } from "@/components/studio/widgets/HydrationBottleWidget";
 import { NotesWidget } from "@/components/studio/widgets/NotesWidget";
 import { QuoteWidget } from "@/components/studio/widgets/QuoteWidget";
 import { SoundWidget } from "@/components/studio/widgets/SoundWidget";
@@ -46,6 +53,7 @@ import type {
 } from "@/lib/studio/companionSimEngine";
 import { FONT_CHOICES, STUDIO_THEMES } from "@/lib/studio/presets";
 import type { StageDimensions } from "@/lib/studio/canvasCoords";
+import { hexToRgba } from "@/lib/studio/widgetAppearance";
 import { soundEngine } from "@/lib/studio/soundEngine";
 import { formatDurationClock, getLocalDateKey } from "@/lib/studio/studyScience";
 import { formatShortDuration } from "@/lib/studio/timerHeartbeat";
@@ -58,6 +66,7 @@ export function StudyStudio() {
   const isClient = useSyncExternalStore(subscribeNoop, () => true, () => false);
   const store = useStudioStore();
   const [customizerOpen, setCustomizerOpen] = useState(false);
+  const [hydrationSettingsOpen, setHydrationSettingsOpen] = useState(false);
   const [scienceOpen, setScienceOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -313,6 +322,15 @@ export function StudyStudio() {
     "--st-ground": theme.vars.ground,
     "--st-surface": theme.vars.surface,
     "--st-surface-strong": theme.vars.surfaceStrong,
+    "--st-surface-paper": theme.isDark
+      ? hexToRgba(theme.vars.ground, 0.66)
+      : hexToRgba(theme.vars.ground, 0.84),
+    "--st-surface-popover": theme.isDark
+      ? hexToRgba(theme.vars.ground, 0.74)
+      : hexToRgba(theme.vars.ground, 0.9),
+    "--st-backdrop": theme.isDark
+      ? hexToRgba(theme.vars.ground, 0.24)
+      : hexToRgba(theme.vars.ground, 0.28),
     "--st-ink": theme.vars.ink,
     "--st-ink-muted": theme.vars.inkMuted,
     "--st-accent": theme.vars.accent,
@@ -366,6 +384,11 @@ export function StudyStudio() {
           }
           countsTowardStudy={instance.countsTowardStudy}
           isActiveTimer={store.activeTimerId === widget.id}
+          hydrationMetrics={store.hydrationMetrics}
+          hydrationUnit={store.hydration.unit}
+          onLogBreakSip={() =>
+            store.logWater(store.hydration.sipPresetMl || 200, "break-prompt")
+          }
           onSelectActive={() => store.setActiveTimerId(widget.id)}
           onChangeSubject={(subject) => {
             if (widget.id === "timer") {
@@ -501,6 +524,10 @@ export function StudyStudio() {
     }
 
     if (widget.kind === "companion") {
+      const companionVitality =
+        store.hydrationShift?.direction === "down"
+          ? "dehydrated"
+          : store.hydrationMetrics.vitality;
       return (
         <CompanionWidget
           companionId={store.state.companionId}
@@ -508,7 +535,31 @@ export function StudyStudio() {
           phase={store.state.runtime.phase}
           running={store.state.runtime.running}
           filmMode={store.filmMode}
+          hydrationVitality={companionVitality}
+          evolutionStage={store.hydrationMetrics.evolutionStage}
+          unlockedSpiritIds={store.hydrationMetrics.unlockedSpiritIds}
           onSelectCompanion={store.setCompanion}
+        />
+      );
+    }
+
+    if (widget.kind === "hydration") {
+      return (
+        <HydrationBottleWidget
+          hydration={store.hydration}
+          metrics={store.hydrationMetrics}
+          shift={store.hydrationShift}
+          width={widget.width}
+          height={widget.height}
+          filmMode={store.filmMode}
+          arrangeMode={arrangeMode}
+          reminderDue={Boolean(store.hydrationReminder?.visible)}
+          onLogWater={store.logWater}
+          onSetTodayMl={store.setWaterTodayMl}
+          onSelectSpirit={store.selectWaterSpirit}
+          onUndo={store.undoLastWater}
+          onUpdateSettings={store.updateHydrationSettings}
+          onOpenWaterStyle={() => setHydrationSettingsOpen(true)}
         />
       );
     }
@@ -574,10 +625,12 @@ export function StudyStudio() {
   return (
     <div
       style={themeVars}
+      data-theme-mode={theme.isDark ? "dark" : "light"}
       data-film-mode={store.filmMode ? "true" : "false"}
       data-fullscreen={isFullscreen ? "true" : "false"}
       className="studio-root relative w-full overflow-x-clip"
     >
+      <PaperCraftDefs />
       <a href="#studio-canvas" className="visually-hidden">
         Skip to study studio canvas
       </a>
@@ -689,31 +742,49 @@ export function StudyStudio() {
               </div>
             );
           })()}
-          {store.toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className="studio-panel pointer-events-auto flex max-w-xs items-center gap-3 rounded-2xl px-3.5 py-2.5 shadow-xl"
-            >
-              <CompanionScene
-                companionId={store.state.companionId}
-                state={
-                  toast.kind === "warning"
-                    ? "error"
-                    : toast.kind === "celebrate"
-                    ? "celebrate"
-                    : "focus"
-                }
-                size={38}
-                customUrl={store.activeCompanionUrl}
-              />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold">{toast.title}</p>
-                <p className="text-[11px] leading-snug opacity-80">
-                  {toast.message}
-                </p>
+          {store.toasts.map((toast) => {
+            const useSpiritArt =
+              Boolean(toast.spiritId) ||
+              (toast.kind === "celebrate" && !toast.title.toLowerCase().includes("espresso"));
+            return (
+              <div
+                key={toast.id}
+                className="studio-paper-slip pointer-events-auto flex max-w-xs items-center gap-3 px-3.5 py-2.5"
+              >
+                {useSpiritArt ? (
+                  <WatercolorChibiSprite
+                    spiritId={toast.spiritId ?? store.hydrationMetrics.activeSpirit.id}
+                    vitality={
+                      store.hydrationMetrics.progressPct >= 100 || toast.kind === "celebrate"
+                        ? "blooming"
+                        : "hydrated"
+                    }
+                    size={42}
+                    pose={toast.kind === "celebrate" ? "celebrate" : "idle"}
+                  />
+                ) : (
+                  <CompanionScene
+                    companionId={store.state.companionId}
+                    state={
+                      toast.kind === "warning"
+                        ? "error"
+                        : toast.kind === "celebrate"
+                        ? "celebrate"
+                        : "focus"
+                    }
+                    size={38}
+                    customUrl={store.activeCompanionUrl}
+                  />
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold">{toast.title}</p>
+                  <p className="text-[11px] leading-snug opacity-80">
+                    {toast.message}
+                  </p>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         <CanvasStage
@@ -743,6 +814,9 @@ export function StudyStudio() {
             store.setState((prev) => ({ ...prev, snapToGrid: !prev.snapToGrid }))
           }
           onExitArrange={handleExitArrange}
+          hydration={store.hydration}
+          onUpdateHydrationSettings={store.updateHydrationSettings}
+          onOpenHydrationSettings={() => setHydrationSettingsOpen(true)}
           renderWidget={renderWidget}
         />
 
@@ -769,6 +843,10 @@ export function StudyStudio() {
           dialogueOpacity={store.state.companionDialogueOpacity}
           tossSignal={tossSignal}
           easterEggSignal={easterEggSignal}
+          hydrationSignal={store.hydrationCelebrationSignal}
+          hydrationShift={store.hydrationShift}
+          hydrationVitality={store.hydrationMetrics.vitality}
+          hydrationEvolutionStage={store.hydrationMetrics.evolutionStage}
           dropPropRequest={dropPropRequest}
           onNudgeWidget={store.nudgeWidget}
           onEcosystemUpdate={handleEcosystemUpdate}
@@ -806,10 +884,51 @@ export function StudyStudio() {
             if (curr) store.updateWidget(id, { visible: !curr.visible });
           }}
           onOpenCustomizer={() => setCustomizerOpen(true)}
+          onOpenHydrationSettings={() => setHydrationSettingsOpen(true)}
           onOpenScience={() => setScienceOpen(true)}
           onOpenShortcuts={() => setShortcutsOpen(true)}
           onOpenAccount={() => setAccountOpen(true)}
           onOpenFoodSupport={() => setFoodOpen(true)}
+          hydration={store.hydration}
+          hydrationMetrics={store.hydrationMetrics}
+          hydrationShift={store.hydrationShift}
+          hydrationReminderDue={Boolean(store.hydrationReminder?.visible)}
+          onLogWater={store.logWater}
+          onSetWaterTodayMl={store.setWaterTodayMl}
+          onSelectWaterSpirit={store.selectWaterSpirit}
+          onUndoWater={store.undoLastWater}
+          onSnoozeHydration={() => store.snoozeHydrationReminder(25)}
+        />
+
+        <SpiritScreenAtmosphere
+          spiritId={store.hydrationMetrics.activeSpirit.id}
+          progressPct={store.hydrationMetrics.rawPct}
+          enabled={store.hydration.spiritAtmosphereEnabled !== false}
+          filmMode={store.filmMode}
+        />
+
+        <MinimalHydrationEdge
+          visible={!store.filmMode}
+          bottleWidgetVisible={store.state.widgets.some(
+            (w) => w.kind === "hydration" && w.visible
+          )}
+          hydration={store.hydration}
+          metrics={store.hydrationMetrics}
+          shift={store.hydrationShift}
+          reminderDue={Boolean(store.hydrationReminder?.visible)}
+          onLogWater={store.logWater}
+          onSetTodayMl={store.setWaterTodayMl}
+          onSelectSpirit={store.selectWaterSpirit}
+          onUndoWater={store.undoLastWater}
+          onToggleBottleWidget={() => {
+            const curr = store.state.widgets.find((w) => w.kind === "hydration");
+            if (curr) {
+              store.updateWidget(curr.id, { visible: !curr.visible });
+            } else {
+              store.addWidgetFromBlueprint("hydration", stageSize);
+            }
+          }}
+          onOpenHydrationSettings={() => setHydrationSettingsOpen(true)}
         />
       </div>
 
@@ -849,6 +968,9 @@ export function StudyStudio() {
         onUpdateBackground={store.updateBackground}
         onUpdateBatterySettings={store.updateBatterySettings}
         onUpdateTimerSettings={store.updateTimerSettings}
+        onUpdateHydrationSettings={store.updateHydrationSettings}
+        hydrationMetrics={store.hydrationMetrics}
+        onSelectWaterSpirit={store.selectWaterSpirit}
         onUpdateSciencePrompt={(enabled) =>
           store.updateScience({ promptRecallOnComplete: enabled })
         }
@@ -865,6 +987,8 @@ export function StudyStudio() {
         logs={store.state.logs}
         dailyArchive={store.state.dailyArchive}
         dailyGoalMinutes={store.state.dailyGoalMinutes}
+        hydration={store.hydration}
+        hydrationMetrics={store.hydrationMetrics}
         companionId={store.state.companionId}
         customCompanionUrl={store.activeCompanionUrl}
         onSetDailyGoal={(mins) =>
@@ -873,10 +997,31 @@ export function StudyStudio() {
         onApplyMethodMode={store.setTimerMode}
       />
 
+      <HydrationNudgeOverlay
+        open={Boolean(store.hydrationReminder?.visible) && !store.showRecallModal}
+        reason={store.hydrationReminder?.reason ?? "break-window"}
+        focusMinutesSinceSip={store.hydrationReminder?.focusMinutesSinceSip ?? 25}
+        hydration={store.hydration}
+        metrics={store.hydrationMetrics}
+        hydrationShift={store.hydrationShift}
+        companionId={store.state.companionId}
+        customCompanionUrl={store.activeCompanionUrl}
+        onLogSip={(ml) => store.logWater(ml, "break-prompt")}
+        onSetWaterTodayMl={(ml) => store.setWaterTodayMl(ml, "break-prompt")}
+        onSnooze={(mins) => store.snoozeHydrationReminder(mins)}
+        onAcknowledgeAlreadyDrank={store.acknowledgeHydrationCheckIn}
+        onDismiss={store.dismissHydrationReminder}
+      />
+
       <ActiveRecallModal
         open={store.showRecallModal}
         companionId={store.state.companionId}
         customCompanionUrl={store.activeCompanionUrl}
+        activeSpiritId={store.hydrationMetrics.activeSpirit.id}
+        spiritName={store.hydrationMetrics.activeSpirit.name}
+        hydrationVitality={
+          store.hydrationMetrics.progressPct >= 100 ? "blooming" : "hydrated"
+        }
         subject={
           store.pendingRecallLog?.subject ?? store.state.science.currentSubject
         }
@@ -890,6 +1035,31 @@ export function StudyStudio() {
         }}
       />
 
+      <HydrationSettingsDialog
+        open={hydrationSettingsOpen}
+        onClose={() => setHydrationSettingsOpen(false)}
+        hydration={store.hydration}
+        metrics={store.hydrationMetrics}
+        shift={store.hydrationShift}
+        bottleWidgetVisible={store.state.widgets.some(
+          (w) => w.kind === "hydration" && w.visible
+        )}
+        signedIn={Boolean(store.user)}
+        onSetWaterTodayMl={store.setWaterTodayMl}
+        onUpdateSettings={store.updateHydrationSettings}
+        onSelectSpirit={store.selectWaterSpirit}
+        onToggleBottleWidget={() => {
+          const curr = store.state.widgets.find((w) => w.kind === "hydration");
+          if (curr) {
+            store.updateWidget(curr.id, { visible: !curr.visible });
+          } else {
+            store.addWidgetFromBlueprint("hydration", stageSize);
+          }
+        }}
+        onTestNudge={store.triggerHydrationNudgePreview}
+        onOpenLeaderboardCard={() => setAccountOpen(true)}
+      />
+
       <AccountLeaderboardDialog
         open={accountOpen}
         onClose={() => setAccountOpen(false)}
@@ -900,6 +1070,8 @@ export function StudyStudio() {
         shareToLeaderboard={store.shareToLeaderboard}
         logs={store.state.logs}
         dailyArchive={store.state.dailyArchive}
+        hydrationMetrics={store.hydrationMetrics}
+        onUpdateProfileCosmetics={store.updateProfileCosmetics}
         onSignIn={store.signInWithGoogle}
         onSignOut={store.signOutUser}
         onSyncNow={async () => {

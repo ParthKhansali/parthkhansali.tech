@@ -544,3 +544,68 @@ export function CloudSyncIcon(props: IconProps) {
     </IconBase>
   );
 }
+
+export function DropletIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <path d="M12 2.6C12 2.6 5.5 10 5.5 14.4a6.5 6.5 0 0 0 13 0C18.5 10 12 2.6 12 2.6Z" />
+      <path d="M9.5 15.2a2.6 2.6 0 0 0 2.1 2.2" />
+    </IconBase>
+  );
+}
+
+export function WaterVesselIcon({
+  fillPct = 55,
+  alert = false,
+  fillColor = "#38bdf8",
+  ...rest
+}: IconProps & { fillPct?: number; alert?: boolean; fillColor?: string }) {
+  const clamped = Math.max(0, Math.min(100, fillPct));
+  const neckY = 7.4;
+  const bottomY = 20.8;
+  const totalH = bottomY - neckY;
+  const waterY = Number((bottomY - (clamped / 100) * totalH).toFixed(2));
+  const shoulderInset = Math.max(0, Math.min(1.5, (9.4 - waterY) * 0.68));
+  const leftX = Number((7.5 + shoulderInset).toFixed(2));
+  const rightX = Number((16.5 - shoulderInset).toFixed(2));
+
+  return (
+    <IconBase {...rest}>
+      <path d="M9.5 2.5h5v2.6h-5z" />
+      <path d="M8.5 6.8h7l1.5 2.4v10a2.2 2.2 0 0 1-2.2 2.2H9.2A2.2 2.2 0 0 1 7 19.2v-10l1.5-2.4Z" />
+      {clamped > 2 && (
+        <>
+          <path
+            d={
+              waterY < 9.4
+                ? `M${leftX} ${waterY} H${rightX} L16.5 9.4 V19.1 A1.7 1.7 0 0 1 14.8 20.8 H9.2 A1.7 1.7 0 0 1 7.5 19.1 V9.4 Z`
+                : `M7.5 ${waterY} H16.5 V19.1 A1.7 1.7 0 0 1 14.8 20.8 H9.2 A1.7 1.7 0 0 1 7.5 19.1 Z`
+            }
+            fill={fillColor}
+            fillOpacity="0.88"
+            stroke="none"
+          />
+          <line
+            x1={leftX}
+            y1={waterY}
+            x2={rightX}
+            y2={waterY}
+            stroke="#ffffff"
+            strokeOpacity="0.72"
+            strokeWidth="1.1"
+          />
+        </>
+      )}
+      {alert && (
+        <circle
+          cx="19"
+          cy="5.5"
+          r="2.6"
+          fill={fillColor}
+          stroke="var(--st-ground, #111)"
+          strokeWidth="1.2"
+        />
+      )}
+    </IconBase>
+  );
+}

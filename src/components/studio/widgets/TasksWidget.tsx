@@ -61,27 +61,27 @@ export function TasksWidget({
               onChange={(e) => setTitle(e.target.value)}
               aria-label="New study task"
               placeholder="Add task or chapter..."
-              className="min-w-0 flex-1 rounded-xl border border-[var(--st-border)] bg-[var(--st-ground)]/40 px-2.5 py-1.5 text-xs placeholder:text-[var(--st-ink-muted)]"
+              className="min-w-0 flex-1 rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-2.5 py-1.5 text-xs placeholder:text-[var(--st-ink-muted)]"
             />
             <button
               type="submit"
               aria-label="Add task"
-              className="studio-btn studio-btn-primary !min-h-8 shrink-0 !px-2.5"
+              className="studio-btn studio-btn-primary studio-sketch-btn !min-h-8 shrink-0 !px-2.5"
             >
               <PlusIcon className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] opacity-80">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] opacity-85">
             <div className="flex gap-1">
               {(["high", "medium", "low"] as const).map((p) => (
                 <button
                   key={p}
                   type="button"
                   onClick={() => setPriority(p)}
-                  className={`rounded-full px-2 py-0.5 capitalize ${
+                  className={`rounded-full px-2 py-0.5 capitalize transition-colors ${
                     priority === p
                       ? "bg-[var(--st-accent)] text-[var(--st-on-accent)] font-semibold"
-                      : "bg-white/10"
+                      : "bg-[var(--st-chip-bg)]"
                   }`}
                 >
                   {p}
@@ -95,7 +95,7 @@ export function TasksWidget({
                 max={48}
                 value={estPomos}
                 onCommit={setEstPomos}
-                className="w-10 rounded-lg border border-[var(--st-border)] bg-[var(--st-ground)]/40 px-1 py-0.5 text-center"
+                className="w-10 rounded-lg border border-[var(--st-border)] bg-[var(--st-card-well)] px-1 py-0.5 text-center"
               />
               <span>blocks</span>
             </label>
@@ -121,7 +121,7 @@ export function TasksWidget({
                 className={`rounded-2xl border p-2 transition-colors ${
                   isPinned
                     ? "border-[var(--st-accent)] bg-[var(--st-accent)]/12"
-                    : "border-[var(--st-border)] bg-[var(--st-ground)]/25"
+                    : "border-dashed border-[var(--st-border)] bg-[var(--st-card-well)]"
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -184,7 +184,7 @@ export function TasksWidget({
                         className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] transition-colors ${
                           isPinned
                             ? "bg-[var(--st-accent)] text-[var(--st-on-accent)] font-semibold"
-                            : "bg-white/10 hover:bg-white/20"
+                            : "bg-[var(--st-chip-bg)] hover:border-[var(--st-accent)]"
                         }`}
                       >
                         <PinIcon pinned={isPinned} className="h-3 w-3" />
@@ -194,7 +194,7 @@ export function TasksWidget({
                         type="button"
                         onClick={() => onDeleteTask(task.id)}
                         aria-label={`Delete ${task.title}`}
-                        className="inline-flex h-6 w-6 items-center justify-center rounded-full opacity-60 hover:bg-white/10 hover:opacity-100"
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full opacity-60 hover:bg-[var(--st-chip-bg)] hover:opacity-100"
                       >
                         <TrashIcon className="h-3 w-3" />
                       </button>
@@ -234,11 +234,11 @@ export function TasksWidget({
                           value={subTitle}
                           onChange={(e) => setSubTitle(e.target.value)}
                           placeholder="Add subtask..."
-                          className="min-w-0 flex-1 rounded-lg border border-[var(--st-border)] bg-black/30 px-2 py-0.5 text-[11px]"
+                          className="min-w-0 flex-1 rounded-lg border border-[var(--st-border)] bg-[var(--st-card-well)] px-2 py-0.5 text-[11px]"
                         />
                         <button
                           type="submit"
-                          className="shrink-0 rounded-lg bg-white/15 px-2 py-0.5 text-[11px]"
+                          className="shrink-0 rounded-lg bg-[var(--st-chip-bg)] px-2 py-0.5 text-[11px]"
                         >
                           Add
                         </button>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { FloatingSettingPopover } from "@/components/studio/FloatingSettingPopover";
 import { FlipCard } from "@/components/studio/FlipCard";
 import { CloseIcon } from "@/components/studio/StudyIcons";
 import type { ClockConfig, ClockVisualStyle } from "@/types/studio";
@@ -38,52 +39,14 @@ export function ClockWidget({
   onEasterEgg,
 }: ClockWidgetProps) {
   const [showPrefs, setShowPrefs] = useState(false);
-  const [menuPlacement, setMenuPlacement] = useState<{
-    upward: boolean;
-    alignRight: boolean;
-  }>({ upward: false, alignRight: false });
+  const visualRef = useRef<HTMLDivElement | null>(null);
   const optionsBtnRef = useRef<HTMLButtonElement | null>(null);
-  const prefsRef = useRef<HTMLDivElement | null>(null);
   const clicksRef = useRef<{ count: number; lastAt: number }>({
     count: 0,
     lastAt: 0,
   });
 
-  useEffect(() => {
-    if (!showPrefs) return;
-    const handleOutside = (e: PointerEvent) => {
-      const target = e.target as Node | null;
-      if (
-        prefsRef.current?.contains(target) ||
-        optionsBtnRef.current?.contains(target)
-      ) {
-        return;
-      }
-      setShowPrefs(false);
-    };
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setShowPrefs(false);
-      }
-    };
-    window.addEventListener("pointerdown", handleOutside, true);
-    window.addEventListener("keydown", handleEscape);
-    return () => {
-      window.removeEventListener("pointerdown", handleOutside, true);
-      window.removeEventListener("keydown", handleEscape);
-    };
-  }, [showPrefs]);
-
   const togglePrefsMenu = () => {
-    if (!showPrefs) {
-      const r = optionsBtnRef.current?.getBoundingClientRect();
-      if (r && typeof window !== "undefined") {
-        setMenuPlacement({
-          upward: r.bottom + 210 > window.innerHeight && r.top > 210,
-          alignRight: r.left + 264 > window.innerWidth - 8,
-        });
-      }
-    }
     setShowPrefs((s) => !s);
   };
 
@@ -156,7 +119,7 @@ export function ClockWidget({
   const hourDeg = ((h24 % 12) + minNum / 60) * 30;
 
   return (
-    <div data-widget-visual="true" className="group/clk flex w-fit max-w-full flex-col gap-0.5">
+    <div ref={visualRef} data-widget-visual="true" className="group/clk flex w-fit max-w-full flex-col gap-0.5">
       {config.style === "flip" ? (
         <div onClick={handleReadoutClick} className="cursor-pointer">
           <div className={`flex items-center ${effW < 230 ? "gap-1" : "gap-1.5"}`}>
@@ -378,30 +341,16 @@ export function ClockWidget({
             </button>
           )}
 
-          {showPrefs && (
-            <div
-              ref={prefsRef}
-              role="dialog"
-              aria-label="Clock display options"
-              className={`studio-panel-solid absolute ${
-                menuPlacement.upward ? "bottom-full mb-1.5" : "top-full mt-1.5"
-              } ${
-                menuPlacement.alignRight ? "right-0" : "left-0"
-              } z-50 flex w-64 max-w-[calc(100vw-1rem)] flex-col gap-2.5 rounded-2xl p-3 text-[11px] shadow-2xl`}
-            >
-              <div className="flex items-center justify-between border-b border-white/10 pb-1.5">
-                <span className="font-semibold text-[var(--st-ink)]">Clock Options</span>
-                <button
-                  type="button"
-                  onClick={() => setShowPrefs(false)}
-                  aria-label="Close clock options"
-                  className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium hover:bg-white/20"
-                >
-                  <span>Done</span>
-                  <CloseIcon className="h-3 w-3" />
-                </button>
-              </div>
-
+          <FloatingSettingPopover
+            open={showPrefs}
+            title="Clock Options"
+            onClose={() => setShowPrefs(false)}
+            anchorRef={visualRef}
+            ignoreRefs={[optionsBtnRef]}
+            widthClassName="w-64"
+            ariaLabel="Clock display options"
+          >
+            <div className="flex flex-col gap-2.5 text-[11px]">
               <div className="flex flex-wrap gap-1">
                 {(["digital", "flip", "editorial", "analog"] as ClockVisualStyle[]).map(
                   (st) => (
@@ -465,7 +414,7 @@ export function ClockWidget({
                 ))}
               </select>
             </div>
-          )}
+          </FloatingSettingPopover>
         </div>
       )}
     </div>

@@ -167,19 +167,19 @@ export const SPECIES_PROFILES: Record<CompanionId, SpeciesProfile> = {
     name: "Forest Spirit",
     role: "forest_keeper",
     biomeTitle: "Canopy Edge",
-    homeZone: { xFrac: 0.77, yFrac: 0.78, stationProp: "plant", sleepPillow: "pillow_blue" },
+    homeZone: { xFrac: 0.77, yFrac: 0.78, preferWidgetRoof: true, stationProp: "plant", sleepPillow: "pillow_blue" },
     backdropProps: ["plant"],
     favProp: "petals",
     initialStash: ["wheat", "petals"],
-    speed: 1.25,
+    speed: 1.32,
     hungerRate: 0.9,
-    energyDrain: 1.15,
-    curiosityRate: 1.55,
-    socialRate: 1.5,
-    playfulness: 1.1,
-    mischiefRate: 0.3,
-    dwellMinMs: 8000,
-    dwellMaxMs: 13500,
+    energyDrain: 0.95,
+    curiosityRate: 1.85,
+    socialRate: 1.65,
+    playfulness: 1.45,
+    mischiefRate: 0.35,
+    dwellMinMs: 7500,
+    dwellMaxMs: 12500,
   },
   raccoon: {
     name: "Bandit Raccoon",
@@ -227,16 +227,16 @@ export const SPECIES_PROFILES: Record<CompanionId, SpeciesProfile> = {
     name: "Chibi Scholar",
     role: "daydream_scholar",
     biomeTitle: "Dream Corner",
-    homeZone: { xFrac: 0.82, yFrac: 0.48, stationProp: "open_book", sleepPillow: "pillow_blue" },
+    homeZone: { xFrac: 0.82, yFrac: 0.48, preferWidgetRoof: true, stationProp: "open_book", sleepPillow: "pillow_blue" },
     backdropProps: ["bookshelf"],
     favProp: "bread",
     initialStash: ["bread", "wheat"],
-    speed: 1.6,
+    speed: 1.65,
     hungerRate: 1.0,
-    energyDrain: 1.1,
-    curiosityRate: 1.6,
-    socialRate: 1.7,
-    playfulness: 1.65,
+    energyDrain: 0.98,
+    curiosityRate: 1.8,
+    socialRate: 1.8,
+    playfulness: 1.85,
     mischiefRate: 0.55,
     dwellMinMs: 8500,
     dwellMaxMs: 13500,
@@ -772,32 +772,51 @@ export function selectBestUtilityGoal(ctx: GoalScoringContext): SimGoalType {
     });
   }
 
-  if (role === "book_scholar" || role === "daydream_scholar" || id === "custom") {
-    const studyBoost = isBreakPhase ? 0.32 : 0.74;
+  if (role === "book_scholar" || role === "daydream_scholar" || role === "forest_keeper" || id === "custom") {
+    const studyBoost = isBreakPhase ? 0.38 : 0.78;
     candidates.push({
       goal: "read_book_study",
-      score: (Math.pow(dNorm, 1.1) * studyBoost + cNorm * 0.28) * (0.9 + Math.random() * 0.2),
+      score: (Math.pow(dNorm, 1.05) * studyBoost + cNorm * 0.34) * (0.9 + Math.random() * 0.2),
     });
   }
 
-  if ((role === "climber_napper" || role === "ledge_acrobat" || id === "fox") && ctx.hasPerchableWidget) {
+  if (
+    (role === "climber_napper" ||
+      role === "ledge_acrobat" ||
+      role === "daydream_scholar" ||
+      role === "forest_keeper" ||
+      id === "fox") &&
+    ctx.hasPerchableWidget
+  ) {
     candidates.push({
       goal: "perch_widget_roof",
       score:
-        ((role === "climber_napper" || role === "ledge_acrobat" ? 0.65 : 0.25) +
-          tiredNorm * 0.42 +
-          cNorm * 0.3) *
+        ((role === "climber_napper" ||
+        role === "ledge_acrobat" ||
+        role === "daydream_scholar" ||
+        role === "forest_keeper"
+          ? 0.72
+          : 0.25) +
+          tiredNorm * 0.36 +
+          cNorm * 0.34) *
         (0.88 + Math.random() * 0.24),
     });
   }
 
-  if (role === "forest_keeper" || role === "ledge_acrobat" || role === "climber_napper") {
+  if (
+    role === "forest_keeper" ||
+    role === "ledge_acrobat" ||
+    role === "climber_napper" ||
+    role === "daydream_scholar"
+  ) {
     candidates.push({
       goal: "climb_edge_lookout",
       score:
-        ((role === "forest_keeper" || role === "ledge_acrobat" ? 0.56 : 0.38) +
-          cNorm * 0.42 +
-          (1 - tiredNorm) * 0.2) *
+        ((role === "forest_keeper" || role === "ledge_acrobat" || role === "daydream_scholar"
+          ? 0.68
+          : 0.4) +
+          cNorm * 0.44 +
+          (1 - tiredNorm) * 0.24) *
         (0.85 + Math.random() * 0.28),
     });
   }
@@ -854,7 +873,7 @@ export function selectBestUtilityGoal(ctx: GoalScoringContext): SimGoalType {
     score: (0.2 + (1 - hNorm) * 0.24 + tiredNorm * 0.22) * (0.85 + Math.random() * 0.25),
   });
 
-  const restRoleBoost = id === "panda" || id === "totoro" || id === "cat" ? 0.3 : 0.14;
+  const restRoleBoost = id === "panda" || id === "cat" ? 0.28 : 0.14;
   candidates.push({
     goal: "long_sleep_dwell",
     score:

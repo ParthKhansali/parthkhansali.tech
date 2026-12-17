@@ -137,12 +137,12 @@ export const workbenchItems: WorkbenchItem[] = [
   },
   {
     label: "Web",
-    title: "Study Studio between devices",
+    title: "Plomodoro between devices",
     detail:
-      "I can pick up my tasks and study history on another device. A running timer stays on the device where I started it, and my wallpapers stay in that browser.",
+      "I can pick up my tasks, hydration goal and study history on another device. A running timer stays on the device where I started it, and wallpapers stay in that browser.",
     links: [
-      { label: "Try the timer", href: "/pomodoro/" },
-      { label: "Study Studio", href: "/projects/study-studio/" },
+      { label: "Try Plomodoro", href: "/pomodoro/" },
+      { label: "Plomodoro & Study Studio", href: "/projects/study-studio/" },
     ],
   },
   {

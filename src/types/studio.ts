@@ -9,6 +9,18 @@ export type TimerVisualStyle =
   | "editorial-flip"
   | "horizon-minimal";
 
+export type WaterSpiritId =
+  | "oak-dryad"
+  | "shark-cat"
+  | "star-bunny"
+  | "bonsai-frog"
+  | "ember-dragon"
+  | "grove-serpent"
+  | "mist-kirin"
+  | "ocean-whale";
+
+export type CosmeticThemeId = "none" | WaterSpiritId;
+
 export type CompanionId =
   | "cat"
   | "dog"
@@ -81,7 +93,83 @@ export type WidgetKind =
   | "sound"
   | "stats"
   | "notes"
-  | "quote";
+  | "quote"
+  | "hydration";
+
+export type HydrationUnit = "ml" | "oz";
+
+export type HydrationVesselStyle =
+  | "bottle"
+  | "plant"
+  | "tumbler"
+  | "teacup"
+  | "bowl"
+  | "flask";
+
+export type HydrationLiquidTheme =
+  | "sky"
+  | "matcha"
+  | "sakura"
+  | "amber"
+  | "lavender"
+  | "accent";
+
+export type HydrationInkTone = "auto" | "chalk" | "ink";
+
+export type HydrationVitality =
+  | "dehydrated"
+  | "thirsty"
+  | "steady"
+  | "hydrated"
+  | "blooming";
+
+export interface HydrationShiftEvent {
+  id: number;
+  direction: "up" | "down" | "bloom";
+  deltaMl: number;
+  atMs: number;
+}
+
+export interface HydrationLogEntry {
+  id: string;
+  dateKey: string;
+  atMs: number;
+  amountMl: number;
+  source: "bottle-drag" | "quick-sip" | "break-prompt" | "manual";
+}
+
+export type SideCompanionProgressStyle =
+  | "minimal-bar"
+  | "aura-glow"
+  | "circular"
+  | "pct-only";
+
+export interface HydrationState {
+  dailyGoalMl: number;
+  vesselSizeMl: number;
+  vesselStyle: HydrationVesselStyle;
+  liquidTheme: HydrationLiquidTheme;
+  inkTone: HydrationInkTone;
+  unit: HydrationUnit;
+  remindersEnabled: boolean;
+  chimeOnReminder: boolean;
+  intervalMinutes: number;
+  sipPresetMl: number;
+  showSideCompanion?: boolean;
+  sideProgressStyle?: SideCompanionProgressStyle;
+  spiritAtmosphereEnabled?: boolean;
+  logs: HydrationLogEntry[];
+  dailyArchiveMl: Record<string, number>;
+  lastReminderAtMs: number | null;
+  snoozedUntilMs: number | null;
+  focusSecondsSinceLastSip: number;
+  activeSpiritId?: WaterSpiritId;
+  completedGoalDates?: string[];
+  avatarFrameId?: CosmeticThemeId;
+  bannerId?: CosmeticThemeId;
+  profileEffectId?: CosmeticThemeId;
+  cosmeticsUpdatedAtMs?: number;
+}
 
 export type BatteryVisualStyle = "minimal" | "pill" | "bar";
 
@@ -105,6 +193,7 @@ export interface WidgetAppearance {
   textOpacity: number;    // 0.45..1
   radius: WidgetRadiusPreset;
   tintColor: string;      // "" = theme default, or hex
+  paperMode?: boolean;    // tactile sketchbook grain + ink edge treatment
 }
 
 export interface WidgetMobileOverride {
@@ -333,5 +422,7 @@ export interface StudioPersistedState {
   dailyGoalMinutes: number;
   /** Persistent Smart Snapping toggle (true by default). */
   snapToGrid: boolean;
+  /** Break-aware hydration goal, logs, and interactive vessel preferences. */
+  hydration?: HydrationState;
   runtime: TimerRuntimeState;
 }

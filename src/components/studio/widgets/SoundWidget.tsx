@@ -112,7 +112,7 @@ export function SoundWidget({
               onChange={(e) =>
                 onUpdateSound({ chime: e.target.value as ChimeSoundId })
               }
-              className="min-w-0 max-w-full rounded-lg border border-[var(--st-border)] bg-[var(--st-ground)]/50 px-2 py-0.5 text-[11px]"
+              className="min-w-0 max-w-full rounded-lg border border-[var(--st-border)] bg-[var(--st-card-well)] px-2 py-0.5 text-[11px]"
             >
               <option value="singing-bowl">Singing Bowl</option>
               <option value="soft-bell">Soft Bell</option>
@@ -188,7 +188,7 @@ export function SoundWidget({
                 customAudioPlaying: Boolean(e.target.value),
               })
             }
-            className="w-full rounded-lg border border-[var(--st-border)] bg-black/30 px-2 py-1 text-[11px]"
+            className="w-full rounded-lg border border-[var(--st-border)] bg-[var(--st-card-well)] px-2 py-1 text-[11px]"
           >
             <option value="">No local audio selected</option>
             {audioAssets.map((a) => (

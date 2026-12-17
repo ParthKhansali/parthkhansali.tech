@@ -12,9 +12,9 @@ const columns = [
       { label: "Home", href: "/" },
       { label: "Work", href: "/projects/" },
       { label: "Notes", href: "/notes/" },
-      { label: "Resume", href: "/resume/" },
+      { label: "Resume (soon)", href: "/resume/" },
       { label: "Lounge", href: "/lounge/" },
-      { label: "Pomodoro", href: "/pomodoro/" },
+      { label: "Plomodoro", href: "/pomodoro/" },
     ],
   },
   {
@@ -104,7 +104,6 @@ export default function SiteFooter() {
           <span>
             {siteConfig.location.city}, {siteConfig.location.region} · <LocalClock />
           </span>
-          <span>Set in Plus Jakarta Sans.</span>
           <BootPreviewButton />
         </div>
       </div>

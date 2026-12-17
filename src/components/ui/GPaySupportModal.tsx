@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { withBasePath } from "@/data/site";
 import { IconClose } from "@/components/ui/Icons";
+import { SlidingTabGroup } from "@/components/ui/SlidingTabGroup";
+import { BlurIconSwap } from "@/components/ui/BlurIconSwap";
 
 export const GPAY_UPI_ID = "parthkhansali@okaxis";
 
@@ -152,58 +154,37 @@ export function GPaySupportCard({
             Late-night shipping runs on chai and momos. Pick a quick amount to lock it into the QR &amp; UPI link, or scan the open GPay card for any amount.
           </p>
 
-          <div
+          <SlidingTabGroup<string>
             role="group"
-            aria-label="Quick UPI amount presets"
+            ariaLabel="Quick UPI amount presets"
+            activeId={selectedAmount === null ? "any" : String(selectedAmount)}
+            onChange={(id) => setSelectedAmount(id === "any" ? null : Number(id))}
             className={
               isStudio
-                ? `flex flex-wrap gap-1.5 pt-1 ${compact ? "justify-center" : ""}`
-                : "support-food-presets"
+                ? `max-w-full overflow-x-auto border border-[var(--st-border)] bg-[var(--st-surface-paper)] ${
+                    compact ? "mx-auto" : ""
+                  }`
+                : "support-food-presets kx-glide-track--portfolio"
             }
-          >
-            <button
-              type="button"
-              onClick={() => setSelectedAmount(null)}
-              aria-pressed={selectedAmount === null}
-              className={
-                isStudio
-                  ? `rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                      selectedAmount === null
-                        ? "border-[var(--st-accent)] bg-[var(--st-accent)] text-[var(--st-on-accent)] font-semibold"
-                        : "border-[var(--st-border)] bg-white/5 text-[var(--st-ink-muted)] hover:bg-white/10"
-                    }`
-                  : `support-food-preset ${selectedAmount === null ? "is-active" : ""}`
-              }
-            >
-              Any (GPay QR)
-            </button>
-            {UPI_PRESETS.map((preset) => {
-              const active = selectedAmount === preset.amount;
-              return (
-                <button
-                  key={preset.amount}
-                  type="button"
-                  onClick={() => setSelectedAmount(preset.amount)}
-                  aria-pressed={active}
-                  className={
-                    isStudio
-                      ? `rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                          active
-                            ? "border-[var(--st-accent)] bg-[var(--st-accent)] text-[var(--st-on-accent)] font-semibold"
-                            : preset.popular
-                            ? "border-[var(--st-secondary)]/55 bg-[var(--st-secondary)]/12 text-[var(--st-ink)] hover:bg-[var(--st-secondary)]/20"
-                            : "border-[var(--st-border)] bg-white/5 text-[var(--st-ink-muted)] hover:bg-white/10"
-                        }`
-                      : `support-food-preset ${active ? "is-active" : ""} ${
-                          preset.popular ? "is-popular" : ""
-                        }`
-                  }
-                >
-                  {preset.label} · {preset.item}
-                </button>
-              );
-            })}
-          </div>
+            pillClassName={isStudio ? "" : "support-food-preset-pill"}
+            buttonClassName={
+              isStudio
+                ? "px-2.5 py-1 text-[11px] font-medium whitespace-nowrap rounded-full"
+                : "support-food-preset"
+            }
+            activeButtonClassName={
+              isStudio
+                ? "!text-[var(--st-on-accent)] font-semibold"
+                : "is-active"
+            }
+            items={[
+              { id: "any", label: "Any" },
+              ...UPI_PRESETS.map((preset) => ({
+                id: String(preset.amount),
+                label: preset.popular ? `${preset.label} ★` : preset.label,
+              })),
+            ]}
+          />
 
           <div
             className={
@@ -214,6 +195,7 @@ export function GPaySupportCard({
           >
             <a
               href={activeUpiUri}
+              data-magnetic="4"
               className={
                 isStudio
                   ? "studio-btn studio-btn-primary text-xs"
@@ -225,9 +207,26 @@ export function GPaySupportCard({
             <button
               type="button"
               onClick={handleCopyUpi}
-              className={isStudio ? "studio-btn text-xs" : "btn btn--small"}
+              data-magnetic="3"
+              className={`kx-progress-btn ${copied ? "is-done kx-pulse-once" : ""} ${
+                isStudio ? "studio-btn text-xs" : "btn btn--small"
+              }`}
             >
-              {copied ? `Copied ${GPAY_UPI_ID}` : `Copy: ${GPAY_UPI_ID}`}
+              <BlurIconSwap
+                active={copied}
+                activeIcon={
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                }
+                inactiveIcon={
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <rect x="9" y="9" width="13" height="13" rx="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                }
+              />
+              <span>{copied ? `Copied ${GPAY_UPI_ID}` : `Copy: ${GPAY_UPI_ID}`}</span>
             </button>
           </div>
           <p className={isStudio ? "text-[11px] text-[var(--st-ink-muted)]" : "card-meta"} style={{ marginTop: "0.4rem" }}>
@@ -283,7 +282,7 @@ export function GPaySupportTrigger({
           role="presentation"
         >
           <div
-            className="card support-food-modal"
+            className="card support-food-modal kx-mask-reveal"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -293,7 +292,7 @@ export function GPaySupportTrigger({
               <span className="wall-modal-tag">UPI // PARTHKHANSALI@OKAXIS</span>
               <button
                 type="button"
-                className="awrs-icon-btn awrs-close-btn"
+                className="awrs-icon-btn awrs-close-btn kx-fitts-hit"
                 onClick={() => setOpen(false)}
                 aria-label="Close support dialog"
                 title="Close (Esc)"
@@ -301,7 +300,9 @@ export function GPaySupportTrigger({
                 <IconClose size={15} />
               </button>
             </div>
-            <GPaySupportCard compact variant="portfolio" />
+            <div className="kx-stage">
+              <GPaySupportCard compact variant="portfolio" />
+            </div>
           </div>
         </div>
       )}

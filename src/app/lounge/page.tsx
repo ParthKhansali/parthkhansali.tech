@@ -215,6 +215,7 @@ export default function LoungePage() {
             <div className="wall-cta-wrap">
               <button
                 type="button"
+                data-magnetic="5"
                 className="btn btn--primary wall-pin-cta-btn"
                 onClick={() => setModalOpen(true)}
               >

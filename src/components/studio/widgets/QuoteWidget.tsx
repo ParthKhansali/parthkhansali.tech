@@ -46,7 +46,7 @@ export function QuoteWidget({
               <button
                 type="button"
                 onClick={onNext}
-                className="rounded-full bg-black/35 px-2 py-0.5 hover:bg-black/55"
+                className="studio-sketch-btn bg-[var(--st-chip-bg)] px-2 py-0.5 hover:border-[var(--st-accent)]"
               >
                 Next
               </button>
@@ -56,7 +56,7 @@ export function QuoteWidget({
                   setDraft(current);
                   setEditing(true);
                 }}
-                className="rounded-full bg-black/35 px-2 py-0.5 hover:bg-black/55"
+                className="studio-sketch-btn bg-[var(--st-chip-bg)] px-2 py-0.5 hover:border-[var(--st-accent)]"
               >
                 Edit
               </button>
@@ -77,7 +77,7 @@ export function QuoteWidget({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             aria-label="Custom study quote"
-            className="min-w-0 flex-1 rounded-xl border border-[var(--st-border)] bg-black/45 px-2.5 py-1 text-xs"
+            className="min-w-0 flex-1 rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-2.5 py-1 text-xs"
           />
           <button
             type="submit"

@@ -68,12 +68,12 @@ export function StudyAnchorWidget({
           aria-label="Currently studying subject or goal"
           placeholder="What are you working on?"
           style={{ fontSize: `${subjectFontPx}px` }}
-          className="studio-display w-full rounded-xl border border-transparent bg-transparent px-1 py-0.5 font-medium focus:border-[var(--st-border)] focus:bg-black/20"
+          className="studio-display w-full rounded-xl border border-transparent bg-transparent px-1 py-0.5 font-medium focus:border-[var(--st-border)] focus:bg-[var(--st-card-well)]"
         />
       )}
 
       {science.zeigarnikHook && (
-        <p className="truncate text-xs opacity-80">
+        <p className="truncate text-xs opacity-85">
           <span className="font-semibold text-[var(--st-secondary)]">
             Resume hook:
           </span>{" "}
@@ -82,9 +82,9 @@ export function StudyAnchorWidget({
       )}
 
       {expanded && !filmMode && (
-        <div className="mt-1 flex flex-col gap-2 rounded-2xl border border-[var(--st-border)] bg-black/25 p-2.5 text-xs">
+        <div className="mt-1 flex flex-col gap-2 rounded-2xl border border-dashed border-[var(--st-border)] bg-[var(--st-card-well)] p-2.5 text-xs">
           <div className="space-y-1">
-            <label htmlFor="if-cue" className="block text-[10px] uppercase tracking-wider opacity-70">
+            <label htmlFor="if-cue" className="block text-[10px] uppercase tracking-wider opacity-75">
               If-Then Implementation Intention
             </label>
             <input
@@ -93,7 +93,7 @@ export function StudyAnchorWidget({
               value={science.ifTrigger}
               onChange={(e) => onUpdate({ ifTrigger: e.target.value })}
               placeholder="If [situation/time]..."
-              className="w-full rounded-lg border border-[var(--st-border)] bg-black/30 px-2 py-1 text-xs"
+              className="w-full rounded-lg border border-[var(--st-border)] bg-[var(--st-card-well)] px-2 py-1 text-xs"
             />
             <input
               type="text"
@@ -101,12 +101,12 @@ export function StudyAnchorWidget({
               value={science.thenAction}
               onChange={(e) => onUpdate({ thenAction: e.target.value })}
               placeholder="then I will [concrete action]..."
-              className="w-full rounded-lg border border-[var(--st-border)] bg-black/30 px-2 py-1 text-xs"
+              className="w-full rounded-lg border border-[var(--st-border)] bg-[var(--st-card-well)] px-2 py-1 text-xs"
             />
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="zeigarnik-hook" className="block text-[10px] uppercase tracking-wider opacity-70">
+            <label htmlFor="zeigarnik-hook" className="block text-[10px] uppercase tracking-wider opacity-75">
               Zeigarnik Break Bookmark
             </label>
             <input
@@ -115,7 +115,7 @@ export function StudyAnchorWidget({
               value={science.zeigarnikHook}
               onChange={(e) => onUpdate({ zeigarnikHook: e.target.value })}
               placeholder="Stopped mid-problem at..."
-              className="w-full rounded-lg border border-[var(--st-border)] bg-black/30 px-2 py-1 text-xs"
+              className="w-full rounded-lg border border-[var(--st-border)] bg-[var(--st-card-well)] px-2 py-1 text-xs"
             />
           </div>
         </div>

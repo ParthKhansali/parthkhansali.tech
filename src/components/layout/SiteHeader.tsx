@@ -14,9 +14,9 @@ import { IconClose, IconFileText, IconInstagram } from "@/components/ui/Icons";
 const navigation = [
   { href: "/", label: "Home" },
   { href: "/projects/", label: "Work" },
-  { href: "/resume/", label: "Resume" },
+  { href: "/notes/", label: "Notes" },
   { href: "/lounge/", label: "Lounge" },
-  { href: "/pomodoro/", label: "Pomodoro" },
+  { href: "/pomodoro/", label: "Plomodoro" },
   { href: "/#contact", label: "Contact" },
 ];
 
@@ -293,7 +293,8 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
           {/* Desktop Search / Command Menu Button */}
           <button
             type="button"
-            className="nav-search-btn"
+            data-magnetic="4"
+            className="nav-search-btn kx-fitts-hit"
             onClick={openModal}
             title="Open command menu (⌘K)"
             aria-label="Search and menu"
@@ -327,6 +328,7 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
           {/* Say Hi Link */}
           <PortfolioLink
             href="/#contact"
+            data-magnetic={4}
             className="btn btn--primary btn--small nav-say-hi"
           >
             Say hi
@@ -538,13 +540,8 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                   className={`awrs-page-tile ${pathname.startsWith("/resume") ? "is-active" : ""}`}
                   onClick={() => closeModal(false)}
                 >
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
-                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-                    <line x1="9" y1="7" x2="15" y2="7" />
-                    <line x1="9" y1="11" x2="13" y2="11" />
-                  </svg>
-                  <span className="awrs-tile-label">Resume</span>
+                  <IconFileText size={17} />
+                  <span className="awrs-tile-label">Resume (soon)</span>
                 </PortfolioLink>
 
                 <PortfolioLink
@@ -572,13 +569,12 @@ export default function SiteHeader({ items }: { items: SearchItem[] }) {
                     <path d="M12 9v4l2.5 1.5" />
                     <path d="M9 2h6" />
                   </svg>
-                  <span className="awrs-tile-label">Pomodoro</span>
+                  <span className="awrs-tile-label">Plomodoro</span>
                 </PortfolioLink>
 
                 <PortfolioLink
                   href="/#contact"
                   className="awrs-page-tile"
-                  style={{ gridColumn: "1 / -1" }}
                   onClick={() => closeModal(false)}
                 >
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

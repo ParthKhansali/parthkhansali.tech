@@ -6,8 +6,8 @@ export type SearchItem = { href: string; name: string; kind: string; terms: stri
 
 // Send the command menu a small index instead of bundling every article and case study.
 export const searchItems: SearchItem[] = [
-  { href: "/pomodoro/", name: "Open Study Studio", kind: "Focus timer", terms: "Pomodoro Flowtime stopwatch marathon ambient sound" },
-  { href: "/resume/", name: "Resume", kind: "Print or save as PDF", terms: "CV résumé education experience" },
+  { href: "/pomodoro/", name: "Open Plomodoro (Study Timer)", kind: "Pomodoro & Hydration App", terms: "Plomodoro Pomodoro Flowtime stopwatch marathon water bottle hydration reminder paper craft ambient sound" },
+  { href: "/resume/", name: "Resume Status", kind: "Offline while building fast", terms: "CV résumé status updating" },
   { href: "/#leadership", name: "Model UN and outreach", kind: outreach, terms: "MUN leadership colleges schools workshops awards hackathons Director General" },
   { href: "/#skills", name: "Skills and tools", kind: "Home", terms: "stack technologies" },
   { href: "/#workbench", name: "On my workbench", kind: "Home", terms: "current projects" },

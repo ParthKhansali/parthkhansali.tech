@@ -18,9 +18,10 @@ import {
   IconEraser,
   IconPen,
   IconPin,
-  IconTrash,
   IconUndo,
 } from "@/components/ui/Icons";
+import { HoldToConfirmButton } from "@/components/ui/HoldToConfirmButton";
+import { SlidingTabGroup } from "@/components/ui/SlidingTabGroup";
 
 interface WallPinModalProps {
   isOpen: boolean;
@@ -289,7 +290,7 @@ export default function WallPinModal({
   return (
     <div className="awrs-modal-backdrop" onClick={onClose}>
       <div
-        className="wall-modal-card card"
+        className="wall-modal-card card kx-mask-reveal"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -303,7 +304,7 @@ export default function WallPinModal({
           </div>
           <button
             type="button"
-            className="awrs-search-clear"
+            className="awrs-search-clear kx-fitts-hit"
             onClick={onClose}
             aria-label="Close dialog"
           >
@@ -315,32 +316,42 @@ export default function WallPinModal({
         </div>
 
         {/* Tab Switcher */}
-        <div className="wall-modal-tabs">
-          <button
-            type="button"
-            className={`wall-modal-tab ${activeTab === "note" ? "is-active" : ""}`}
-            onClick={() => setActiveTab("note")}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="16" y1="13" x2="8" y2="13" />
-              <line x1="16" y1="17" x2="8" y2="17" />
-            </svg>
-            <span>Write a Note</span>
-          </button>
-
-          <button
-            type="button"
-            className={`wall-modal-tab ${activeTab === "draw" ? "is-active" : ""}`}
-            onClick={() => setActiveTab("draw")}
-          >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
-            </svg>
-            <span>Draw Something</span>
-          </button>
-        </div>
+        <SlidingTabGroup<"note" | "draw">
+          activeId={activeTab}
+          onChange={setActiveTab}
+          ariaLabel="Pin type"
+          className="wall-modal-tabs"
+          pillClassName="wall-modal-tab-pill"
+          buttonClassName="wall-modal-tab"
+          activeButtonClassName="is-active"
+          items={[
+            {
+              id: "note",
+              label: (
+                <>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="16" y1="13" x2="8" y2="13" />
+                    <line x1="16" y1="17" x2="8" y2="17" />
+                  </svg>
+                  <span>Write a Note</span>
+                </>
+              ),
+            },
+            {
+              id: "draw",
+              label: (
+                <>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z" />
+                  </svg>
+                  <span>Draw Something</span>
+                </>
+              ),
+            },
+          ]}
+        />
 
         {/* Authentication Notice if not signed in */}
         {!currentUser && (
@@ -480,14 +491,15 @@ export default function WallPinModal({
                   <IconUndo size={13} />
                   <span>Undo</span>
                 </button>
-                <button
-                  type="button"
+                <HoldToConfirmButton
+                  idleLabel="Clear"
+                  holdingLabel="Clearing"
+                  confirmedLabel="Cleared"
+                  holdMs={650}
+                  onConfirm={handleClear}
                   className="wall-tool-btn"
-                  onClick={handleClear}
-                >
-                  <IconTrash size={13} />
-                  <span>Clear</span>
-                </button>
+                  title="Press and hold to clear sketch"
+                />
               </div>
             </div>
 
@@ -514,11 +526,16 @@ export default function WallPinModal({
           </button>
           <button
             type="button"
-            className="btn btn--primary"
+            data-magnetic="4"
+            className={`btn btn--primary kx-progress-btn ${submitting ? "is-working" : ""}`}
             onClick={handleSubmit}
             disabled={submitting || (activeTab === "note" && !noteText.trim())}
           >
-            <IconPin size={14} />
+            {submitting ? (
+              <span aria-hidden="true" className="kx-spinner" />
+            ) : (
+              <IconPin size={14} />
+            )}
             <span>{submitting ? "Pinning..." : activeTab === "note" ? "Pin Note" : "Pin Sketch"}</span>
           </button>
         </div>

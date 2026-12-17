@@ -1,3 +1,7 @@
+import {
+  DEFAULT_HYDRATION_STATE,
+  mergeHydrationStates,
+} from "@/lib/studio/hydration";
 import { migrateLegacyWidgetCoords } from "@/lib/studio/canvasCoords";
 import {
   BUILTIN_SCENES,
@@ -275,6 +279,7 @@ export function safeParseState(raw: string | null): StudioPersistedState {
         parsedLayoutVersion >= 2 && typeof parsed.snapToGrid === "boolean"
           ? parsed.snapToGrid
           : true,
+      hydration: mergeHydrationStates(DEFAULT_HYDRATION_STATE, parsed.hydration),
     };
   } catch {
     return INITIAL_STUDIO_STATE;
@@ -437,5 +442,6 @@ export function mergeStudioStates(
     tasks: mergedTasks,
     logs: mergedLogs,
     dailyArchive: mergedArchive,
+    hydration: mergeHydrationStates(baseRemote.hydration, overlayLocal.hydration),
   };
 }

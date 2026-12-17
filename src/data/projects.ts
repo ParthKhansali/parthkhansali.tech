@@ -272,17 +272,17 @@ export const projects: Project[] = [
   },
   {
     slug: "study-studio",
-    name: "Study Studio",
+    name: "Plomodoro",
     tier: "completed",
-    kind: "Focus & Pomodoro web workspace",
-    seoTitle: "Study Studio: Pomodoro, Flowtime & 24h Focus Timer",
+    kind: "Pomodoro timer & hydration workspace",
+    seoTitle: "Plomodoro: Online Pomodoro Timer, Flowtime & Hydration Workspace",
     status: "Live on site",
     summary:
-      "A free browser workspace with Pomodoro and Flowtime timers, custom backgrounds, ambient audio and optional study history sync.",
+      "A free browser Pomodoro timer app (formerly Study Studio) with Flowtime, break-aware hydration tracking, a draggable paper water bottle, custom backgrounds and sync.",
     body: [
-      "Sometimes the next break is 25 minutes away. Sometimes it's whenever a test finally passes. I built Study Studio so people can switch between those rhythms without rebuilding their desks.",
-      "You can put a clock next to a task list, move a timer across the screen and mix rain with brown noise. Film Mode hides the controls. A recall prompt lets you jot down what you remember after a session.",
-      "You can start as a guest. Sign in with Google to carry your settings, tasks and study history to another device. Your own background videos, music and fonts stay in the browser where you imported them.",
+      "Sometimes the next break is 25 minutes away. Sometimes it's whenever a test finally passes. I built Plomodoro (formerly Study Studio) so people can switch between those rhythms without rebuilding their desks or forgetting to drink water during long stretches.",
+      "You can put a clock next to a task list, drag the liquid level inside a hand-drawn paper bottle during breaks, move a timer across the screen and mix rain with brown noise. Film Mode hides the controls, and a recall prompt lets you jot down what you remember on ruled paper after a block.",
+      "You can start as a guest. Sign in with Google to carry your settings, tasks, hydration goals and study history to another device. Your own background videos, music and fonts stay in the browser where you imported them.",
     ],
     details: [
       {
@@ -290,51 +290,55 @@ export const projects: Project[] = [
         text: "Choose Pomodoro, Flowtime, a 24-hour Marathon countdown or a stopwatch. The display calculates elapsed time from timestamps.",
       },
       {
+        label: "Hydration & Paper Craft",
+        text: "Break-timed water reminders trigger after 20+ focus minutes or a 45-minute active cap. Drag the hand-drawn water bottle or switch widgets between Paper Craft and glass surfaces.",
+      },
+      {
         label: "Local files",
         text: "IndexedDB stores imported images, videos, audio, companion artwork and fonts on this device.",
       },
       {
         label: "Sound and motion",
-        text: "Web Audio mixes ambient recordings with generated noise. Pixel companions can roam the desk or perch on a timer.",
+        text: "Web Audio mixes ambient recordings with generated noise and quiet droplet cues. Pixel companions can roam the desk or perch on a timer.",
       },
       {
         label: "Study history",
-        text: "A 16-week heatmap shows past sessions. Leaderboard sharing is off by default.",
+        text: "A 16-week heatmap correlates daily focus blocks with hydration consistency. Leaderboard sharing is off by default.",
       },
     ],
     caseStudy: {
       problem:
-        "A timer has to keep time while a student reads in another tab. A study log has to keep sessions recorded on two different devices.",
+        "A timer has to keep time while a student reads in another tab, track sessions across devices, and nudge hydration at real breaks rather than jarring alarms mid-sprint.",
       role:
-        "I built the timer, widget layout, audio mixer, local file store and the optional Firestore sync system.",
+        "I built the timer, widget layout, draggable paper water bottle, audio mixer, local file store and optional Firestore sync system.",
       architecture: [
-        "The browser tracks each timer's start time and accumulated work. After long interruptions it can recover a timer in a paused state.",
-        "Local files stay in IndexedDB. Signed-in accounts can sync a smaller workspace record with Firestore.",
+        "The browser tracks each timer's start time and active focus time since the last sip. After long interruptions it recovers timers cleanly paused.",
+        "Local files stay in IndexedDB. Signed-in accounts can sync workspace settings, hydration totals and study logs with Firestore.",
       ],
       decisions: [
-        "Wait for the signed-in profile to load before writing changes. Check its revision and merge sessions by ID if another device has edited the history.",
-        "Fold older logs into daily totals as the history grows. This keeps the heatmap useful without sending the full history on every edit.",
+        "Wait for the signed-in profile to load before writing changes. Merge logs and hydration records safely across devices so newer sips or blocks survive.",
+        "Anchor hydration prompts to Pomodoro break boundaries and a configurable active-focus cap instead of background clock nagging.",
       ],
       whatBroke: [
         "Choosing the longer of two histories lost new sessions from a second device. Matching each session by ID lets both contributions survive.",
         "Last week's scores could appear in the current rankings. Firestore now selects the week before sorting entries by minutes.",
       ],
       results:
-        "Study Studio is live on this site. Guests can run the full timer workspace, and signed-in users can sync privately without joining the leaderboard.",
+        "Plomodoro is live on this site. Guests can run timers and track hydration locally, and signed-in users can sync privately without joining the leaderboard.",
       whatNext: [
-        "Test the floating timer on more mobile browsers and make keyboard shortcuts easier to find.",
+        "Add break-aligned 20-20-20 eye rest cues beside the hydration flow and publish a dedicated showcase writeup.",
       ],
       honestLimits:
-        "The leaderboard counts self-reported timer sessions. Imported files need to be added separately on each device.",
+        "The leaderboard counts self-reported timer sessions. Imported media files stay on the device where they were added.",
     },
     media: {
       src: withBasePath("/shots/study-studio-1440.jpg"),
       srcSet: `${withBasePath("/shots/study-studio-720.jpg")} 720w, ${withBasePath("/shots/study-studio-1440.jpg")} 1440w`,
       width: 1440,
       height: 900,
-      alt: "Study Studio workspace showing the transparent 24-hour companion ring timer, floating clock and quote widgets, roaming pixel companions, campfire prop, and control docks over Sunset Selfie Cat.",
+      alt: "Plomodoro workspace showing the transparent 24-hour companion ring timer, floating clock and quote widgets, roaming pixel companions, campfire prop, and control docks over Sunset Selfie Cat.",
       caption:
-        "The Study Studio timer and floating widgets with a campfire and animated companions.",
+        "The Plomodoro (Study Studio) timer and floating widgets with a campfire and animated companions.",
     },
     stack: [
       "Next.js",
@@ -344,7 +348,7 @@ export const projects: Project[] = [
       "Web Audio API",
       "Firebase Spark",
     ],
-    links: [{ label: "Launch Study Studio", href: "/pomodoro/" }],
+    links: [{ label: "Launch Plomodoro", href: "/pomodoro/" }],
     schemaType: "SoftwareApplication",
     operatingSystem: "Any (Web Browser)",
     applicationCategory: "ProductivityApplication",

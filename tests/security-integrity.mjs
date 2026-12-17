@@ -57,9 +57,11 @@ function loadStudioHelpersFromSource() {
   const rewriteAll = (src) =>
     src
       .replaceAll("@/lib/studio/presets", "./presets.cjs")
+      .replaceAll("@/lib/studio/hydration", "./hydration.cjs")
       .replaceAll("@/lib/studio/canvasCoords", "./canvasCoords.cjs")
       .replaceAll("@/lib/studio/widgetRegistry", "./widgetRegistry.cjs");
 
+  transpileFile("src/lib/studio/hydration.ts", "hydration.cjs", rewriteAll);
   transpileFile("src/lib/studio/canvasCoords.ts", "canvasCoords.cjs", rewriteAll);
   transpileFile("src/lib/studio/widgetRegistry.ts", "widgetRegistry.cjs", rewriteAll);
   transpileFile("src/lib/studio/presets.ts", "presets.cjs", rewriteAll);
@@ -115,11 +117,17 @@ async function main() {
     email: "parthkhansali@gmail.com",
     email_verified: true,
   });
+  const parthLiveUser = testEnv.authenticatedContext("uid_parth_413", {
+    name: "Parth Khansali",
+    email: "parthkhansali@gmail.com",
+    email_verified: true,
+  });
   const guest = testEnv.unauthenticatedContext();
 
   const dbA = userA.firestore();
   const dbB = userB.firestore();
   const dbAdmin = adminUser.firestore();
+  const dbParthLive = parthLiveUser.firestore();
   const dbGuest = guest.firestore();
 
   const { presets, helpers, cleanup: cleanupTmp } = loadStudioHelpersFromSource();
@@ -548,6 +556,183 @@ async function main() {
     });
 
     // -----------------------------------------------------------------
+    // P0: Leaderboard Discord Card Cosmetic Updates & Tamper Prevention
+    // -----------------------------------------------------------------
+    await test("P0 allows owner cosmetic updates while blocking metric tampering, invalid enums, and cooldown bypass", async () => {
+      const seedPastTs = Timestamp.fromMillis(Date.now() - 20_000);
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), "studio_leaderboard", "uid_alice"), {
+          uid: "uid_alice",
+          displayName: "Alice Learner",
+          avatar: null,
+          totalMinutes: 4200,
+          sessionsCount: 28,
+          weeklyMinutes: 1400,
+          weeklySessions: 7,
+          weekKey: "2026-W50",
+          dailyDateKey: "2026-12-08",
+          dailyMinutes: 240,
+          dailySessions: 2,
+          streakDays: 10,
+          lastSessionDocId: "uid_alice_seed70h",
+          lastSessionMinutes: 120,
+          lastSubject: "Algorithms",
+          lastMode: "pomodoro",
+          updatedAt: seedPastTs,
+        });
+      });
+
+      const baseDoc = {
+        uid: "uid_alice",
+        displayName: "Alice Learner",
+        avatar: null,
+        totalMinutes: 4200,
+        sessionsCount: 28,
+        weeklyMinutes: 1400,
+        weeklySessions: 7,
+        weekKey: "2026-W50",
+        dailyDateKey: "2026-12-08",
+        dailyMinutes: 240,
+        dailySessions: 2,
+        streakDays: 10,
+        lastSessionDocId: "uid_alice_seed70h",
+        lastSessionMinutes: 120,
+        lastSubject: "Algorithms",
+        lastMode: "pomodoro",
+        updatedAt: serverTimestamp(),
+      };
+
+      // Owner cannot tamper metrics alongside cosmetic change
+      await assertFails(
+        setDoc(doc(dbA, "studio_leaderboard", "uid_alice"), {
+          ...baseDoc,
+          totalMinutes: 99999,
+          activeSpiritId: "shark-cat",
+          avatarFrameId: "shark-cat",
+          bannerId: "shark-cat",
+        })
+      );
+
+      // Owner cannot submit an invalid spirit/cosmetic enum
+      await assertFails(
+        setDoc(doc(dbA, "studio_leaderboard", "uid_alice"), {
+          ...baseDoc,
+          activeSpiritId: "hacked-dragon",
+        })
+      );
+
+      // Non-owner cannot overwrite Alice's cosmetics
+      await assertFails(
+        setDoc(doc(dbB, "studio_leaderboard", "uid_alice"), {
+          ...baseDoc,
+          activeSpiritId: "shark-cat",
+        })
+      );
+
+      // Valid owner cosmetic equip after >10s cooldown succeeds and persists
+      await assertSucceeds(
+        setDoc(doc(dbA, "studio_leaderboard", "uid_alice"), {
+          ...baseDoc,
+          activeSpiritId: "shark-cat",
+          avatarFrameId: "shark-cat",
+          bannerId: "shark-cat",
+          profileEffectId: "none",
+          spiritLevel: 8,
+          unlockedSpiritCount: 8,
+          hydrationStreakDays: 14,
+        })
+      );
+
+      // Second immediate cosmetic write within 10s cooldown is blocked
+      await assertFails(
+        setDoc(doc(dbA, "studio_leaderboard", "uid_alice"), {
+          ...baseDoc,
+          activeSpiritId: "oak-dryad",
+          avatarFrameId: "oak-dryad",
+          bannerId: "oak-dryad",
+          profileEffectId: "none",
+          spiritLevel: 8,
+          unlockedSpiritCount: 8,
+          hydrationStreakDays: 14,
+        })
+      );
+
+      const savedSnap = await assertSucceeds(getDoc(doc(dbB, "studio_leaderboard", "uid_alice")));
+      assert.equal(savedSnap.data().activeSpiritId, "shark-cat");
+      assert.equal(savedSnap.data().avatarFrameId, "shark-cat");
+      assert.equal(savedSnap.data().bannerId, "shark-cat");
+      assert.equal(savedSnap.data().totalMinutes, 4200);
+
+      // Admin user ("Parth Khansali") can hold 70h (4200m) + full unlocks and update leaderboard cosmetics
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await setDoc(doc(ctx.firestore(), "studio_leaderboard", "uid_parth_admin"), {
+          uid: "uid_parth_admin",
+          displayName: "Parth Khansali",
+          avatar: null,
+          totalMinutes: 4200,
+          sessionsCount: 12,
+          weeklyMinutes: 1400,
+          weeklySessions: 4,
+          weekKey: "2026-W50",
+          dailyDateKey: "2026-12-17",
+          dailyMinutes: 180,
+          dailySessions: 2,
+          streakDays: 21,
+          lastSessionDocId: "uid_parth_admin_s70",
+          lastSessionMinutes: 90,
+          lastSubject: "Systems Design",
+          lastMode: "pomodoro",
+          activeSpiritId: "shark-cat",
+          avatarFrameId: "shark-cat",
+          bannerId: "shark-cat",
+          profileEffectId: "none",
+          spiritLevel: 12,
+          unlockedSpiritCount: 8,
+          hydrationStreakDays: 14,
+          updatedAt: seedPastTs,
+        });
+      });
+
+      const adminRead = await assertSucceeds(getDoc(doc(dbB, "studio_leaderboard", "uid_parth_admin")));
+      assert.equal(adminRead.data().totalMinutes, 4200);
+      assert.equal(adminRead.data().unlockedSpiritCount, 8);
+      assert.equal(adminRead.data().activeSpiritId, "shark-cat");
+
+      // Admin can switch equipped cosmetic set cleanly after 10s cooldown without altering focus metrics
+      await assertSucceeds(
+        setDoc(doc(dbAdmin, "studio_leaderboard", "uid_parth_admin"), {
+          uid: "uid_parth_admin",
+          displayName: "Parth Khansali",
+          avatar: null,
+          totalMinutes: 4200,
+          sessionsCount: 12,
+          weeklyMinutes: 1400,
+          weeklySessions: 4,
+          weekKey: "2026-W50",
+          dailyDateKey: "2026-12-17",
+          dailyMinutes: 180,
+          dailySessions: 2,
+          streakDays: 21,
+          lastSessionDocId: "uid_parth_admin_s70",
+          lastSessionMinutes: 90,
+          lastSubject: "Systems Design",
+          lastMode: "pomodoro",
+          activeSpiritId: "ocean-whale",
+          avatarFrameId: "ocean-whale",
+          bannerId: "ocean-whale",
+          profileEffectId: "none",
+          spiritLevel: 12,
+          unlockedSpiritCount: 8,
+          hydrationStreakDays: 14,
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Unauthenticated users remain blocked from reading leaderboard
+      await assertFails(getDoc(doc(dbGuest, "studio_leaderboard", "uid_alice")));
+    });
+
+    // -----------------------------------------------------------------
     // P0/P1: studio_profiles Access, Revision Conflict, Cooldown & Deletion
     // -----------------------------------------------------------------
     await test("P0/P1 enforces studio_profiles owner-only access, revision lock, and deletion", async () => {
@@ -782,6 +967,137 @@ async function main() {
       // Unbounded lounge list (> 30) blocked, update/delete blocked
       await assertFails(getDocs(query(collection(dbGuest, "lounge_messages"), limit(100))));
       await assertFails(deleteDoc(doc(dbA, "lounge_messages", "msg_alice_1")));
+    });
+
+    // -----------------------------------------------------------------
+    // P0: Paused 413m Session Clamping, 30-Day Backdate Window & Empty-to-#1 Leaderboard Flow
+    // -----------------------------------------------------------------
+    await test("P0 verifies paused 413m active-span clamping, 30d backdate boundary, and rank #1 leaderboard query", async () => {
+      const now = Date.now();
+      const tenDaysAgoEnd = now - 10 * 86400_000;
+      const thirtyOneDaysAgoEnd = now - 31 * 86400_000;
+      const durationSec = 413 * 60; // 24780s
+      const dateStr10d = new Date(tenDaysAgoEnd).toISOString().slice(0, 10);
+
+      // Helper shard read so counters increment accurately without clobbering earlier tests
+      const shardSnap = await getDoc(doc(dbParthLive, "studio_metrics", "shard_2"));
+      const cur = shardSnap.exists() ? shardSnap.data() : { uniqueUsers: 0, totalSessions: 0, totalMinutes: 0 };
+
+      // 1) Raw un-clamped paused span (started 450m before endedAt for 413m active) fails rule check
+      const pausedBatch = writeBatch(dbParthLive);
+      pausedBatch.set(doc(dbParthLive, "studio_sessions", "uid_parth_413_rawpaused1"), {
+        uid: "uid_parth_413",
+        sessionId: "rawpaused1",
+        shardId: "shard_2",
+        startedAtMs: tenDaysAgoEnd - 450 * 60_000,
+        endedAtMs: tenDaysAgoEnd,
+        durationSeconds: durationSec,
+        creditedMinutes: 413,
+        mode: "stopwatch",
+        subject: "Deep Architecture",
+        weekKey: "2026-W49",
+        dateKey: dateStr10d,
+        createdAt: serverTimestamp(),
+      });
+      pausedBatch.set(doc(dbParthLive, "studio_metrics", "shard_2"), {
+        uniqueUsers: cur.uniqueUsers || 0,
+        totalSessions: (cur.totalSessions || 0) + 1,
+        totalMinutes: (cur.totalMinutes || 0) + 413,
+        lastEventKind: "session",
+        lastEventUid: "uid_parth_413",
+        lastSessionDocId: "uid_parth_413_rawpaused1",
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(pausedBatch.commit());
+
+      // 2) Sessions older than 30 days remain blocked
+      const staleBatch = writeBatch(dbParthLive);
+      staleBatch.set(doc(dbParthLive, "studio_sessions", "uid_parth_413_stale31d0"), {
+        uid: "uid_parth_413",
+        sessionId: "stale31d0",
+        shardId: "shard_2",
+        startedAtMs: thirtyOneDaysAgoEnd - durationSec * 1000,
+        endedAtMs: thirtyOneDaysAgoEnd,
+        durationSeconds: durationSec,
+        creditedMinutes: 413,
+        mode: "stopwatch",
+        subject: "Deep Architecture",
+        weekKey: "2026-W46",
+        dateKey: new Date(thirtyOneDaysAgoEnd).toISOString().slice(0, 10),
+        createdAt: serverTimestamp(),
+      });
+      staleBatch.set(doc(dbParthLive, "studio_metrics", "shard_2"), {
+        uniqueUsers: cur.uniqueUsers || 0,
+        totalSessions: (cur.totalSessions || 0) + 1,
+        totalMinutes: (cur.totalMinutes || 0) + 413,
+        lastEventKind: "session",
+        lastEventUid: "uid_parth_413",
+        lastSessionDocId: "uid_parth_413_stale31d0",
+        updatedAt: serverTimestamp(),
+      });
+      await assertFails(staleBatch.commit());
+
+      // 3) Clamped active-span 413m session (even 10 days backdated) succeeds & populates leaderboard
+      const validBatch = writeBatch(dbParthLive);
+      const sessDocId = "uid_parth_413_post413m01";
+      validBatch.set(doc(dbParthLive, "studio_sessions", sessDocId), {
+        uid: "uid_parth_413",
+        sessionId: "post413m01",
+        shardId: "shard_2",
+        startedAtMs: tenDaysAgoEnd - durationSec * 1000,
+        endedAtMs: tenDaysAgoEnd,
+        durationSeconds: durationSec,
+        creditedMinutes: 413,
+        mode: "stopwatch",
+        subject: "Deep Architecture",
+        weekKey: "2026-W49",
+        dateKey: dateStr10d,
+        createdAt: serverTimestamp(),
+      });
+      validBatch.set(doc(dbParthLive, "studio_metrics", "shard_2"), {
+        uniqueUsers: cur.uniqueUsers || 0,
+        totalSessions: (cur.totalSessions || 0) + 1,
+        totalMinutes: (cur.totalMinutes || 0) + 413,
+        lastEventKind: "session",
+        lastEventUid: "uid_parth_413",
+        lastSessionDocId: sessDocId,
+        updatedAt: serverTimestamp(),
+      });
+      validBatch.set(doc(dbParthLive, "studio_leaderboard", "uid_parth_413"), {
+        uid: "uid_parth_413",
+        displayName: "Parth Khansali",
+        avatar: null,
+        totalMinutes: 413,
+        sessionsCount: 1,
+        weeklyMinutes: 413,
+        weeklySessions: 1,
+        weekKey: "2026-W49",
+        dailyDateKey: dateStr10d,
+        dailyMinutes: 413,
+        dailySessions: 1,
+        streakDays: 3,
+        lastSessionDocId: sessDocId,
+        lastSessionMinutes: 413,
+        lastSubject: "Deep Architecture",
+        lastMode: "stopwatch",
+        activeSpiritId: "bonsai-frog",
+        avatarFrameId: "bonsai-frog",
+        bannerId: "bonsai-frog",
+        profileEffectId: "none",
+        spiritLevel: 9,
+        unlockedSpiritCount: 8,
+        hydrationStreakDays: 7,
+        updatedAt: serverTimestamp(),
+      });
+      await assertSucceeds(validBatch.commit());
+
+      const boardAllTime = await assertSucceeds(
+        getDocs(query(collection(dbB, "studio_leaderboard"), orderBy("totalMinutes", "desc"), limit(25)))
+      );
+      const postedEntry = boardAllTime.docs.find((d) => d.id === "uid_parth_413");
+      assert.ok(postedEntry, "413m session must appear in All Time leaderboard query");
+      assert.equal(postedEntry.data().totalMinutes, 413);
+      assert.equal(postedEntry.data().activeSpiritId, "bonsai-frog");
     });
 
     // -----------------------------------------------------------------

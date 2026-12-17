@@ -374,12 +374,18 @@ export function pomodoroAppNode() {
   return {
     "@type": "WebApplication",
     "@id": `${url}#app`,
-    name: "Study Studio",
-    alternateName: "Free Customizable Online Pomodoro, Flowtime & 24h Study Timer",
+    name: "Plomodoro",
+    alternateName: [
+      "Plomodoro Timer",
+      "Plomodoro Pomodoro Timer App",
+      "Study Studio",
+      "Free Online Pomodoro, Flowtime & Hydration Study Timer",
+    ],
     description:
-      "Free customizable online study timer and multi-widget focus canvas supporting 24-hour Marathon, Pomodoro, Flowtime, Stopwatch, world clocks, Canva-style widget snapping, local IndexedDB video/image/font uploads, Web Audio ambient soundscapes, Active Recall prompts, and animated pixel companions.",
+      "Plomodoro (formerly Study Studio) is a free customizable online Pomodoro timer app and multi-widget focus canvas supporting 24-hour Marathon, Pomodoro cycles, Flowtime earned breaks, Stopwatch, break-timed hydration tracking with an interactive paper water bottle, local IndexedDB backgrounds/fonts/audio, Web Audio soundscapes, Active Recall prompts, and roaming pixel companions.",
     url,
     mainEntityOfPage: { "@id": `${url}#webpage` },
+    image: absoluteUrl("/pomodoro/opengraph-image"),
     applicationCategory: "ProductivityApplication",
     operatingSystem: "Any (Web Browser)",
     browserRequirements: "Requires JavaScript and IndexedDB for local media storage.",
@@ -395,10 +401,11 @@ export function pomodoroAppNode() {
     },
     featureList: [
       "24-hour Marathon, Pomodoro, Flowtime, and Stopwatch timer modes",
-      "Free-canvas multi-widget workspace with Canva-style smart snapping, Film Mode, and full mobile arrange support",
+      "Break-aware hydration reminders paired with a draggable hand-drawn paper water bottle and customizable daily liter goals",
+      "Hand-drawn Paper Craft widget surfaces alongside translucent glass presets and Canva-style smart alignment snapping",
       "Built-in photography and video study scenes plus local IndexedDB wallpaper, font, and audio uploads",
-      "Synthesized Web Audio ambient mixer with rain, brown noise, cafe murmurs, fireplace, and wind",
-      "Interactive roaming study companions, 16-week focus heatmap, and Active Recall logging",
+      "Synthesized Web Audio ambient mixer with rain, brown noise, cafe murmurs, fireplace, and gentle water drop cues",
+      "Interactive roaming study companions, 16-week focus & hydration analytics, and Active Recall logging",
     ],
   };
 }
@@ -438,14 +445,14 @@ export function pomodoroGraph(faqs?: { q: string; a: string }[]) {
     "@graph": [
       pageNode({
         path: "/pomodoro/",
-        name: "Study Studio: Free Customizable Online Pomodoro & 24h Study Timer",
+        name: "Plomodoro: Online Pomodoro Timer App, Flowtime & Hydration Desk",
         description:
-          "Free customizable online study timer with Pomodoro, Flowtime, 24h marathon & stopwatch widgets, custom video/image backgrounds, ambient sound & local storage.",
+          "Free online Pomodoro timer app with Flowtime, 24h marathon & stopwatch timers, break-aware hydration bottle, paper-craft widgets, ambient sound & local storage.",
         type: "WebPage",
       }),
       breadcrumbNode([
         { name: "Home", path: "/" },
-        { name: "Pomodoro", path: "/pomodoro/" },
+        { name: "Plomodoro", path: "/pomodoro/" },
       ]),
       pomodoroAppNode(),
       ...(faqs && faqs.length ? [faqPageNode("/pomodoro/", faqs)] : []),

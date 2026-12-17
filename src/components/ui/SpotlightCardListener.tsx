@@ -53,7 +53,7 @@ export default function SpotlightCardListener() {
       const next = event.target.closest<HTMLElement>(surfaces);
       if (next === active) return;
       release();
-      if (!next || next.closest(".studio-root")) return;
+      if (!next || (next.closest(".studio-root") && next.dataset.magnetic === undefined)) return;
       active = next;
       active.addEventListener("pointermove", move, { passive: true });
       active.addEventListener("pointerleave", release);

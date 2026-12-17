@@ -5,12 +5,25 @@ import {
   CompanionScene,
   studioAsset,
 } from "@/components/studio/companions/CompanionScene";
+import { HoldToConfirmButton } from "@/components/ui/HoldToConfirmButton";
+import { SlidingTabGroup } from "@/components/ui/SlidingTabGroup";
 import { NumericDraftInput } from "@/components/studio/NumericDraftInput";
 import { StudioDialog } from "@/components/studio/StudioDialog";
 import { CompanionEmptyState } from "@/components/studio/StudioStates";
 import { WidgetAddMenu } from "@/components/studio/WidgetAddMenu";
 import { WidgetAppearanceEditor } from "@/components/studio/WidgetAppearanceEditor";
 import { canDeleteWidgetInstance } from "@/lib/studio/widgetRegistry";
+import {
+  BOTTLE_VESSEL_PRESETS_ML,
+  computeHydrationMetrics,
+  DEFAULT_HYDRATION_STATE,
+  HYDRATION_LIQUID_THEMES,
+  HYDRATION_VESSEL_STYLES,
+  type HydrationMetrics,
+  WATER_SPIRIT_CATALOG,
+} from "@/lib/studio/hydration";
+import { getLocalDateKey } from "@/lib/studio/studyScience";
+import { WatercolorChibiSprite } from "@/components/studio/WatercolorChibiArt";
 import {
   ChevronDownIcon,
   ClockIcon,
@@ -43,10 +56,12 @@ import type {
   CompanionId,
   CustomFontMeta,
   FontChoiceId,
+  HydrationState,
   MediaAssetMeta,
   StudioPersistedState,
   StudioThemeId,
   TimerSettings,
+  WaterSpiritId,
   WidgetAppearance,
   WidgetLayoutItem,
 } from "@/types/studio";
@@ -85,6 +100,9 @@ interface StudioCustomizerDialogProps {
   onUpdateBackground: (patch: Partial<BackgroundSettings>) => void;
   onUpdateBatterySettings: (patch: Partial<BatterySettings>) => void;
   onUpdateTimerSettings: (patch: Partial<TimerSettings>, reset?: boolean) => void;
+  onUpdateHydrationSettings: (patch: Partial<HydrationState>) => void;
+  hydrationMetrics?: HydrationMetrics;
+  onSelectWaterSpirit?: (id: WaterSpiritId) => void;
   onUpdateSciencePrompt: (enabled: boolean) => void;
   onUploadBg: (file: File) => void;
   onUploadCompanion: (file: File) => void;
@@ -171,7 +189,7 @@ const NAV_ITEMS: Array<{
     label: "Timer Rules",
     title: "Timer & Study Science",
     subtitle: "Customize Pomodoro rounds, Flowtime break scaling, and recall prompts.",
-    keywords: "pomodoro duration minutes short long break flowtime auto start recall nudge marathon",
+    keywords: "pomodoro duration minutes short long break flowtime auto start recall nudge marathon hydration water bottle",
   },
 ];
 
@@ -207,7 +225,7 @@ function SettingSwitchRow({
       </div>
       <span
         aria-hidden="true"
-        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-150 ${
+        className={`kx-toggle-switch relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-150 ${
           checked
             ? "border-transparent bg-[var(--st-accent)]"
             : "border-white/20 bg-white/10"
@@ -267,6 +285,9 @@ export function StudioCustomizerDialog({
   onUpdateBackground,
   onUpdateBatterySettings,
   onUpdateTimerSettings,
+  onUpdateHydrationSettings,
+  hydrationMetrics,
+  onSelectWaterSpirit,
   onUpdateSciencePrompt,
   onUploadBg,
   onUploadCompanion,
@@ -322,8 +343,8 @@ export function StudioCustomizerDialog({
     >
       <div className="flex flex-col md:h-[min(70vh,580px)] md:flex-row">
         {/* Left Master Navigation Sidebar */}
-        <aside className="flex shrink-0 flex-col gap-3 border-b border-[var(--st-border)] bg-black/20 p-3.5 md:w-60 md:border-r md:border-b-0">
-          <div className="relative">
+        <aside className="flex shrink-0 flex-col gap-3 border-b border-[var(--st-border)] bg-[var(--st-card-well)] p-3.5 md:w-60 md:border-r md:border-b-0">
+          <div className="kx-search-expand relative focus-within:ring-1 focus-within:ring-[var(--st-accent)] rounded-xl">
             <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 opacity-55" />
             <input
               type="search"
@@ -337,7 +358,7 @@ export function StudioCustomizerDialog({
               }}
               placeholder="Find a setting..."
               aria-label="Filter settings"
-              className="w-full rounded-xl border border-[var(--st-border)] bg-black/30 py-1.5 pr-3 pl-8 text-xs placeholder:text-[var(--st-ink-muted)]"
+              className="w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] py-1.5 pr-3 pl-8 text-xs placeholder:text-[var(--st-ink-muted)]"
             />
           </div>
 
@@ -389,7 +410,7 @@ export function StudioCustomizerDialog({
             )}
           </nav>
 
-          <div className="mt-auto hidden rounded-xl border border-[var(--st-border)] bg-black/25 p-2.5 text-[11px] text-[var(--st-ink-muted)] md:block">
+          <div className="mt-auto hidden rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-2.5 text-[11px] text-[var(--st-ink-muted)] md:block">
             <p className="font-medium text-[var(--st-ink)]">Quick Shortcuts</p>
             <p className="mt-0.5 leading-relaxed">
               Press <kbd className="font-mono text-[var(--st-accent)]">E</kbd> to
@@ -419,7 +440,7 @@ export function StudioCustomizerDialog({
             {/* Search Results View */}
             {searchQuery.trim() ? (
               searchMatches.length === 0 ? (
-                <div className="rounded-2xl border border-[var(--st-border)] bg-black/20 p-6 text-center">
+                <div className="rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-6 text-center">
                   <p className="text-sm font-medium">No matching settings found</p>
                   <p className="mt-1 text-xs text-[var(--st-ink-muted)]">
                     Try searching for Pomodoro, YouTube, Maiky, Duck, or Widgets.
@@ -435,7 +456,7 @@ export function StudioCustomizerDialog({
                         setSection(item.id);
                         setSearchQuery("");
                       }}
-                      className="flex items-start gap-3 rounded-2xl border border-[var(--st-border)] bg-black/20 p-3.5 text-left transition-colors hover:border-[var(--st-accent)] hover:bg-white/[0.04]"
+                      className="flex items-start gap-3 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-3.5 text-left transition-colors hover:border-[var(--st-accent)] hover:bg-white/[0.04]"
                     >
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-[var(--st-accent)]">
                         <SectionNavIcon id={item.id} className="h-4 w-4" />
@@ -467,7 +488,7 @@ export function StudioCustomizerDialog({
                             key={preset.id}
                             type="button"
                             onClick={() => onApplyScenePreset(preset.id)}
-                            className="rounded-2xl border border-[var(--st-border)] bg-black/20 p-3 text-left transition-colors hover:border-[var(--st-accent)] hover:bg-white/[0.04]"
+                            className="rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-3 text-left transition-colors hover:border-[var(--st-accent)] hover:bg-white/[0.04]"
                           >
                             <p className="font-semibold text-[var(--st-ink)]">
                               {preset.label}
@@ -495,13 +516,15 @@ export function StudioCustomizerDialog({
                             <PlusIcon className="h-3 w-3" />
                             <span>Add Widget</span>
                           </button>
-                          <button
-                            type="button"
-                            onClick={onResetLayout}
+                          <HoldToConfirmButton
+                            idleLabel="Hold to Reset"
+                            holdingLabel="Resetting..."
+                            confirmedLabel="Reset ✓"
+                            holdMs={750}
+                            onConfirm={onResetLayout}
                             className="studio-btn !min-h-7 !px-3 text-[11px]"
-                          >
-                            Reset Positions
-                          </button>
+                            title="Press and hold to reset widget positions to default"
+                          />
                           {addWidgetMenuOpen && (
                             <div className="absolute right-0 top-9 z-40">
                               <WidgetAddMenu
@@ -517,7 +540,7 @@ export function StudioCustomizerDialog({
                         </div>
                       </div>
 
-                      <div className="divide-y divide-white/[0.06] rounded-2xl border border-[var(--st-border)] bg-black/20 p-1.5">
+                      <div className="divide-y divide-[var(--st-border)] rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-1.5">
                         {state.widgets.map((w) => {
                           const styleOpen = editingWidgetStyleId === w.id;
                           const timerInst =
@@ -619,7 +642,7 @@ export function StudioCustomizerDialog({
                                 </div>
                               </div>
                               {styleOpen && (
-                                <div className="mx-3 mb-2.5 rounded-xl border border-white/10 bg-black/30 p-3">
+                                <div className="mx-3 mb-2.5 rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-3">
                                   <WidgetAppearanceEditor
                                     widget={w}
                                     onChange={(nextPatch) =>
@@ -638,7 +661,7 @@ export function StudioCustomizerDialog({
                       </div>
                     </section>
 
-                    <section className="divide-y divide-white/[0.06] rounded-2xl border border-[var(--st-border)] bg-black/20 p-1.5">
+                    <section className="divide-y divide-[var(--st-border)] rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-1.5">
                       <SettingSwitchRow
                         label="Smart alignment snapping"
                         hint="Canva-style guides snap widgets to canvas centers, margins, thirds, and sibling edges (hold Alt on desktop to bypass)"
@@ -647,7 +670,7 @@ export function StudioCustomizerDialog({
                       />
                     </section>
 
-                    <section className="space-y-3 rounded-2xl border border-[var(--st-border)] bg-black/20 p-4">
+                    <section className="studio-paper-card space-y-3 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-4">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--st-ink-muted)]">
@@ -675,7 +698,7 @@ export function StudioCustomizerDialog({
                         </div>
                       </div>
 
-                      <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.06] bg-black/15 p-1">
+                      <div className="divide-y divide-[var(--st-border)] rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-1">
                         <SettingSwitchRow
                           label="Show battery percentage"
                           hint="Displays remaining percentage beside the battery meter icon"
@@ -727,7 +750,7 @@ export function StudioCustomizerDialog({
                           onCommit={(val) =>
                             onUpdateBatterySettings({ lowThresholdPct: val })
                           }
-                          className="studio-digit w-20 rounded-xl border border-[var(--st-border)] bg-black/30 px-2.5 py-1 text-center font-semibold"
+                          className="studio-digit w-20 rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-2.5 py-1 text-center font-semibold"
                         />
                       </label>
                       <p className="text-[11px] leading-relaxed text-[var(--st-ink-muted)]">
@@ -736,7 +759,7 @@ export function StudioCustomizerDialog({
                     </section>
 
                     {/* Progressive Disclosure: Advanced Backup & Portability */}
-                    <section className="rounded-2xl border border-[var(--st-border)] bg-black/15">
+                    <section className="rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)]">
                       <button
                         type="button"
                         aria-expanded={showAdvancedJson}
@@ -785,7 +808,7 @@ export function StudioCustomizerDialog({
                             value={importDraft}
                             onChange={(e) => setImportDraft(e.target.value)}
                             placeholder="Paste exported studio scene JSON here..."
-                            className="w-full rounded-xl border border-[var(--st-border)] bg-black/30 p-2.5 font-mono text-[11px]"
+                            className="w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-2.5 font-mono text-[11px]"
                           />
                           {importMessage && (
                             <p className="text-[11px] text-[var(--st-secondary)]">
@@ -840,35 +863,29 @@ export function StudioCustomizerDialog({
                         <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--st-ink-muted)]">
                           Wallpaper Folders
                         </h4>
-                        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Wallpaper folders">
-                          {folderTabs.map((tab) => {
-                            const activeTab = sceneFolder === tab.id;
-                            return (
-                              <button
-                                key={tab.id}
-                                type="button"
-                                role="tab"
-                                aria-selected={activeTab}
-                                data-scene-folder={tab.id}
-                                onClick={() => setSceneFolder(tab.id)}
-                                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors ${
-                                  activeTab
-                                    ? "border-[var(--st-accent)] bg-[var(--st-accent)] text-[var(--st-on-accent)] font-semibold"
-                                    : "border-[var(--st-border)] bg-black/25 text-[var(--st-ink-muted)] hover:border-white/35 hover:text-[var(--st-ink)]"
-                                }`}
-                              >
+                        <SlidingTabGroup<SceneFolderId>
+                          ariaLabel="Wallpaper folders"
+                          activeId={sceneFolder}
+                          onChange={setSceneFolder}
+                          className="max-w-full overflow-x-auto"
+                          buttonClassName="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1 text-[11px] font-medium"
+                          items={folderTabs.map((tab) => ({
+                            id: tab.id,
+                            dataAttr: { "data-scene-folder": tab.id },
+                            label: (
+                              <>
                                 {tab.id === "meow" && <PawIcon className="h-3 w-3" />}
                                 {tab.id === "scenery" && <ImageIcon className="h-3 w-3" />}
                                 <span>{tab.label}</span>
-                                <span className={`rounded-full px-1.5 py-0 text-[10px] ${
-                                  activeTab ? "bg-black/20" : "bg-white/10"
-                                }`}>
-                                  {tab.count}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
+                              </>
+                            ),
+                            badge: (
+                              <span className="rounded-full bg-black/15 px-1.5 py-0 text-[10px] opacity-80">
+                                {tab.count}
+                              </span>
+                            ),
+                          }))}
+                        />
                       </div>
 
                       <div className="space-y-4">
@@ -898,7 +915,7 @@ export function StudioCustomizerDialog({
                                     className={`group overflow-hidden rounded-2xl border text-left transition-all ${
                                       selected
                                         ? "border-[var(--st-accent)] ring-2 ring-[var(--st-accent)]/40"
-                                        : "border-[var(--st-border)] bg-black/25 hover:border-white/35"
+                                        : "border-[var(--st-border)] bg-[var(--st-card-well)] hover:border-[var(--st-accent)]"
                                     }`}
                                   >
                                     <div className="relative aspect-[16/10] w-full overflow-hidden bg-black/40">
@@ -1018,7 +1035,7 @@ export function StudioCustomizerDialog({
                                 className={`flex items-center justify-between gap-2 rounded-2xl border p-2.5 ${
                                   isActive
                                     ? "border-[var(--st-accent)] bg-[var(--st-accent)]/12"
-                                    : "border-[var(--st-border)] bg-black/20"
+                                    : "border-[var(--st-border)] bg-[var(--st-card-well)]"
                                 }`}
                               >
                                 <button
@@ -1054,7 +1071,7 @@ export function StudioCustomizerDialog({
                     </section>
 
                     {/* Atmosphere Fine Tuning */}
-                    <section className="space-y-3 rounded-2xl border border-[var(--st-border)] bg-black/20 p-4">
+                    <section className="studio-paper-card space-y-3 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-4">
                       <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--st-ink-muted)]">
                         Backdrop Atmosphere
                       </h4>
@@ -1124,7 +1141,7 @@ export function StudioCustomizerDialog({
                     </section>
 
                     {/* Progressive Disclosure: External URL / YouTube / OBS Chroma */}
-                    <section className="rounded-2xl border border-[var(--st-border)] bg-black/15">
+                    <section className="rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)]">
                       <button
                         type="button"
                         aria-expanded={showExternalBg}
@@ -1153,7 +1170,7 @@ export function StudioCustomizerDialog({
                                 })
                               }
                               placeholder="https://youtube.com/watch?v=..."
-                              className="w-full rounded-xl border border-[var(--st-border)] bg-black/30 px-2.5 py-1.5"
+                              className="w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-2.5 py-1.5"
                             />
                           </label>
                           <label className="space-y-1.5">
@@ -1170,7 +1187,7 @@ export function StudioCustomizerDialog({
                                 })
                               }
                               placeholder="https://.../loop.gif or .mp4"
-                              className="w-full rounded-xl border border-[var(--st-border)] bg-black/30 px-2.5 py-1.5"
+                              className="w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-2.5 py-1.5"
                             />
                           </label>
                           <div className="space-y-1.5 sm:col-span-2">
@@ -1228,7 +1245,7 @@ export function StudioCustomizerDialog({
                               className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition-colors ${
                                 active
                                   ? "border-[var(--st-accent)] bg-[var(--st-accent)]/12"
-                                  : "border-[var(--st-border)] bg-black/20 hover:border-white/30"
+                                  : "border-[var(--st-border)] bg-[var(--st-card-well)] hover:border-[var(--st-accent)]"
                               }`}
                             >
                               <span
@@ -1315,7 +1332,7 @@ export function StudioCustomizerDialog({
                               className={`flex flex-col justify-between rounded-2xl border p-3 text-left transition-colors ${
                                 active
                                   ? "border-[var(--st-accent)] bg-[var(--st-accent)]/12"
-                                  : "border-[var(--st-border)] bg-black/20 hover:border-white/30"
+                                  : "border-[var(--st-border)] bg-[var(--st-card-well)] hover:border-[var(--st-accent)]"
                               }`}
                             >
                               <div className="flex items-baseline justify-between gap-2">
@@ -1347,7 +1364,7 @@ export function StudioCustomizerDialog({
                 {section === "companions" && (
                   <div className="space-y-5">
                     {/* Featured Ring Buddy Card + Quick Interaction Controls */}
-                    <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--st-border)] bg-black/25 p-3.5">
+                    <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-3.5">
                       <div className="flex items-center gap-3">
                         <CompanionScene
                           companionId={activeRingComp.id}
@@ -1404,7 +1421,7 @@ export function StudioCustomizerDialog({
                       </div>
                     </section>
 
-                    <div className="divide-y divide-white/[0.06] rounded-2xl border border-[var(--st-border)] bg-black/20 p-1">
+                    <div className="divide-y divide-[var(--st-border)] rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-1">
                       <SettingSwitchRow
                         label="Show subtle floor snacks for active pets"
                         hint="Optional mini prop spots along the floor (kept off by default so scenery stays uncluttered)"
@@ -1472,13 +1489,13 @@ export function StudioCustomizerDialog({
                               className={`flex items-center gap-3 rounded-2xl border p-3 text-left transition-colors ${
                                 isRoaming || isRingLead
                                   ? "border-[var(--st-accent)]/70 bg-white/[0.04]"
-                                  : "border-[var(--st-border)] bg-black/20"
+                                  : "border-[var(--st-border)] bg-[var(--st-card-well)]"
                               }`}
                             >
                               <CompanionScene
                                 companionId={comp.id}
                                 state="focus"
-                                size={48}
+                                size={52}
                                 customUrl={activeCompanionUrl}
                               />
                               <div className="min-w-0 flex-1">
@@ -1561,7 +1578,7 @@ export function StudioCustomizerDialog({
                 {/* SECTION 5: TIMER & SCIENCE RULES */}
                 {section === "timer" && (
                   <div className="space-y-5">
-                    <section className="space-y-3 rounded-2xl border border-[var(--st-border)] bg-black/20 p-4">
+                    <section className="studio-paper-card space-y-3 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-4">
                       <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--st-ink-muted)]">
                         Pomodoro & Flowtime Intervals
                       </h4>
@@ -1578,7 +1595,7 @@ export function StudioCustomizerDialog({
                                 true
                               )
                             }
-                            className="studio-digit w-full rounded-xl border border-[var(--st-border)] bg-black/30 px-3 py-2 font-semibold"
+                            className="studio-digit w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 py-2 font-semibold"
                           />
                         </label>
 
@@ -1594,7 +1611,7 @@ export function StudioCustomizerDialog({
                                 true
                               )
                             }
-                            className="studio-digit w-full rounded-xl border border-[var(--st-border)] bg-black/30 px-3 py-2 font-semibold"
+                            className="studio-digit w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 py-2 font-semibold"
                           />
                         </label>
 
@@ -1610,7 +1627,7 @@ export function StudioCustomizerDialog({
                                 true
                               )
                             }
-                            className="studio-digit w-full rounded-xl border border-[var(--st-border)] bg-black/30 px-3 py-2 font-semibold"
+                            className="studio-digit w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 py-2 font-semibold"
                           />
                         </label>
 
@@ -1625,7 +1642,7 @@ export function StudioCustomizerDialog({
                                 flowtimeBreakRatio: Number(e.target.value),
                               })
                             }
-                            className="w-full rounded-xl border border-[var(--st-border)] bg-black/30 px-3 py-2"
+                            className="w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 py-2"
                           >
                             <option value={0.15}>15% (1.5m per 10m)</option>
                             <option value={0.2}>20% (1m per 5m, balanced)</option>
@@ -1637,7 +1654,7 @@ export function StudioCustomizerDialog({
                       </div>
                     </section>
 
-                    <section className="divide-y divide-white/[0.06] rounded-2xl border border-[var(--st-border)] bg-black/20 p-1.5">
+                    <section className="divide-y divide-[var(--st-border)] rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-1.5">
                       <SettingSwitchRow
                         label="Auto-start next Pomodoro phase"
                         hint="Flows smoothly from focus into break without breaking momentum"
@@ -1670,6 +1687,251 @@ export function StudioCustomizerDialog({
                         }
                       />
                     </section>
+
+                    {(() => {
+                      const hyd = state.hydration ?? DEFAULT_HYDRATION_STATE;
+                      return (
+                        <section className="studio-paper-card space-y-3 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-4">
+                          <h4 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--st-ink-muted)]">
+                            Hydration &amp; Break Sip Cadence
+                          </h4>
+                          <div className="grid gap-3 sm:grid-cols-3">
+                            <label className="space-y-1.5">
+                              <span className="font-medium">Daily Water Goal (ml)</span>
+                              <NumericDraftInput
+                                min={500}
+                                max={6000}
+                                step={100}
+                                value={hyd.dailyGoalMl}
+                                onCommit={(next) =>
+                                  onUpdateHydrationSettings({ dailyGoalMl: next })
+                                }
+                                className="studio-digit w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 py-2 font-semibold"
+                              />
+                            </label>
+
+                            <label className="space-y-1.5">
+                              <span className="font-medium">Bottle / Glass Size</span>
+                              <select
+                                value={hyd.vesselSizeMl}
+                                onChange={(e) =>
+                                  onUpdateHydrationSettings({
+                                    vesselSizeMl: Number(e.target.value),
+                                  })
+                                }
+                                className="w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 py-2"
+                              >
+                                {BOTTLE_VESSEL_PRESETS_ML.map((ml) => (
+                                  <option key={ml} value={ml}>
+                                    {ml >= 1000 ? "1 Liter Jug" : `${ml} ml`}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+
+                            <label className="space-y-1.5">
+                              <span className="font-medium">Active Focus Cap (min)</span>
+                              <NumericDraftInput
+                                min={20}
+                                max={120}
+                                step={5}
+                                value={hyd.intervalMinutes}
+                                onCommit={(next) =>
+                                  onUpdateHydrationSettings({ intervalMinutes: next })
+                                }
+                                className="studio-digit w-full rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 py-2 font-semibold"
+                              />
+                            </label>
+                          </div>
+
+                          <div className="space-y-2 border-t border-[var(--st-border)] pt-3">
+                            <p className="text-[11px] font-medium text-[var(--st-ink)]">
+                              Desk Vessel &amp; Liquid Theme
+                            </p>
+                            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                              {HYDRATION_VESSEL_STYLES.map((item) => {
+                                const selected =
+                                  (hyd.vesselStyle ?? "bottle") === item.id;
+                                return (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateHydrationSettings({
+                                        vesselStyle: item.id,
+                                      })
+                                    }
+                                    title={item.hint}
+                                    className={`rounded-xl border px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                                      selected
+                                        ? "border-[var(--st-accent)] bg-[var(--st-accent)]/20 text-[var(--st-ink)]"
+                                        : "border-[var(--st-border)] bg-[var(--st-card-well)] text-[var(--st-ink-muted)] hover:border-[var(--st-accent)]"
+                                    }`}
+                                  >
+                                    {item.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {(
+                                  Object.keys(HYDRATION_LIQUID_THEMES) as Array<
+                                    keyof typeof HYDRATION_LIQUID_THEMES
+                                  >
+                                ).map((key) => {
+                                  const swatch = HYDRATION_LIQUID_THEMES[key];
+                                  const selected =
+                                    (hyd.liquidTheme ?? "sky") === key;
+                                  return (
+                                    <button
+                                      key={key}
+                                      type="button"
+                                      onClick={() =>
+                                        onUpdateHydrationSettings({
+                                          liquidTheme: key,
+                                        })
+                                      }
+                                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                        selected
+                                          ? "border-[var(--st-accent)] bg-white/15 text-[var(--st-ink)]"
+                                          : "border-[var(--st-border)] bg-[var(--st-card-well)] text-[var(--st-ink-muted)] hover:border-[var(--st-accent)]"
+                                      }`}
+                                    >
+                                      <span
+                                        className="h-2.5 w-2.5 rounded-full border border-white/50"
+                                        style={{ backgroundColor: swatch.glow }}
+                                      />
+                                      <span>{swatch.label}</span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <div className="flex items-center gap-1">
+                                {(
+                                  [
+                                    { id: "auto", label: "Auto Ink" },
+                                    { id: "chalk", label: "Chalk" },
+                                    { id: "ink", label: "Dark Ink" },
+                                  ] as const
+                                ).map((tone) => (
+                                  <button
+                                    key={tone.id}
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateHydrationSettings({
+                                        inkTone: tone.id,
+                                      })
+                                    }
+                                    className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                      (hyd.inkTone ?? "auto") === tone.id
+                                        ? "border-[var(--st-accent)] bg-[var(--st-accent)]/20 text-[var(--st-ink)]"
+                                        : "border-[var(--st-border)] bg-[var(--st-card-well)] text-[var(--st-ink-muted)]"
+                                    }`}
+                                  >
+                                    {tone.label}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="divide-y divide-[var(--st-border)] rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-1">
+                            <SettingSwitchRow
+                              label="Smart hydration break reminders"
+                              hint="Prompts during break boundaries or after the active-focus cap without interrupting mid-block"
+                              checked={hyd.remindersEnabled}
+                              onToggle={() =>
+                                onUpdateHydrationSettings({
+                                  remindersEnabled: !hyd.remindersEnabled,
+                                })
+                              }
+                            />
+                            <SettingSwitchRow
+                              label="Gentle water droplet chime"
+                              hint="Plays a quiet drop tone when a hydration check-in opens (muted when audio is off)"
+                              checked={hyd.chimeOnReminder}
+                              onToggle={() =>
+                                onUpdateHydrationSettings({
+                                  chimeOnReminder: !hyd.chimeOnReminder,
+                                })
+                              }
+                            />
+                          </div>
+
+                          {/* Watercolor Sanctuary Spirits & Evolving Trees Unlock Gallery */}
+                          {(() => {
+                            const m =
+                              hydrationMetrics ??
+                              computeHydrationMetrics(hyd, getLocalDateKey());
+                            return (
+                              <div className="space-y-2.5 border-t border-[var(--st-border)] pt-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div>
+                                    <p className="text-[11px] font-semibold text-[var(--st-ink)]">
+                                      Watercolor Spirits &amp; Evolving Trees ({m.unlockedSpiritIds.length}/8)
+                                    </p>
+                                    <p className="text-[10px] text-[var(--st-ink-muted)]">
+                                      Complete daily water goals to unlock companions and evolve your sanctuary canopy. Decreasing water shrinks &amp; parches them live.
+                                    </p>
+                                  </div>
+                                  <span className="studio-digit rounded-full border border-[var(--st-border)] bg-[var(--st-card-well)] px-2.5 py-0.5 text-[10px] font-bold">
+                                    {m.totalGoalsCompleted} Goal Day{m.totalGoalsCompleted === 1 ? "" : "s"} · Stage {m.evolutionStage}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                  {WATER_SPIRIT_CATALOG.map((item) => {
+                                    const unlocked = m.unlockedSpiritIds.includes(item.id);
+                                    const selected = m.activeSpirit.id === item.id;
+                                    return (
+                                      <button
+                                        key={item.id}
+                                        type="button"
+                                        onClick={() => {
+                                          if (onSelectWaterSpirit) {
+                                            onSelectWaterSpirit(item.id);
+                                          } else if (unlocked) {
+                                            onUpdateHydrationSettings({
+                                              activeSpiritId: item.id,
+                                            });
+                                          }
+                                        }}
+                                        className={`flex flex-col items-center rounded-2xl border p-2 text-center transition-all ${
+                                          selected
+                                            ? "border-[var(--st-accent)] bg-white/10 ring-1 ring-[var(--st-accent)]"
+                                            : unlocked
+                                            ? "border-[var(--st-border)] bg-[var(--st-card-well)] hover:border-[var(--st-accent)]"
+                                            : "border-[var(--st-border)] bg-[var(--st-card-well)] opacity-65"
+                                        }`}
+                                      >
+                                        <WatercolorChibiSprite
+                                          spiritId={item.id}
+                                          vitality={unlocked ? m.vitality : "dehydrated"}
+                                          evolutionStage={m.evolutionStage}
+                                          showTree
+                                          size={60}
+                                          locked={!unlocked}
+                                        />
+                                        <p className="mt-1 text-[11px] font-semibold leading-tight text-[var(--st-ink)]">
+                                          {item.name}
+                                        </p>
+                                        <p className="text-[9.5px] opacity-70">
+                                          {unlocked
+                                            ? selected
+                                              ? `Active · ${item.treeName}`
+                                              : item.treeName
+                                            : `Unlock at ${item.unlockGoalsNeeded} goal${item.unlockGoalsNeeded === 1 ? "" : "s"}`}
+                                        </p>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })()}
+                        </section>
+                      );
+                    })()}
                   </div>
                 )}
               </>

@@ -8,14 +8,21 @@ import {
   type LoungeUser,
 } from "@/lib/lounge";
 import {
+  DEFAULT_HYDRATION_STATE,
+  foldExcessHydrationLogs,
+  isWaterSpiritId,
+} from "@/lib/studio/hydration";
+import {
   foldExcessLogsIntoArchive,
   mergeStudioStates,
   safeParseState,
 } from "@/lib/studio/useStudioStoreHelpers";
 import type {
+  CosmeticThemeId,
   StudioPersistedState,
   StudySessionLog,
   TimerMode,
+  WaterSpiritId,
 } from "@/types/studio";
 
 export interface StudioCommunityStats {
@@ -53,6 +60,13 @@ export interface LeaderboardEntry {
   lastSubject: string;
   lastMode: TimerMode;
   updatedAtMs: number;
+  activeSpiritId?: WaterSpiritId;
+  avatarFrameId?: CosmeticThemeId;
+  bannerId?: CosmeticThemeId;
+  profileEffectId?: CosmeticThemeId;
+  spiritLevel?: number;
+  unlockedSpiritCount?: number;
+  hydrationStreakDays?: number;
 }
 
 export interface FocusLeagueTier {
@@ -218,6 +232,11 @@ export function buildSyncStateSnapshot(state: StudioPersistedState): {
 } {
   let keepCount = 420;
   let folded = foldExcessLogsIntoArchive(state.logs, state.dailyArchive, keepCount);
+  let hydrationFolded = foldExcessHydrationLogs(
+    (state.hydration ?? DEFAULT_HYDRATION_STATE).logs,
+    state.hydration?.dailyArchiveMl,
+    180
+  );
   const buildJson = (kept: StudySessionLog[], archive: StudioPersistedState["dailyArchive"]) => {
     const cleanTimers: StudioPersistedState["timers"] = {};
     for (const [id, t] of Object.entries(state.timers ?? {})) {
@@ -234,6 +253,14 @@ export function buildSyncStateSnapshot(state: StudioPersistedState): {
       ...state,
       logs: kept,
       dailyArchive: archive,
+      hydration: {
+        ...(state.hydration ?? DEFAULT_HYDRATION_STATE),
+        logs: hydrationFolded.logs,
+        dailyArchiveMl: hydrationFolded.dailyArchiveMl,
+        // Normalize volatile per-minute counter so idle study ticks never cause extra Firestore writes.
+        focusSecondsSinceLastSip: 0,
+        lastReminderAtMs: null,
+      },
       timers: cleanTimers,
       runtime: {
         ...state.runtime,
@@ -247,6 +274,11 @@ export function buildSyncStateSnapshot(state: StudioPersistedState): {
   while (stateJson.length > MAX_PROFILE_WRITE_JSON_BYTES && keepCount > 60) {
     keepCount = Math.floor(keepCount / 2);
     folded = foldExcessLogsIntoArchive(state.logs, state.dailyArchive, keepCount);
+    hydrationFolded = foldExcessHydrationLogs(
+      hydrationFolded.logs,
+      hydrationFolded.dailyArchiveMl,
+      Math.max(40, Math.floor(hydrationFolded.logs.length / 2))
+    );
     stateJson = buildJson(folded.logs, folded.dailyArchive);
   }
 
@@ -551,10 +583,25 @@ function sanitizeSafeLabel(raw: string, fallback: string, max: number): string {
   return cleaned.trim().length > 0 ? cleaned.trim() : fallback;
 }
 
+export const MAX_SESSION_LOOKBACK_MS = 30 * 86400_000;
+
+/** Pick newest study log (>= 60s), preferring sessions within the verified 30-day Firestore window. */
+export function findLatestPostableStudyLog(logs: StudySessionLog[]): StudySessionLog | null {
+  const cutoffMs = Date.now() - (MAX_SESSION_LOOKBACK_MS - 300_000);
+  const reversed = [...(logs ?? [])].reverse();
+  const recent = reversed.find(
+    (l) => l && l.durationSeconds >= 60 && (l.endedAt || 0) >= cutoffMs
+  );
+  if (recent) return recent;
+  return reversed.find((l) => l && l.durationSeconds >= 60) ?? null;
+}
+
 export interface RecordSessionResult {
   ok: boolean;
   duplicate?: boolean;
   leaderboardUpdated?: boolean;
+  weekKey?: string;
+  code?: string;
   error?: string;
 }
 
@@ -564,16 +611,56 @@ export interface RecordSessionResult {
  * 2) `studio_metrics/{shardId}` (`lastEventKind: "session"` bound to sessionDocId)
  * 3) `studio_leaderboard/{uid}` (ONLY when user opted in via `shareToLeaderboard === true`)
  */
+export interface LeaderboardCosmeticPayload {
+  activeSpiritId?: WaterSpiritId;
+  avatarFrameId?: CosmeticThemeId;
+  bannerId?: CosmeticThemeId;
+  profileEffectId?: CosmeticThemeId;
+  spiritLevel?: number;
+  unlockedSpiritCount?: number;
+  hydrationStreakDays?: number;
+}
+
+function normalizeCosmeticPayload(raw?: LeaderboardCosmeticPayload): LeaderboardCosmeticPayload {
+  if (!raw) return {};
+  const out: LeaderboardCosmeticPayload = {};
+  if (raw.activeSpiritId && isWaterSpiritId(raw.activeSpiritId)) {
+    out.activeSpiritId = raw.activeSpiritId;
+  }
+  const pickCosmetic = (val: unknown): CosmeticThemeId | undefined =>
+    val === "none" || isWaterSpiritId(val) ? val : undefined;
+  const frame = pickCosmetic(raw.avatarFrameId);
+  if (frame) out.avatarFrameId = frame;
+  const banner = pickCosmetic(raw.bannerId);
+  if (banner) out.bannerId = banner;
+  const effect = pickCosmetic(raw.profileEffectId);
+  if (effect) out.profileEffectId = effect;
+  if (typeof raw.spiritLevel === "number" && Number.isFinite(raw.spiritLevel)) {
+    out.spiritLevel = Math.max(1, Math.min(99, Math.round(raw.spiritLevel)));
+  }
+  if (typeof raw.unlockedSpiritCount === "number" && Number.isFinite(raw.unlockedSpiritCount)) {
+    out.unlockedSpiritCount = Math.max(1, Math.min(8, Math.round(raw.unlockedSpiritCount)));
+  }
+  if (typeof raw.hydrationStreakDays === "number" && Number.isFinite(raw.hydrationStreakDays)) {
+    out.hydrationStreakDays = Math.max(0, Math.min(3650, Math.round(raw.hydrationStreakDays)));
+  }
+  return out;
+}
+
 export async function recordVerifiedStudioSession({
   user,
   session,
   shareToLeaderboard,
   streakDays,
+  cosmetics,
+  allowLeaderboardClaimDoc = false,
 }: {
   user: LoungeUser;
   session: StudySessionLog;
   shareToLeaderboard: boolean;
   streakDays: number;
+  cosmetics?: LeaderboardCosmeticPayload;
+  allowLeaderboardClaimDoc?: boolean;
 }): Promise<RecordSessionResult> {
   if (!isOnlineBrowser() || !user?.uid) {
     return { ok: false, error: "Sign in to record sessions online." };
@@ -586,11 +673,17 @@ export async function recordVerifiedStudioSession({
   const creditedMinutes = Math.max(1, Math.min(1440, Math.round(durationSeconds / 60)));
   const sessionId = normalizeSessionId(session.id);
   const sessionDocId = `${user.uid}_${sessionId}`;
-  const endedAtMs = Math.round(session.endedAt || Date.now());
-  const startedAtMs = Math.min(
-    endedAtMs - durationSeconds * 1000,
-    Math.round(session.startedAt || endedAtMs - durationSeconds * 1000)
-  );
+  // Clamp to local now so paused sessions and minor drift do not trip wall-clock bounds.
+  const endedAtMs = Math.min(Math.round(session.endedAt || Date.now()), Date.now());
+  const ageDays = Math.floor((Date.now() - endedAtMs) / 86400_000);
+  if (Date.now() - endedAtMs > MAX_SESSION_LOOKBACK_MS - 60_000) {
+    return {
+      ok: false,
+      code: "expired-window",
+      error: `Latest block (${creditedMinutes}m, ${ageDays}d old) is older than the 30-day verified window. Finish any 1m+ focus session today to appear on the board.`,
+    };
+  }
+  const startedAtMs = endedAtMs - durationSeconds * 1000;
   const weekKey = getCurrentIsoWeekKey(new Date(endedAtMs));
   const dailyDateKey = getTodayUtcDateKey(new Date(endedAtMs));
   const safeName = resolveVerifiedDisplayName(user, "Student");
@@ -610,6 +703,7 @@ export async function recordVerifiedStudioSession({
     const boardRef = doc(db, "studio_leaderboard", user.uid);
 
     let wasDuplicate = false;
+    let boardExistedBefore = false;
 
     await runTransaction(db, async (tx) => {
       const [sessSnap, shardSnap, boardSnap] = await Promise.all([
@@ -617,6 +711,8 @@ export async function recordVerifiedStudioSession({
         tx.get(shardRef),
         shareToLeaderboard ? tx.get(boardRef) : Promise.resolve(null),
       ]);
+
+      boardExistedBefore = Boolean(boardSnap && boardSnap.exists());
 
       if (sessSnap.exists()) {
         wasDuplicate = true;
@@ -671,6 +767,10 @@ export async function recordVerifiedStudioSession({
         const prevCount = Number(prev?.sessionsCount) || 0;
         const sameWeek = prev?.weekKey === weekKey;
         const sameDay = prev?.dailyDateKey === dailyDateKey;
+        const existingCosmetics = normalizeCosmeticPayload(
+          prev as unknown as LeaderboardCosmeticPayload
+        );
+        const incomingCosmetics = normalizeCosmeticPayload(cosmetics);
 
         tx.set(boardRef, {
           uid: user.uid,
@@ -689,13 +789,30 @@ export async function recordVerifiedStudioSession({
           lastSessionMinutes: creditedMinutes,
           lastSubject: safeSubject,
           lastMode: session.mode,
+          ...existingCosmetics,
+          ...incomingCosmetics,
           updatedAt: stamp,
         });
       }
     });
 
     if (wasDuplicate) {
-      return { ok: true, duplicate: true, leaderboardUpdated: false };
+      if (
+        allowLeaderboardClaimDoc &&
+        shareToLeaderboard &&
+        !boardExistedBefore &&
+        !sessionId.endsWith("_lb")
+      ) {
+        return recordVerifiedStudioSession({
+          user,
+          session: { ...session, id: `${sessionId.slice(0, 61)}_lb` },
+          shareToLeaderboard: true,
+          streakDays,
+          cosmetics,
+          allowLeaderboardClaimDoc: false,
+        });
+      }
+      return { ok: true, duplicate: true, leaderboardUpdated: false, weekKey };
     }
 
     try {
@@ -705,16 +822,17 @@ export async function recordVerifiedStudioSession({
       delete leaderboardCache.weekly;
       delete leaderboardCache["all-time"];
     }
-    return { ok: true, duplicate: false, leaderboardUpdated: shareToLeaderboard };
+    return { ok: true, duplicate: false, leaderboardUpdated: shareToLeaderboard, weekKey };
   } catch (err) {
     noteQuotaError(err);
     const code = (err as { code?: string })?.code || "";
     console.warn("Session commit failed:", err);
     return {
       ok: false,
+      code,
       error:
         code === "permission-denied"
-          ? "Session could not be verified (daily limit, cooldown, or invalid clock)."
+          ? "Session could not be verified (must be under 30 days old, under 24h/day limit, and past 10s cooldown)."
           : "Could not reach database. Kept safely in local workspace.",
     };
   }
@@ -790,6 +908,29 @@ export async function fetchLeaderboardEntries(
           typeof d.lastSubject === "string" ? d.lastSubject : "Focused Study",
         lastMode: (d.lastMode as TimerMode) || "pomodoro",
         updatedAtMs: updatedAt?.toMillis?.() ?? 0,
+        activeSpiritId: isWaterSpiritId(d.activeSpiritId) ? d.activeSpiritId : undefined,
+        avatarFrameId:
+          d.avatarFrameId === "none" || isWaterSpiritId(d.avatarFrameId)
+            ? d.avatarFrameId
+            : undefined,
+        bannerId:
+          d.bannerId === "none" || isWaterSpiritId(d.bannerId)
+            ? d.bannerId
+            : undefined,
+        profileEffectId:
+          d.profileEffectId === "none" || isWaterSpiritId(d.profileEffectId)
+            ? d.profileEffectId
+            : undefined,
+        spiritLevel:
+          typeof d.spiritLevel === "number" ? Math.max(1, Math.min(99, d.spiritLevel)) : undefined,
+        unlockedSpiritCount:
+          typeof d.unlockedSpiritCount === "number"
+            ? Math.max(1, Math.min(8, d.unlockedSpiritCount))
+            : undefined,
+        hydrationStreakDays:
+          typeof d.hydrationStreakDays === "number"
+            ? Math.max(0, Math.min(3650, d.hydrationStreakDays))
+            : undefined,
       });
     });
     leaderboardCache[timeframe] = { fetchedAt: Date.now(), entries };
@@ -798,6 +939,86 @@ export async function fetchLeaderboardEntries(
     noteQuotaError(err);
     console.warn("Leaderboard query failed:", err);
     return [];
+  }
+}
+
+export async function updateLeaderboardProfileCosmetics({
+  user,
+  cosmetics,
+}: {
+  user: LoungeUser;
+  cosmetics: LeaderboardCosmeticPayload;
+}): Promise<{ ok: boolean; cooldown?: boolean; missingRow?: boolean; error?: string }> {
+  if (!isOnlineBrowser() || !user?.uid) {
+    return { ok: false, error: "Sign in to update your leaderboard card." };
+  }
+  if (isQuotaPaused()) {
+    return { ok: false, error: "Quota cooldown active; saved locally." };
+  }
+  const safeName = resolveVerifiedDisplayName(user, "Student");
+  const validAvatar = sanitizeAvatarUrl(user.photoURL) ?? null;
+  const cleanCos = normalizeCosmeticPayload(cosmetics);
+
+  try {
+    const [{ db }, { doc, runTransaction, serverTimestamp }] = await Promise.all([
+      import("@/lib/firebase"),
+      import("firebase/firestore"),
+    ]);
+    const boardRef = doc(db, "studio_leaderboard", user.uid);
+    let updated = false;
+
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(boardRef);
+      if (!snap.exists()) return;
+      const prev = snap.data() as Record<string, unknown>;
+      const existingCos = normalizeCosmeticPayload(
+        prev as unknown as LeaderboardCosmeticPayload
+      );
+      tx.set(boardRef, {
+        uid: user.uid,
+        displayName: safeName,
+        avatar: validAvatar,
+        totalMinutes: prev.totalMinutes,
+        sessionsCount: prev.sessionsCount,
+        weeklyMinutes: prev.weeklyMinutes,
+        weeklySessions: prev.weeklySessions,
+        weekKey: prev.weekKey,
+        dailyDateKey: prev.dailyDateKey,
+        dailyMinutes: prev.dailyMinutes,
+        dailySessions: prev.dailySessions,
+        streakDays: prev.streakDays,
+        lastSessionDocId: prev.lastSessionDocId,
+        lastSessionMinutes: prev.lastSessionMinutes,
+        lastSubject: prev.lastSubject,
+        lastMode: prev.lastMode,
+        ...existingCos,
+        ...cleanCos,
+        updatedAt: serverTimestamp(),
+      });
+      updated = true;
+    });
+
+    if (!updated) {
+      return {
+        ok: false,
+        missingRow: true,
+        error: "Complete and post at least 1 study session to appear on the public leaderboard.",
+      };
+    }
+    delete leaderboardCache.weekly;
+    delete leaderboardCache["all-time"];
+    return { ok: true };
+  } catch (err) {
+    noteQuotaError(err);
+    const code = (err as { code?: string })?.code || "";
+    const isCooldown = code === "permission-denied" || code === "failed-precondition";
+    return {
+      ok: false,
+      cooldown: isCooldown,
+      error: isCooldown
+        ? "Please wait 10 seconds before updating card styling again."
+        : "Could not save card styling right now; saved locally.",
+    };
   }
 }
 

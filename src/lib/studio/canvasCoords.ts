@@ -32,6 +32,7 @@ export function getWidgetMinDimensions(kind: WidgetKind): {
   minH: number;
 } {
   if (kind === "timer") return { minW: 220, minH: 200 };
+  if (kind === "hydration") return { minW: 176, minH: 210 };
   if (
     kind === "clock" ||
     kind === "quote" ||
@@ -99,6 +100,16 @@ export function resolveMobileFallbackBox(
       visible: widget.visible && fitsQuote,
     };
   }
+  if (widget.kind === "hydration" && widget.id === "hydration") {
+    // Mobile viewports use the live Dock hydration capsule unless explicitly placed.
+    return {
+      x: 0.8,
+      y: 0.52,
+      width: Math.min(220, maxCardW),
+      height: Math.min(268, Math.max(200, stage.height - 160)),
+      visible: false,
+    };
+  }
   const scaledW = Math.min(widget.width, maxCardW);
   const scaledH = Math.min(widget.height, Math.max(90, stage.height - 120));
   return {
@@ -133,19 +144,32 @@ export function resolveActiveGeometry(
   // Keep the initial side widgets on screen on tablets. Reserve space for the
   // back button next to the clock and never rewrite saved coordinates.
   let x = widget.x;
+  const y = widget.y;
+  let visible = widget.visible;
   if (widget.id === "quote" && x === 0.815 && widget.width === 390) {
     x = Math.min(x, 1 - (widget.width / 2 + 12) / stage.width);
   } else if (widget.id === "clock-primary" && x === 0.138 && widget.width === 240) {
     x = Math.max(x, (widget.width / 2 + 64) / stage.width);
   } else if (widget.id === "battery" && x === 0.138 && widget.width === 260) {
     x = Math.max(x, (widget.width / 2 + 12) / stage.width);
+  } else if (
+    widget.id === "hydration" &&
+    Math.abs(x - 0.885) < 0.001 &&
+    Math.abs(y - 0.5) < 0.001
+  ) {
+    // Keep stock Water Bottle out of the center timer ring on narrow laptops/tablets; dock capsule stays visible.
+    if (stage.width < 1140) {
+      visible = false;
+    } else {
+      x = Math.min(x, 1 - (widget.width / 2 + 14) / stage.width);
+    }
   }
   return {
     x,
-    y: widget.y,
+    y,
     width: widget.width,
     height: widget.height,
-    visible: widget.visible,
+    visible,
   };
 }
 

@@ -513,6 +513,31 @@ function cmdVerifyPublished() {
   for (const entry of data.entries || []) {
     if (!entry.url || entry.platform === "bing-webmaster" || !/^https?:\/\//i.test(entry.url)) continue;
     try {
+      if (entry.platform === "reddit" || entry.platform === "youtube") {
+        const oembedUrl =
+          entry.platform === "reddit"
+            ? `https://www.reddit.com/oembed?url=${encodeURIComponent(entry.url)}`
+            : `https://www.youtube.com/oembed?url=${encodeURIComponent(entry.url)}&format=json`;
+        const oembed = curlJson(oembedUrl);
+        let status = oembed.status;
+        if (entry.platform === "reddit" && status === 200 && !oembed.json?.author_name) {
+          status = 410; // Deleted/removed Reddit post returns empty author_name
+        }
+        results.push({
+          id: entry.id,
+          platform: entry.platform,
+          status,
+          finalUrl: entry.url,
+          cloudflareGate: false,
+          oembedVerified: status === 200,
+          oembedTitle: oembed.json?.title || null,
+          canonical: null,
+          canonicalMatchesExpected: false,
+          hasNoindex: false,
+          linksToSite: Boolean(entry.canonicalUrl),
+        });
+        continue;
+      }
       const raw = execFileSync(
         "curl",
         ["-sSL", "--max-time", "12", "-A", "Mozilla/5.0", "-w", "\n%{http_code}\t%{url_effective}", entry.url],

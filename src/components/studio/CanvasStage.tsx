@@ -16,7 +16,12 @@ import {
   type StageDimensions,
 } from "@/lib/studio/canvasCoords";
 import type { AlignmentGuide, SpacingGuide } from "@/lib/studio/snappingEngine";
-import type { SizePreset, WidgetAppearance, WidgetLayoutItem } from "@/types/studio";
+import type {
+  HydrationState,
+  SizePreset,
+  WidgetAppearance,
+  WidgetLayoutItem,
+} from "@/types/studio";
 
 // A browser can keep focus on the body or a timer button after the user
 // scrolls to the guide. Don't intercept guide controls or page scrolling.
@@ -65,6 +70,9 @@ interface CanvasStageProps {
   onRecoverOffscreen: (stage: StageDimensions) => void;
   onToggleSnap: () => void;
   onExitArrange: () => void;
+  hydration?: HydrationState;
+  onUpdateHydrationSettings?: (patch: Partial<HydrationState>) => void;
+  onOpenHydrationSettings?: () => void;
   renderWidget: (widget: WidgetLayoutItem, stage: StageDimensions) => React.ReactNode;
 }
 
@@ -93,6 +101,9 @@ export function CanvasStage({
   onRecoverOffscreen,
   onToggleSnap,
   onExitArrange,
+  hydration,
+  onUpdateHydrationSettings,
+  onOpenHydrationSettings,
   renderWidget,
 }: CanvasStageProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -229,7 +240,7 @@ export function CanvasStage({
           setSelectedId(null);
         }
       }}
-      className="relative z-10 h-full w-full overflow-hidden select-none"
+      className="relative z-20 h-full w-full overflow-hidden select-none"
     >
       {/* Responsive Arrange Mode Toolbar (Desktop, Tablet & Mobile) */}
       {arrangeMode && !filmMode && (
@@ -355,6 +366,9 @@ export function CanvasStage({
             onSendToBack={onSendToBack}
             onSetPreset={onSetPreset}
             onDock={onDockWidget}
+            hydration={hydration}
+            onUpdateHydrationSettings={onUpdateHydrationSettings}
+            onOpenHydrationSettings={onOpenHydrationSettings}
             onDragStateChange={(d) => {
               setAnyDragging(d);
               if (!d) {

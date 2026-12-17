@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createVelocityTracker } from "@/lib/kinetic";
 import {
   CloseIcon,
   CopyIcon,
@@ -12,6 +13,7 @@ import {
   TrashIcon,
   UnlockIcon,
 } from "@/components/studio/StudyIcons";
+import { FloatingSettingPopover } from "@/components/studio/FloatingSettingPopover";
 import { WidgetAppearanceEditor } from "@/components/studio/WidgetAppearanceEditor";
 import {
   clampRenderedBox,
@@ -33,10 +35,16 @@ import {
 import {
   hexToRgba,
   isCardDefaultKind,
+  isLightSurfaceHex,
   resolveWidgetAppearance,
   WIDGET_RADIUS_PX,
 } from "@/lib/studio/widgetAppearance";
-import type { SizePreset, WidgetAppearance, WidgetLayoutItem } from "@/types/studio";
+import type {
+  HydrationState,
+  SizePreset,
+  WidgetAppearance,
+  WidgetLayoutItem,
+} from "@/types/studio";
 
 interface CanvasWidgetProps {
   widget: WidgetLayoutItem;
@@ -68,6 +76,9 @@ interface CanvasWidgetProps {
   ) => void;
   onDragStateChange: (dragging: boolean) => void;
   onSnapGuidesChange: (guides: AlignmentGuide[], spacing: SpacingGuide[]) => void;
+  hydration?: HydrationState;
+  onUpdateHydrationSettings?: (patch: Partial<HydrationState>) => void;
+  onOpenHydrationSettings?: () => void;
   children: React.ReactNode;
 }
 
@@ -146,13 +157,20 @@ export function CanvasWidget({
   onDock,
   onDragStateChange,
   onSnapGuidesChange,
+  hydration,
+  onUpdateHydrationSettings,
+  onOpenHydrationSettings,
   children,
 }: CanvasWidgetProps) {
   const sectionRef = useRef<HTMLElement | null>(null);
   const dragHandleRef = useRef<HTMLButtonElement | null>(null);
   const resizeHandleRef = useRef<HTMLButtonElement | null>(null);
+  const styleBtnRef = useRef<HTMLButtonElement | null>(null);
+  const alignBtnRef = useRef<HTMLButtonElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [resizing, setResizing] = useState(false);
+  const [dragTiltDeg, setDragTiltDeg] = useState(0);
+  const velTrackerRef = useRef(createVelocityTracker(2.5));
   const [menuOpen, setMenuOpen] = useState(false);
   const [styleMenuOpen, setStyleMenuOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -222,21 +240,17 @@ export function CanvasWidget({
   const { left: leftPx, top: topPx, width: clampedWidth, height: clampedHeight } = renderedBox;
 
   useEffect(() => {
-    if (!styleMenuOpen && !menuOpen && !editingTitle) return;
+    if (!editingTitle) return;
     const handleOutsideDown = (e: PointerEvent) => {
+      const targetEl = e.target as HTMLElement | null;
+      if (targetEl?.closest('[data-floating-popover="true"]')) return;
       if (sectionRef.current && !sectionRef.current.contains(e.target as Node)) {
-        setStyleMenuOpen(false);
-        setMenuOpen(false);
-        if (editingTitle) {
-          onRename(widget.id, titleDraft);
-          setEditingTitle(false);
-        }
+        onRename(widget.id, titleDraft);
+        setEditingTitle(false);
       }
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setStyleMenuOpen(false);
-        setMenuOpen(false);
         setEditingTitle(false);
       }
     };
@@ -246,7 +260,7 @@ export function CanvasWidget({
       window.removeEventListener("pointerdown", handleOutsideDown, true);
       window.removeEventListener("keydown", handleKey);
     };
-  }, [styleMenuOpen, menuOpen, editingTitle, onRename, widget.id, titleDraft]);
+  }, [editingTitle, onRename, widget.id, titleDraft]);
 
   const applyDragPosition = (
     dx: number,
@@ -289,6 +303,9 @@ export function CanvasWidget({
 
   const beginDragSession = (clientX: number, clientY: number) => {
     onPushUndoSnapshot();
+    velTrackerRef.current.reset();
+    velTrackerRef.current.sample(clientX);
+    setDragTiltDeg(0);
     snapSessionRef.current = { lockX: null, lockY: null };
     const insets = measureVisualInsets(sectionRef.current);
     const siblings = measureStageSiblingBoxes(allWidgets, widget.id, stage);
@@ -308,6 +325,8 @@ export function CanvasWidget({
 
   const endDragSession = () => {
     setDragging(false);
+    setDragTiltDeg(0);
+    velTrackerRef.current.reset();
     setDragLockedBelow(null);
     snapSessionRef.current = { lockX: null, lockY: null };
     onDragStateChange(false);
@@ -329,6 +348,7 @@ export function CanvasWidget({
 
   const handleDragMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    setDragTiltDeg(velTrackerRef.current.sample(e.clientX));
     const c = dragCacheRef.current;
     applyDragPosition(
       e.clientX - c.startX,
@@ -351,7 +371,7 @@ export function CanvasWidget({
     const targetEl = e.target as HTMLElement | null;
     if (
       targetEl?.closest(
-        '[data-arrange-chrome="true"], input, select, textarea, [role="dialog"], [role="menu"], .studio-resize-handle'
+        '[data-arrange-chrome="true"], [data-no-widget-drag="true"], input, select, textarea, [role="dialog"], [role="menu"], .studio-resize-handle'
       )
     ) {
       return;
@@ -381,6 +401,8 @@ export function CanvasWidget({
       if (Math.hypot(dx, dy) < 5) return;
       pending.active = true;
       suppressNextClickRef.current = true;
+      velTrackerRef.current.reset();
+      velTrackerRef.current.sample(e.clientX);
       onPushUndoSnapshot();
       snapSessionRef.current = { lockX: null, lockY: null };
       setDragLockedBelow(pending.initTopPx < 44);
@@ -390,6 +412,7 @@ export function CanvasWidget({
         e.currentTarget.setPointerCapture(e.pointerId);
       } catch {}
     }
+    setDragTiltDeg(velTrackerRef.current.sample(e.clientX));
     applyDragPosition(
       dx,
       dy,
@@ -509,6 +532,8 @@ export function CanvasWidget({
     ((isUtilityCard && widget.showTitle !== false) || widget.showTitle === true);
 
   const appearance = resolveWidgetAppearance(widget);
+  const isPaperMode = Boolean(appearance.paperMode);
+  const isLightPaper = isPaperMode && isLightSurfaceHex(appearance.tintColor || "");
   const hasVisibleBg = appearance.bgOpacity > 0.01;
   const effectiveBgOpacity = showArrangeChrome
     ? Math.max(0.26, appearance.bgOpacity)
@@ -527,11 +552,18 @@ export function CanvasWidget({
   const computedBorder = showArrangeChrome
     ? selected
       ? "var(--st-accent)"
+      : isLightPaper
+      ? "rgba(30, 27, 24, 0.55)"
       : "rgba(255, 255, 255, 0.36)"
     : appearance.borderOpacity > 0.01
-    ? `rgba(255, 255, 255, ${appearance.borderOpacity})`
+    ? isLightPaper
+      ? `rgba(30, 27, 24, ${Math.min(0.65, appearance.borderOpacity + 0.14)})`
+      : `rgba(255, 255, 255, ${appearance.borderOpacity})`
     : "transparent";
-  const computedRadius = WIDGET_RADIUS_PX[appearance.radius];
+  const computedRadius =
+    isPaperMode && !showArrangeChrome && (appearance.radius === "soft" || appearance.radius === "rounded")
+      ? "16px 22px 15px 20px / 20px 15px 22px 16px"
+      : WIDGET_RADIUS_PX[appearance.radius];
 
   const isPopupOpen = showArrangeChrome && (styleMenuOpen || menuOpen || editingTitle);
   const resolvedZIndex = isPopupOpen
@@ -559,6 +591,9 @@ export function CanvasWidget({
       data-widget-kind={widget.kind}
       data-widget-locked={widget.locked ? "true" : "false"}
       data-widget-selected={showArrangeChrome && selected ? "true" : "false"}
+      data-paper-surface={
+        isPaperMode && hasVisibleBg ? (isLightPaper ? "light" : "dark") : undefined
+      }
       onPointerDownCapture={() => {
         onBringToFront(widget.id);
         if (showArrangeChrome) onSelect(widget.id);
@@ -581,9 +616,11 @@ export function CanvasWidget({
         width: `${clampedWidth}px`,
         minHeight: `${clampedHeight}px`,
         zIndex: resolvedZIndex,
+        transform: dragging && dragTiltDeg !== 0 ? `rotate(${dragTiltDeg.toFixed(2)}deg)` : undefined,
+        transition: dragging ? undefined : "transform 220ms cubic-bezier(0.22, 1, 0.36, 1)",
         backgroundColor: computedBg,
         borderColor: computedBorder,
-        borderWidth: "1px",
+        borderWidth: isPaperMode && !showArrangeChrome && hasVisibleBg ? "1.5px" : "1px",
         borderStyle: showArrangeChrome ? "dashed" : "solid",
         borderRadius: computedRadius,
         backdropFilter: computedBlur,
@@ -591,10 +628,16 @@ export function CanvasWidget({
         touchAction: showArrangeChrome && !widget.locked ? "none" : undefined,
         boxShadow:
           !showArrangeChrome && appearance.bgOpacity > 0.08
-            ? "0 16px 40px rgba(0, 0, 0, 0.28)"
+            ? isPaperMode
+              ? isLightPaper
+                ? "3px 4px 0 rgba(18, 15, 12, 0.36), 0 14px 32px rgba(0, 0, 0, 0.22)"
+                : "2px 3px 0 rgba(0, 0, 0, 0.42), 0 16px 38px rgba(0, 0, 0, 0.28)"
+              : "0 16px 40px rgba(0, 0, 0, 0.28)"
             : undefined,
       }}
-      className={`group absolute flex flex-col transition-[border-color,background-color] duration-150 ${showArrangeChrome && !widget.locked ? "cursor-grab active:cursor-grabbing" : ""} ${
+      className={`group absolute flex flex-col transition-[border-color,background-color] duration-150 ${
+        isPaperMode && hasVisibleBg ? "studio-paper-card" : ""
+      } ${showArrangeChrome && !widget.locked ? "cursor-grab active:cursor-grabbing" : ""} ${
         transparentPassThrough
           ? "pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_form]:pointer-events-auto [&_input]:pointer-events-auto [&_nav]:pointer-events-auto [&_select]:pointer-events-auto"
           : ""
@@ -612,20 +655,6 @@ export function CanvasWidget({
           const dockChromeAtBottom =
             dragLockedBelow !== null ? dragLockedBelow : defaultBelow;
           const pillH = mobileStage ? "h-7" : compactChrome ? "h-5" : "h-6";
-          const chromeAnchorY = dockChromeAtBottom
-            ? topPx + clampedHeight + 4
-            : Math.max(8, topPx - 40);
-          const openUpward = chromeAnchorY > stage.height * 0.56;
-          const popoverVertical = openUpward ? "bottom-full mb-1" : "top-full mt-1";
-          const clampPopoverLeft = (popWidth: number, preferRight: boolean) => {
-            const w = Math.min(popWidth, Math.max(150, stage.width - 16));
-            const preferred = preferRight ? clampedWidth - w : 0;
-            const minRel = 8 - leftPx;
-            const maxRel = stage.width - w - 8 - leftPx;
-            return Math.max(minRel, Math.min(preferred, maxRel));
-          };
-          const styleLeft = clampPopoverLeft(288, leftPx + 296 > stage.width);
-          const dockLeft = clampPopoverLeft(210, leftPx + clampedWidth >= 216);
 
           return (
             <div
@@ -733,6 +762,7 @@ export function CanvasWidget({
                 </button>
 
                 <button
+                  ref={styleBtnRef}
                   type="button"
                   onClick={() => {
                     onBringToFront(widget.id);
@@ -769,6 +799,7 @@ export function CanvasWidget({
                 </button>
 
                 <button
+                  ref={alignBtnRef}
                   type="button"
                   onClick={() => {
                     onBringToFront(widget.id);
@@ -808,53 +839,57 @@ export function CanvasWidget({
                 )}
               </div>
 
-              {styleMenuOpen && (
-                <div
-                  style={{ left: `${styleLeft}px` }}
-                  className={`studio-panel-solid absolute ${popoverVertical} z-50 max-h-[min(70vh,28rem)] w-72 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl p-3 text-left text-xs shadow-2xl`}
-                  role="dialog"
-                  aria-label={`${widget.title} appearance settings`}
-                >
-                  <div className="mb-2 flex items-center justify-between border-b border-white/10 pb-1.5">
-                    <span className="font-semibold text-white">{widget.title} Surface</span>
-                    <button
-                      type="button"
-                      onClick={() => setStyleMenuOpen(false)}
-                      aria-label="Close style menu"
-                      className="opacity-70 hover:opacity-100"
-                    >
-                      <CloseIcon className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <WidgetAppearanceEditor
-                    widget={widget}
-                    onChange={(nextPatch) => onUpdateAppearance(widget.id, nextPatch)}
-                    onReset={() => onUpdateAppearance(widget.id, null)}
-                    onApplyToAll={(next) => {
-                      onApplyAppearanceToAll(next);
-                      setStyleMenuOpen(false);
-                    }}
-                  />
-                </div>
-              )}
+              <FloatingSettingPopover
+                open={styleMenuOpen}
+                title={`${widget.title} Surface`}
+                onClose={() => setStyleMenuOpen(false)}
+                anchorRef={sectionRef}
+                ignoreRefs={[styleBtnRef]}
+                widthClassName="w-72"
+                ariaLabel={`${widget.title} appearance settings`}
+              >
+                <WidgetAppearanceEditor
+                  widget={widget}
+                  hydration={hydration}
+                  onUpdateHydrationSettings={onUpdateHydrationSettings}
+                  onOpenHydrationSettings={
+                    onOpenHydrationSettings
+                      ? () => {
+                          setStyleMenuOpen(false);
+                          onOpenHydrationSettings();
+                        }
+                      : undefined
+                  }
+                  onChange={(nextPatch) => onUpdateAppearance(widget.id, nextPatch)}
+                  onReset={() => onUpdateAppearance(widget.id, null)}
+                  onApplyToAll={(next) => {
+                    onApplyAppearanceToAll(next);
+                    setStyleMenuOpen(false);
+                  }}
+                />
+              </FloatingSettingPopover>
 
-              {menuOpen && (
-                <div
-                  style={{ left: `${dockLeft}px` }}
-                  className={`studio-panel-solid absolute ${popoverVertical} z-50 flex w-52 max-w-[calc(100vw-1rem)] flex-col gap-1 rounded-2xl p-2 text-xs shadow-xl`}
-                  role="menu"
-                >
-                  <div className="flex items-center justify-between gap-1 border-b border-white/10 pb-1.5">
+              <FloatingSettingPopover
+                open={menuOpen}
+                title={`Align & Size · ${widget.title}`}
+                onClose={() => setMenuOpen(false)}
+                anchorRef={sectionRef}
+                ignoreRefs={[alignBtnRef]}
+                widthClassName="w-56"
+                role="menu"
+              >
+                <div className="flex flex-col gap-1.5">
+                  <div className="grid grid-cols-4 gap-1 border-b border-white/10 pb-2">
                     {(["S", "M", "L", "XL"] as const).map((sz) => (
                       <button
                         key={sz}
                         type="button"
                         onClick={() => onSetPreset(widget.id, sz, stage)}
                         aria-label={`Set ${widget.title} size ${sz}`}
-                        className={`flex-1 rounded-lg py-1 text-center text-[10px] font-semibold ${
+                        className={`rounded-lg py-1 text-center text-[10px] font-semibold ${
                           widget.sizePreset === sz
                             ? "bg-[var(--st-accent)] text-[var(--st-on-accent)]"
-                            : "bg-white/10 text-white/85 hover:bg-white/15"
+                            : "bg-white/10 hover:bg-white/15"
                         }`}
                       >
                         {sz}
@@ -880,14 +915,14 @@ export function CanvasWidget({
                           onDock(widget.id, spot, stage);
                           setMenuOpen(false);
                         }}
-                        className="rounded-lg bg-white/[0.05] px-2 py-1 text-left text-[11px] hover:bg-white/12"
+                        className="rounded-lg bg-white/[0.06] px-2 py-1 text-left text-[11px] hover:bg-white/14"
                       >
                         {text}
                       </button>
                     ))}
                   </div>
 
-                  <div className="flex flex-col gap-0.5 border-t border-white/10 pt-1">
+                  <div className="flex flex-col gap-0.5 border-t border-white/10 pt-1.5">
                     <button
                       type="button"
                       role="menuitem"
@@ -939,7 +974,7 @@ export function CanvasWidget({
                     </button>
                   </div>
                 </div>
-              )}
+              </FloatingSettingPopover>
             </div>
           );
         })()

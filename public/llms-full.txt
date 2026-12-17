@@ -7,7 +7,7 @@
 - Primary Handle: ParthKhansali
 - Occupation: Computer Science Student and Software Developer
 - Location: Dehradun, Uttarakhand, India
-- University: Graphic Era Hill University (B.Tech Computer Science and Engineering, 2024 to 2028, CGPA 7.6)
+- University: Graphic Era Hill University (B.Tech Computer Science and Engineering, 2024 to 2028)
 - Canonical Website: https://www.parthkhansali.tech/
 - GitHub Profile: https://github.com/ParthKhansali
 - LinkedIn Profile: https://www.linkedin.com/in/parth-khansali/
@@ -17,11 +17,11 @@
 
 ## Primary Site Routes
 - `/` (`https://www.parthkhansali.tech/`): Main portfolio overview, projects showcase, engineering journey, practical domain skills, workbench, bug museum, consolidated leadership & recognition, and contact.
-- `/projects/` (`https://www.parthkhansali.tech/projects/`): Project index split by deployed flagship (GEHU Connect), completed builds (Netwich, Study Studio, Duke Memory), and in-progress prototypes.
+- `/projects/` (`https://www.parthkhansali.tech/projects/`): Project index split by deployed flagship (GEHU Connect), completed builds (Netwich, Plomodoro / Study Studio, Duke Memory), and in-progress prototypes.
 - [Engineering notes](https://www.parthkhansali.tech/notes/) cover Duke Memory, Netwich, GEHU Connect, ORVESS-PAT and Study Studio.
-- [Printable resume](https://www.parthkhansali.tech/resume/) includes projects, technical skills, education, leadership and awards. Use browser print to save a PDF.
+- [Resume status](https://www.parthkhansali.tech/resume/) explains why the static PDF resume is temporarily offline while new builds ship fast, with links to all active projects.
 - `/lounge/` (`https://www.parthkhansali.tech/lounge/`): Interactive visitor board (Google Auth via Firebase) and CRT workstation.
-- `/pomodoro/` (`https://www.parthkhansali.tech/pomodoro/`): Interactive browser Study Studio with 24-hour Marathon, Pomodoro, Flowtime, Stopwatch, local IndexedDB media/fonts vault, Web Audio soundscapes, study heatmaps, Active Recall prompts, and animated companions.
+- `/pomodoro/` (`https://www.parthkhansali.tech/pomodoro/`): Interactive browser Plomodoro timer app (formerly Study Studio) with 24-hour Marathon, Pomodoro, Flowtime, Stopwatch, draggable hand-drawn paper water bottle and break-aware hydration reminders, Paper Craft widget surfaces, local IndexedDB media/fonts vault, Web Audio soundscapes, study heatmaps, Active Recall prompts, and animated companions.
 
 ## Verifiable Project Portfolio
 
@@ -43,12 +43,12 @@
 - Stack: Swift 6 toolchain, SwiftUI, Darwin SOCKS5 proxy, `IP_BOUND_IF`, Browser Bridge extension
 - Highlights: Local SOCKS5 relay (`127.0.0.1:1080`), weighted least-connections scheduler, EWMA RTT/throughput scoring, parallel byte-range download engine, proxy state snapshotting, and sanitized filename handling. Each TCP stream stays on one link. Multiple connections and ranged downloads can use several links.
 
-### 3. Study Studio (Live Focus & Pomodoro Web Workspace)
+### 3. Plomodoro / Study Studio (Live Pomodoro Timer & Hydration Workspace)
 - Case Study: https://www.parthkhansali.tech/projects/study-studio/
 - Live Web App: https://www.parthkhansali.tech/pomodoro/
 - Type: WebApplication (Desktop & Mobile Browser)
 - Stack: Next.js, React, TypeScript, IndexedDB (`study-studio-vault-v1`), Web Audio API, Firebase Spark Firestore
-- Elapsed time comes from timestamps. The browser keeps guest data and custom uploads on the device. Signed-in users can sync settings, tasks and study logs. Weekly leaderboard sharing starts off. Users choose whether to join.
+- Elapsed time comes from timestamps. Includes a draggable hand-drawn paper water bottle, break-timed sip prompts (`>= 20m` focus or `45m` active focus cap), and Paper Craft widget surfaces. The browser keeps guest data and custom uploads on the device. Signed-in users can sync settings, tasks, hydration totals and study logs. Weekly leaderboard sharing starts off. Users choose whether to join.
 - Related Articles:
   - https://www.parthkhansali.tech/notes/study-studio-zero-server-architecture/
   - https://www.parthkhansali.tech/notes/pomodoro-vs-flowtime-vs-24h-marathon/

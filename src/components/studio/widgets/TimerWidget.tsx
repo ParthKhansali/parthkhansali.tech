@@ -1,18 +1,23 @@
 "use client";
 
 import { useState } from "react";
+import { BlurIconSwap } from "@/components/ui/BlurIconSwap";
+import { SlidingTabGroup } from "@/components/ui/SlidingTabGroup";
 import { CompanionCircularRing } from "@/components/studio/companions/CompanionCircularRing";
 import { FlipCard } from "@/components/studio/FlipCard";
+import { WatercolorChibiSprite } from "@/components/studio/WatercolorChibiArt";
 import {
   PauseIcon,
   PipIcon,
   PlayIcon,
   ResetIcon,
 } from "@/components/studio/StudyIcons";
+import { formatWaterVolume, type HydrationMetrics } from "@/lib/studio/hydration";
 import { formatDurationClock } from "@/lib/studio/studyScience";
 import type {
   CompanionId,
   CompanionState,
+  HydrationUnit,
   TimerMode,
   TimerPhase,
   TimerSettings,
@@ -37,6 +42,9 @@ interface TimerWidgetProps {
   subject: string;
   countsTowardStudy: boolean;
   isActiveTimer: boolean;
+  hydrationMetrics?: HydrationMetrics;
+  hydrationUnit?: HydrationUnit;
+  onLogBreakSip?: () => void;
   onSelectActive: () => void;
   onChangeSubject: (subject: string) => void;
   onToggleCountsTowardStudy: (enabled: boolean) => void;
@@ -67,6 +75,9 @@ export function TimerWidget({
   customCompanionUrl,
   subject,
   countsTowardStudy,
+  hydrationMetrics,
+  hydrationUnit = "ml",
+  onLogBreakSip,
   onSelectActive,
   onChangeSubject,
   onToggleCountsTowardStudy,
@@ -173,36 +184,23 @@ export function TimerWidget({
       {/* Consistent Top Navigation Bar + Fixed-Height Sub-Bar */}
       {!filmMode && (
         <div className="flex flex-col items-center gap-1.5">
-          <nav
-            aria-label="Timer modes"
-            className="studio-text-shadow flex flex-wrap items-center justify-center gap-1 min-[360px]:gap-4 text-[11px] font-semibold tracking-[0.14em] uppercase"
-          >
-            {(
-              [
-                ["marathon", "24h Timer"],
-                ["pomodoro", "Pomodoro"],
-                ["flowtime", "Flowtime"],
-                ["stopwatch", "Stopwatch"],
-              ] as const
-            ).map(([m, label]) => (
-              <button
-                key={m}
-                type="button"
-                aria-current={timerSettings.mode === m ? "page" : undefined}
-                onClick={() => {
-                  setEditingCustom(false);
-                  onSetMode(m);
-                }}
-                className={`min-h-[28px] px-1 pb-0.5 transition-opacity ${
-                  timerSettings.mode === m
-                    ? "border-b-2 border-[var(--st-ink)] opacity-100"
-                    : "opacity-55 hover:opacity-90"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
+          <SlidingTabGroup<TimerMode>
+            role="group"
+            ariaLabel="Timer modes"
+            activeId={timerSettings.mode}
+            onChange={(m) => {
+              setEditingCustom(false);
+              onSetMode(m);
+            }}
+            className="kx-glide-track--underline studio-text-shadow max-w-full overflow-x-auto text-[11px] font-semibold tracking-[0.12em] uppercase"
+            buttonClassName="min-h-[28px] whitespace-nowrap px-2 py-0.5 text-[11px]"
+            items={[
+              { id: "marathon", label: "24h Timer" },
+              { id: "pomodoro", label: "Pomodoro" },
+              { id: "flowtime", label: "Flowtime" },
+              { id: "stopwatch", label: "Stopwatch" },
+            ]}
+          />
 
           {/* Uniform-height mode sub-bar keeps the timer ring vertically anchored across mode switches */}
           <div className="flex max-w-full min-h-[30px] flex-wrap items-center justify-center gap-1.5 rounded-2xl bg-black/28 px-3 py-0.5 text-[11px] opacity-90">
@@ -456,6 +454,8 @@ export function TimerWidget({
           companionId={companionId}
           companionState={companionState}
           customCompanionUrl={customCompanionUrl}
+          hydrationVitality={hydrationMetrics?.vitality}
+          evolutionStage={hydrationMetrics?.evolutionStage}
           isCountUp={isCountUp}
           sizePx={ringSize}
         >
@@ -495,29 +495,22 @@ export function TimerWidget({
 
       {/* Calm Visual Style Switcher below ring */}
       {!filmMode && (
-        <div className="mt-1.5 flex flex-col items-center gap-1.5">
-          <div className="studio-text-shadow flex flex-wrap items-center justify-center gap-2 rounded-full bg-black/28 px-3 py-1 text-[10px] tracking-wider uppercase opacity-80 transition-opacity hover:opacity-100">
-            {(
-              [
-                ["companion-ring", "Companion Ring"],
-                ["precision-arc", "iPhone Arc"],
-                ["flocus-hero", "Clean Type"],
-                ["editorial-flip", "Flip"],
-              ] as Array<[TimerVisualStyle, string]>
-            ).map(([styleId, label]) => (
-              <button
-                key={styleId}
-                type="button"
-                onClick={() => onUpdateSettings({ visualStyle: styleId })}
-                className={
-                  timerSettings.visualStyle === styleId
-                    ? "font-bold text-[var(--st-accent)] opacity-100"
-                    : "hover:opacity-100"
-                }
-              >
-                {label}
-              </button>
-            ))}
+        <div className="mt-1.5 flex max-w-full flex-col items-center gap-1.5">
+          <div className="studio-text-shadow flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-full bg-black/28 px-2 py-0.5 text-[10px] tracking-wider uppercase opacity-90 transition-opacity hover:opacity-100">
+            <SlidingTabGroup<TimerVisualStyle>
+              role="group"
+              ariaLabel="Timer visual style"
+              activeId={timerSettings.visualStyle}
+              onChange={(styleId) => onUpdateSettings({ visualStyle: styleId })}
+              className="kx-glide-track--soft max-w-full overflow-x-auto !border-0 !bg-transparent !p-0.5"
+              buttonClassName="whitespace-nowrap rounded-full px-2 py-0.5 text-[10px]"
+              items={[
+                { id: "companion-ring", label: "Companion Ring" },
+                { id: "precision-arc", label: "iPhone Arc" },
+                { id: "flocus-hero", label: "Clean Type" },
+                { id: "editorial-flip", label: "Flip" },
+              ]}
+            />
             <span aria-hidden="true" className="opacity-35">
               |
             </span>
@@ -525,15 +518,37 @@ export function TimerWidget({
               type="button"
               onClick={() => onToggleCountsTowardStudy(!countsTowardStudy)}
               title="Toggle whether completed blocks count toward Study Heatmap & Leaderboard"
-              className={
+              className={`pr-1.5 ${
                 countsTowardStudy
                   ? "opacity-75 hover:opacity-100"
                   : "font-semibold text-amber-300 opacity-100"
-              }
+              }`}
             >
               {countsTowardStudy ? "Study Log: On" : "Personal Timer"}
             </button>
           </div>
+
+          {phase !== "focus" && hydrationMetrics && onLogBreakSip && (
+            <div className="studio-paper-card flex flex-wrap items-center justify-center gap-2 rounded-full border border-[var(--st-border)] bg-[var(--st-surface-paper)] px-2.5 py-0.5 text-[11px] backdrop-blur-md">
+              <WatercolorChibiSprite
+                spiritId={hydrationMetrics.activeSpirit.id}
+                vitality={hydrationMetrics.vitality}
+                size={22}
+              />
+              <span className="studio-digit font-medium">
+                {formatWaterVolume(hydrationMetrics.todayMl, hydrationUnit, true)} /{" "}
+                {formatWaterVolume(hydrationMetrics.goalMl, hydrationUnit, true)}
+              </span>
+              <button
+                type="button"
+                data-magnetic="4"
+                onClick={onLogBreakSip}
+                className="studio-btn studio-btn-primary !min-h-6 !px-2.5 !py-0.5 text-[10px] font-bold"
+              >
+                +200 ml Sip
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -565,19 +580,21 @@ function MinimalControlsRow({
     <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
       <button
         type="button"
+        data-magnetic="5"
         onClick={onToggleRunning}
         aria-label={running ? "Pause timer" : "Start timer"}
         className="studio-icon-btn !h-10 !w-10 !rounded-full bg-white/12 hover:bg-white/22"
       >
-        {running ? (
-          <PauseIcon className="h-4 w-4" />
-        ) : (
-          <PlayIcon className="h-4 w-4 translate-x-0.5" />
-        )}
+        <BlurIconSwap
+          active={running}
+          activeIcon={<PauseIcon className="h-4 w-4" />}
+          inactiveIcon={<PlayIcon className="h-4 w-4 translate-x-0.5" />}
+        />
       </button>
 
       <button
         type="button"
+        data-magnetic="4"
         onClick={onReset}
         aria-label="Reset timer"
         className="studio-icon-btn !h-10 !w-10 !rounded-full"
@@ -587,6 +604,7 @@ function MinimalControlsRow({
 
       <button
         type="button"
+        data-magnetic="4"
         onClick={onTogglePip}
         aria-label="Picture in Picture timer"
         className="studio-icon-btn !h-10 !w-10 !rounded-full"

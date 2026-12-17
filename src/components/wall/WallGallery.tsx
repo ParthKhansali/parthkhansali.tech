@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { type WallPin } from "@/data/wallPins";
 import { sanitizeAvatarUrl } from "@/lib/lounge";
+import { LiquidHeartButton } from "@/components/ui/LiquidHeartButton";
 
 const emptySubscribe = () => () => {};
 
@@ -131,33 +132,22 @@ export default function WallGallery({ pins }: WallGalleryProps) {
         <div className="wall-pin-footer">
           <span className="wall-pin-tag">#{pin.tag}</span>
 
-          <button
-            type="button"
-            className={`wall-pin-like-btn ${isLiked ? "is-liked" : ""}`}
-            onClick={() => handleLike(pin.id, pin.likes)}
-            aria-label={`Like this pin, currently ${currentLikes} likes`}
-          >
-            <svg
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill={isLiked ? "#00ef4e" : "none"}
-              stroke={isLiked ? "#00ef4e" : "currentColor"}
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
-            </svg>
-            <span>{currentLikes}</span>
-          </button>
+          <LiquidHeartButton
+            liked={isLiked}
+            count={currentLikes}
+            label={`Like this pin, currently ${currentLikes} likes`}
+            onToggle={() => handleLike(pin.id, pin.likes)}
+            className="wall-pin-like-btn"
+            size={15}
+            fillColor="#00ef4e"
+          />
         </div>
       </article>
     );
   };
 
   return (
-    <div className="wall-masonry-gallery">
+    <div className="wall-masonry-gallery kx-handoff">
       <div className="wall-masonry-col">{col1.map(renderCard)}</div>
       <div className="wall-masonry-col">{col2.map(renderCard)}</div>
       <div className="wall-masonry-col">{col3.map(renderCard)}</div>

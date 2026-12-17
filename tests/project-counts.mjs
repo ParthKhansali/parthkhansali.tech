@@ -42,7 +42,7 @@ for (const page of [leadership, resume, ...["llms.txt", "llms-full.txt"].map((fi
   assert.ok(page.includes(outreach), "MUN outreach must match across the portfolio");
 }
 assert.ok(workbench.includes("Duke Memory") && workbench.includes("/notes/duke-memory-volume-jumps/"));
-assert.ok(!resume.includes("updating soon") && resume.includes("Print"));
+assert.ok(resume.includes("offline") && !resume.includes("CGPA"));
 const sitemap = readFileSync("out/sitemap.xml", "utf8");
 const notes = readdirSync("out/notes", { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith("__"));
 for (const { name } of notes) {

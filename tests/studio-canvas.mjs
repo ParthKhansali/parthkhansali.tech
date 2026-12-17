@@ -15,6 +15,7 @@ function loadStudioModules() {
     const src = fs
       .readFileSync(path.join(ROOT, srcRel), "utf8")
       .replaceAll("@/lib/studio/presets", "./presets.cjs")
+      .replaceAll("@/lib/studio/hydration", "./hydration.cjs")
       .replaceAll("@/lib/studio/canvasCoords", "./canvasCoords.cjs")
       .replaceAll("@/lib/studio/snappingEngine", "./snappingEngine.cjs")
       .replaceAll("@/lib/studio/studyAccounting", "./studyAccounting.cjs")
@@ -32,6 +33,7 @@ function loadStudioModules() {
     return outPath;
   };
 
+  const hydrationPath = transpile("src/lib/studio/hydration.ts", "hydration.cjs");
   const canvasCoordsPath = transpile("src/lib/studio/canvasCoords.ts", "canvasCoords.cjs");
   const snappingEnginePath = transpile("src/lib/studio/snappingEngine.ts", "snappingEngine.cjs");
   const studyAccountingPath = transpile("src/lib/studio/studyAccounting.ts", "studyAccounting.cjs");
@@ -41,6 +43,7 @@ function loadStudioModules() {
   const heartbeatPath = transpile("src/lib/studio/timerHeartbeat.ts", "timerHeartbeat.cjs");
 
   const req = createRequire(import.meta.url);
+  const hydration = req(hydrationPath);
   const canvasCoords = req(canvasCoordsPath);
   const snappingEngine = req(snappingEnginePath);
   const studyAccounting = req(studyAccountingPath);
@@ -50,6 +53,7 @@ function loadStudioModules() {
   const timerHeartbeat = req(heartbeatPath);
 
   return {
+    hydration,
     presets,
     canvasCoords,
     snappingEngine,
@@ -80,6 +84,7 @@ const mods = loadStudioModules();
 
 try {
   const {
+    hydration,
     presets,
     canvasCoords,
     snappingEngine,
@@ -557,6 +562,97 @@ try {
       timerHeartbeat.heartbeatKeyForStorageKey("parth_study_studio_v6"),
       timerHeartbeat.heartbeatKeyForStorageKey("parth_study_studio_v6_uid_abc")
     );
+  });
+
+  test("hydration engine logs sips, supports downward drag corrections, resets focus counter, and folds archives cleanly", () => {
+    const today = "2026-12-17";
+    let h = { ...hydration.DEFAULT_HYDRATION_STATE, focusSecondsSinceLastSip: 2700, dailyGoalMl: 2500, vesselSizeMl: 500 };
+    h = hydration.applyHydrationDelta(h, 500, today, "quick-sip", 1000);
+    assert.equal(h.focusSecondsSinceLastSip, 0);
+    let m = hydration.computeHydrationMetrics(h, today);
+    assert.equal(m.todayMl, 500);
+    assert.equal(m.completedBottles, 1);
+    assert.equal(m.progressPct, 20);
+
+    // Drag scrub upward to 1250ml, then downward correction to 1000ml
+    h = hydration.setTodayHydrationTargetMl(h, 1250, today, "bottle-drag", 2000).nextState;
+    assert.equal(hydration.getTodayHydrationMl(h, today), 1250);
+    h = hydration.setTodayHydrationTargetMl(h, 1000, today, "bottle-drag", 3000).nextState;
+    assert.equal(hydration.getTodayHydrationMl(h, today), 1000);
+
+    // Vitality responds cleanly to low levels & downward adjustments (dehydrated shrink) vs goal completion (blooming + spirit unlock)
+    assert.equal(hydration.computeHydrationVitality(15, false), "dehydrated");
+    assert.equal(hydration.computeHydrationVitality(75, true), "dehydrated");
+    assert.equal(hydration.computeHydrationVitality(100, false), "blooming");
+
+    // Hitting 100% of daily goal records today's goal date and unlocks Shark Cat immediately
+    assert.deepEqual(hydration.computeHydrationMetrics(h, today).unlockedSpiritIds, ["oak-dryad"]);
+    h = hydration.setTodayHydrationTargetMl(h, 2500, today, "bottle-drag", 4000).nextState;
+    m = hydration.computeHydrationMetrics(h, today);
+    assert.equal(m.vitality, "blooming");
+    assert.ok(m.unlockedSpiritIds.includes("shark-cat"));
+
+    // Logging past 100% remains unclamped (up to 6000ml) while daily Dew XP caps at 150% per day
+    h = hydration.setTodayHydrationTargetMl(h, 4500, today, "bottle-drag", 6000).nextState;
+    m = hydration.computeHydrationMetrics(h, today);
+    assert.equal(m.todayMl, 4500);
+    assert.equal(m.rawPct, 180);
+    assert.equal(m.progressPct, 100);
+    assert.equal(m.todayXp, 150);
+    assert.ok(m.spiritLevel >= 2);
+    assert.ok(m.unlockedSpiritIds.includes("shark-cat"));
+
+    // Reducing water back down below 100% on the same day removes today's goal lock and sanitizes locked cosmetics
+    h = { ...h, avatarFrameId: "shark-cat", bannerId: "shark-cat", profileEffectId: "shark-cat" };
+    h = hydration.setTodayHydrationTargetMl(h, 2000, today, "bottle-drag", 7000).nextState;
+    m = hydration.computeHydrationMetrics(h, today);
+    assert.equal(m.unlockedSpiritIds.includes("shark-cat"), false);
+    assert.equal(m.avatarFrameId, "none");
+    assert.equal(m.bannerId, "none");
+    assert.equal(m.profileEffectId, "none");
+
+    // Local midnight date rollover resets today's water to 0ml while archiving completed goals and streaks
+    h = hydration.setTodayHydrationTargetMl(h, 2500, today, "bottle-drag", 8000).nextState;
+    const tomorrow = "2026-12-18";
+    const tomorrowMetrics = hydration.computeHydrationMetrics(h, tomorrow);
+    assert.equal(tomorrowMetrics.todayMl, 0);
+    assert.equal(tomorrowMetrics.progressPct, 0);
+    assert.equal(tomorrowMetrics.totalGoalsCompleted, 1);
+    assert.equal(tomorrowMetrics.hydrationStreakDays, 1);
+    assert.ok(tomorrowMetrics.unlockedSpiritIds.includes("shark-cat"));
+
+    // First-load keeps canvas minimal (stock hydration bottle starts hidden until user pins it),
+    // and once pinned avoids colliding with phones/tablets (<1140px) while appearing on desktop (>=1280px).
+    const stockBottle = presets.DEFAULT_WIDGETS.find((w) => w.id === "hydration");
+    assert.ok(stockBottle);
+    assert.equal(stockBottle.visible, false);
+    const pinnedBottle = { ...stockBottle, visible: true };
+    assert.equal(canvasCoords.normalizedCenterToPixels(pinnedBottle, { width: 390, height: 844 }).visible, false);
+    assert.equal(canvasCoords.normalizedCenterToPixels(pinnedBottle, { width: 768, height: 1024 }).visible, false);
+    assert.equal(canvasCoords.normalizedCenterToPixels(pinnedBottle, { width: 1280, height: 720 }).visible, true);
+
+    // Admin unlockAll preserves all 8 spirits & equipped cosmetics even across hydration dips
+    const adminEquipped = hydration.reconcileHydrationGoalProgress(
+      {
+        ...hydration.DEFAULT_HYDRATION_STATE,
+        activeSpiritId: "shark-cat",
+        avatarFrameId: "shark-cat",
+        bannerId: "ocean-whale",
+      },
+      today,
+      { unlockAll: true }
+    );
+    const adminMetrics = hydration.computeHydrationMetrics(adminEquipped, today, { unlockAll: true });
+    assert.equal(adminMetrics.unlockedSpiritIds.length, 8);
+    assert.equal(adminMetrics.activeSpirit.id, "shark-cat");
+    assert.equal(adminMetrics.avatarFrameId, "shark-cat");
+    assert.equal(adminMetrics.bannerId, "ocean-whale");
+
+    // Watercolor spirits remain separate from roaming desktop companions and legacy saves migrate to cat
+    assert.equal(presets.COMPANION_ROSTER.some((c) => c.id === "shark-cat"), false);
+    const migratedDesktopPet = helpers.safeParseState(JSON.stringify({ companionId: "shark-cat", activeCompanions: ["shark-cat", "dog"] }));
+    assert.equal(migratedDesktopPet.companionId, "cat");
+    assert.deepEqual(migratedDesktopPet.activeCompanions, ["dog"]);
   });
 } finally {
   mods.cleanup();

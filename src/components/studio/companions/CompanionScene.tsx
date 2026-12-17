@@ -1,7 +1,20 @@
 "use client";
 
+import { UpscaledSpriteImg } from "./UpscaledSpriteImg";
+import type { SpriteUpscaleMode } from "@/lib/studio/spriteUpscaler";
+
+const UPSCALED_SPRITE_COMPANIONS: Partial<Record<string, SpriteUpscaleMode>> = {
+  totoro: "totoro",
+  miku: "miku",
+  shimeji: "shimeji",
+};
+
 import { useEffect, useState } from "react";
-import type { CompanionId, CompanionState } from "@/types/studio";
+import type {
+  CompanionId,
+  CompanionState,
+  HydrationVitality,
+} from "@/types/studio";
 
 export type PetSpritePose =
   | "idle"
@@ -50,6 +63,10 @@ export interface CompanionSceneProps {
   facing?: "left" | "right";
   spritePose?: PetSpritePose;
   onekoKey?: OnekoSpriteKey;
+  hydrationVitality?: HydrationVitality;
+  evolutionStage?: 1 | 2 | 3;
+  showTree?: boolean;
+  locked?: boolean;
 }
 
 export function studioAsset(path: string): string {
@@ -306,18 +323,18 @@ const PET_SPRITE_TABLES: Record<
     poses: {
       sleep: "gray_lie_8fps.gif",
       walk: "gray_walk_8fps.gif",
-      walk_fast: "gray_run_8fps.gif",
+      walk_fast: "gray_walk_8fps.gif",
       run: "gray_run_8fps.gif",
       climb: "gray_wallclimb_8fps.gif",
       wallgrab: "gray_wallgrab_8fps.gif",
       jump: "gray_jump_8fps.gif",
       land: "gray_land_8fps.gif",
       swipe: "gray_swipe_8fps.gif",
-      scratch: "gray_swipe_8fps.gif",
+      scratch: "gray_wallclimb_8fps.gif",
       dance: "gray_swipe_8fps.gif",
       sit: "gray_idle_8fps.gif",
-      think: "gray_idle_8fps.gif",
-      dangle: "gray_wallgrab_8fps.gif",
+      think: "gray_wallgrab_8fps.gif",
+      dangle: "gray_jump_8fps.gif",
       with_ball: "gray_with_ball_8fps.gif",
     },
   },
@@ -373,7 +390,7 @@ const PET_SPRITE_TABLES: Record<
       sit: "sit.gif",
       dance: "dance.gif",
       think: "think.gif",
-      dangle: "dance.gif",
+      dangle: "jump.gif",
       swipe: "swipe.gif",
       scratch: "swipe.gif",
       climb: "climb.gif",
@@ -417,7 +434,15 @@ export function CompanionScene({
   facing = "right",
   spritePose,
   onekoKey,
+  hydrationVitality,
+  evolutionStage,
+  showTree = false,
+  locked = false,
 }: CompanionSceneProps) {
+  void hydrationVitality;
+  void evolutionStage;
+  void showTree;
+  void locked;
   const title = label ?? DEFAULT_TITLES[companionId]?.[state] ?? "Study companion";
   const resolvedOnekoKey = resolveOnekoKey(state, spritePose, onekoKey, facing);
   const onekoFrames = ONEKO_SPRITE_SETS[resolvedOnekoKey];
@@ -487,6 +512,7 @@ export function CompanionScene({
   }
 
   const gifSrc = studioAsset(resolveSpritePath(companionId, state, spritePose));
+  const upscaleMode = UPSCALED_SPRITE_COMPANIONS[companionId];
 
   return (
     <div
@@ -496,16 +522,26 @@ export function CompanionScene({
       className={`relative inline-flex shrink-0 items-end justify-center select-none ${className}`}
       style={{ width: size, height: size }}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={gifSrc}
-        alt={title}
-        draggable={false}
-        className="studio-pixel h-full w-full object-contain"
-        style={{
-          transform: facing === "left" ? "scaleX(-1)" : undefined,
-        }}
-      />
+      {upscaleMode ? (
+        <UpscaledSpriteImg
+          src={gifSrc}
+          alt={title}
+          size={size}
+          facing={facing}
+          mode={upscaleMode}
+        />
+      ) : (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={gifSrc}
+          alt={title}
+          draggable={false}
+          className="studio-pixel h-full w-full object-contain"
+          style={{
+            transform: facing === "left" ? "scaleX(-1)" : undefined,
+          }}
+        />
+      )}
     </div>
   );
 }

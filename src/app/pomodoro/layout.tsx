@@ -59,12 +59,28 @@ const studioFontVars = [
 
 export const metadata: Metadata = {
   ...pageMetadata({
-    title: "Study Studio: Free Customizable Online Pomodoro & 24h Study Timer",
+    title: "Plomodoro: Online Pomodoro Timer App, Flowtime & Hydration Desk",
     description:
-      "Free customizable online study timer with Pomodoro, Flowtime, 24h marathon & stopwatch widgets, custom video/image backgrounds, ambient sound & local storage.",
+      "Plomodoro (formerly Study Studio) is a free customizable online Pomodoro timer app with Flowtime, 24h marathon clock, interactive paper water reminder bottle, custom backgrounds, ambient sound, and roaming companions.",
     path: "/pomodoro/",
+    image: "/pomodoro/opengraph-image",
   }),
-  title: { absolute: "Study Studio: Free Customizable Online Pomodoro & 24h Study Timer" },
+  title: {
+    absolute: "Plomodoro: Online Pomodoro Timer App, Flowtime & Hydration Desk",
+  },
+  keywords: [
+    "Plomodoro",
+    "Plomodoro timer",
+    "Plomodoro app",
+    "Pomodoro timer app",
+    "online Pomodoro timer",
+    "Pomodoro timer with water reminder",
+    "Flowtime timer",
+    "24 hour study timer",
+    "hydration tracker for studying",
+    "Study Studio",
+    "Parth Khansali",
+  ],
 };
 
 export default function PomodoroLayout({

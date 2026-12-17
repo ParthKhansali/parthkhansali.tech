@@ -50,6 +50,10 @@ const RESERVED_DISPLAY_NAMES = new Set([
 ]);
 const HOST_EMAIL = "parthkhansali@gmail.com";
 
+export function isStudioAdminEmail(email: unknown): boolean {
+  return typeof email === "string" && email.trim().toLowerCase() === HOST_EMAIL;
+}
+
 /** Allow only verified Google-hosted avatar URLs to block third-party pixel tracking. */
 export function sanitizeAvatarUrl(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;

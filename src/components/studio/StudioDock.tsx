@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { BlurIconSwap } from "@/components/ui/BlurIconSwap";
 import { CompanionScene } from "@/components/studio/companions/CompanionScene";
+import { WatercolorChibiSprite } from "@/components/studio/WatercolorChibiArt";
+import {
+  HydrationEvolutionLadder,
+  WateryProgressBar,
+} from "@/components/studio/WateryProgressBar";
 import { WidgetAddMenu } from "@/components/studio/WidgetAddMenu";
 import {
   ArrangeIcon,
@@ -27,7 +33,14 @@ import {
   TrophyIcon,
   VolumeIcon,
   VolumeLowIcon,
+  WaterVesselIcon,
 } from "@/components/studio/StudyIcons";
+import {
+  computeSpiritDisplayVitality,
+  formatWaterVolume,
+  type HydrationMetrics,
+  WATER_SPIRIT_CATALOG,
+} from "@/lib/studio/hydration";
 import type { LiveBatterySnapshot } from "@/components/studio/widgets/BatteryWidget";
 import type { LoungeUser } from "@/lib/lounge";
 import type {
@@ -35,7 +48,14 @@ import type {
   SimStoryEntry,
   WorldPropId,
 } from "@/lib/studio/companionSimEngine";
-import type { CompanionId, WidgetLayoutItem } from "@/types/studio";
+import type {
+  CompanionId,
+  HydrationLogEntry,
+  HydrationShiftEvent,
+  HydrationState,
+  WaterSpiritId,
+  WidgetLayoutItem,
+} from "@/types/studio";
 
 interface StudioDockProps {
   filmMode: boolean;
@@ -62,10 +82,20 @@ interface StudioDockProps {
   onToggleFollowCursor: () => void;
   onToggleWidget: (id: string) => void;
   onOpenCustomizer: () => void;
+  onOpenHydrationSettings: () => void;
   onOpenScience: () => void;
   onOpenShortcuts: () => void;
   onOpenAccount: () => void;
   onOpenFoodSupport: () => void;
+  hydration: HydrationState;
+  hydrationMetrics: HydrationMetrics;
+  hydrationShift?: HydrationShiftEvent | null;
+  hydrationReminderDue: boolean;
+  onLogWater: (deltaMl: number, source: HydrationLogEntry["source"]) => void;
+  onSetWaterTodayMl: (targetMl: number, source?: HydrationLogEntry["source"]) => void;
+  onSelectWaterSpirit: (id: WaterSpiritId) => void;
+  onUndoWater: () => void;
+  onSnoozeHydration: () => void;
 }
 
 function WidgetRowIcon({
@@ -106,6 +136,9 @@ function WidgetRowIcon({
   if (widget.kind === "companion") {
     return <PawIcon active={widget.visible} className="h-3.5 w-3.5 opacity-75" />;
   }
+  if (widget.kind === "hydration") {
+    return <WaterVesselIcon fillPct={65} className="h-3.5 w-3.5 text-sky-400" />;
+  }
   if (widget.kind === "stats" || widget.kind === "study-anchor") {
     return <BrainIcon className="h-3.5 w-3.5 opacity-75" />;
   }
@@ -137,27 +170,40 @@ export function StudioDock({
   onToggleFollowCursor,
   onToggleWidget,
   onOpenCustomizer,
+  onOpenHydrationSettings,
   onOpenScience,
   onOpenShortcuts,
   onOpenAccount,
   onOpenFoodSupport,
+  hydration,
+  hydrationMetrics,
+  hydrationShift,
+  hydrationReminderDue,
+  onLogWater,
+  onSetWaterTodayMl,
+  onSelectWaterSpirit,
+  onUndoWater,
+  onSnoozeHydration,
 }: StudioDockProps) {
   const [widgetsMenuOpen, setWidgetsMenuOpen] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [waterMenuOpen, setWaterMenuOpen] = useState(false);
+  const [sanctuaryExpanded, setSanctuaryExpanded] = useState(false);
   const [storyMenuOpen, setStoryMenuOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const storyContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!widgetsMenuOpen && !storyMenuOpen && !addMenuOpen) return;
+    if (!widgetsMenuOpen && !storyMenuOpen && !addMenuOpen && !waterMenuOpen) return;
     const onPointerDown = (e: PointerEvent) => {
       if (
-        (widgetsMenuOpen || addMenuOpen) &&
+        (widgetsMenuOpen || addMenuOpen || waterMenuOpen) &&
         menuContainerRef.current &&
         !menuContainerRef.current.contains(e.target as Node)
       ) {
         setWidgetsMenuOpen(false);
         setAddMenuOpen(false);
+        setWaterMenuOpen(false);
       }
       if (
         storyMenuOpen &&
@@ -171,6 +217,7 @@ export function StudioDock({
       if (e.key === "Escape") {
         setWidgetsMenuOpen(false);
         setAddMenuOpen(false);
+        setWaterMenuOpen(false);
         setStoryMenuOpen(false);
       }
     };
@@ -180,7 +227,7 @@ export function StudioDock({
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [widgetsMenuOpen, storyMenuOpen, addMenuOpen]);
+  }, [widgetsMenuOpen, storyMenuOpen, addMenuOpen, waterMenuOpen]);
 
   // True borderless mode: zero visible controls during clean recordings unless hovered directly
   if (filmMode) {
@@ -194,11 +241,11 @@ export function StudioDock({
             title={isFullscreen ? "Exit Fullscreen (F)" : "Fullscreen (F)"}
             className="studio-icon-btn !min-h-7 !min-w-7 !rounded-full"
           >
-            {isFullscreen ? (
-              <FullscreenExitIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />
-            ) : (
-              <FullscreenEnterIcon className="h-3.5 w-3.5" />
-            )}
+            <BlurIconSwap
+              active={isFullscreen}
+              activeIcon={<FullscreenExitIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />}
+              inactiveIcon={<FullscreenEnterIcon className="h-3.5 w-3.5" />}
+            />
           </button>
           <button
             type="button"
@@ -218,6 +265,7 @@ export function StudioDock({
   const soundOpen = widgets.find((w) => w.id === "sound")?.visible ?? false;
   const notesOpen = widgets.find((w) => w.id === "notes")?.visible ?? false;
   const batteryOpen = widgets.find((w) => w.id === "battery")?.visible ?? false;
+  const bottleOpen = widgets.find((w) => w.id === "hydration")?.visible ?? false;
 
   return (
     <div className="pointer-events-none absolute inset-x-2 bottom-2.5 z-50 flex items-center justify-between gap-1.5 sm:inset-x-4 sm:bottom-4">
@@ -226,8 +274,218 @@ export function StudioDock({
         ref={menuContainerRef}
         className="pointer-events-auto relative flex items-center"
       >
+        {waterMenuOpen && (() => {
+          const liveVitality = computeSpiritDisplayVitality(
+            hydration,
+            hydrationMetrics.progressPct,
+            {
+              reminderDue: hydrationReminderDue,
+              isDecreasing: hydrationShift?.direction === "down",
+            }
+          );
+          const spirit = hydrationMetrics.activeSpirit;
+          const statusLabel =
+            liveVitality === "blooming"
+              ? "Flourishing Goal!"
+              : hydrationShift?.direction === "down"
+              ? "Intake dipped — top up"
+              : liveVitality === "dehydrated"
+              ? "Good moment for a sip"
+              : hydrationMetrics.todayMl === 0
+              ? "Resting beside you"
+              : `${hydrationMetrics.rawPct}% toward goal`;
+          return (
+            <div
+              role="dialog"
+              aria-label="Quick hydration log and spirit sanctuary"
+              className="studio-paper-slip kx-origin-menu kx-mask-reveal origin-bottom-left absolute bottom-12 left-0 z-50 w-80 max-w-[calc(100vw-1rem)] p-3 text-xs"
+            >
+              <div className="flex items-center gap-2.5 border-b border-[var(--st-border)] pb-2.5">
+                <WatercolorChibiSprite
+                  spiritId={spirit.id}
+                  vitality={liveVitality}
+                  evolutionStage={hydrationMetrics.evolutionStage}
+                  progressPct={hydrationMetrics.rawPct}
+                  atmosphereEnabled={hydration.spiritAtmosphereEnabled !== false}
+                  showTree
+                  size={56}
+                  pose={
+                    liveVitality === "blooming"
+                      ? "celebrate"
+                      : liveVitality === "dehydrated"
+                      ? "sleep"
+                      : "idle"
+                  }
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1">
+                    <p className="studio-display truncate text-xs font-bold leading-tight">
+                      {hydrationReminderDue ? "Sip Window Open" : spirit.name}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleWidget("hydration");
+                        setWaterMenuOpen(false);
+                      }}
+                      className="studio-sketch-btn shrink-0 border-[var(--st-border)] bg-[var(--st-card-well)] px-2 py-0.5 text-[10px] font-semibold hover:border-[var(--st-accent)]"
+                    >
+                      {bottleOpen ? "Hide Vessel" : "Show Vessel"}
+                    </button>
+                  </div>
+                  <p className="studio-digit mt-0.5 text-xs font-bold">
+                    {formatWaterVolume(hydrationMetrics.todayMl, hydration.unit)} /{" "}
+                    {formatWaterVolume(hydrationMetrics.goalMl, hydration.unit)} ({hydrationMetrics.rawPct}%)
+                  </p>
+                  <p className="text-[10px] opacity-75">
+                    {statusLabel} · {hydrationMetrics.evolutionTitle}
+                  </p>
+                </div>
+              </div>
+
+              <div className="my-2.5 space-y-2">
+                <WateryProgressBar
+                  hydration={hydration}
+                  metrics={hydrationMetrics}
+                  shift={hydrationShift}
+                  onSetTodayMl={onSetWaterTodayMl}
+                />
+                <HydrationEvolutionLadder
+                  hydration={hydration}
+                  metrics={hydrationMetrics}
+                  compact
+                />
+                <p className="text-center text-[10px] opacity-65">
+                  Drag left to adjust down, right to splash &amp; grow
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onLogWater(150, "quick-sip")}
+                  className="studio-sketch-btn flex-1 border-[var(--st-border)] bg-[var(--st-card-well)] px-2 py-1.5 text-[11px] font-semibold hover:border-[var(--st-accent)]"
+                >
+                  +150 ml
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onLogWater(250, "quick-sip")}
+                  className="studio-sketch-btn flex-1 border-[var(--st-border)] bg-[var(--st-card-well)] px-2 py-1.5 text-[11px] font-bold hover:border-[var(--st-accent)]"
+                >
+                  +250 ml
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onLogWater(hydrationMetrics.vesselMl, "quick-sip")}
+                  className="studio-sketch-btn flex-1 border-transparent bg-[var(--st-accent)] px-2 py-1.5 text-[11px] font-bold text-[var(--st-on-accent)] transition hover:brightness-105"
+                >
+                  +{hydrationMetrics.vesselMl >= 1000 ? "1L" : `${hydrationMetrics.vesselMl}`}
+                </button>
+              </div>
+
+              <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-2.5 py-1.5 text-[10px]">
+                <span className="truncate font-medium">
+                  {hydrationMetrics.nextLockedSpirit
+                    ? `Next: ${hydrationMetrics.nextLockedSpirit.spirit.name} (${hydrationMetrics.totalGoalsCompleted}/${hydrationMetrics.nextLockedSpirit.spirit.unlockGoalsNeeded} goals)`
+                    : `All 8 Spirits Unlocked (${hydrationMetrics.totalGoalsCompleted} goals)`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSanctuaryExpanded((s) => !s)}
+                  className="shrink-0 font-bold text-[var(--st-accent)] underline underline-offset-2"
+                >
+                  {sanctuaryExpanded ? "Close" : `Spirits (${hydrationMetrics.unlockedSpiritIds.length}/8)`}
+                </button>
+              </div>
+
+              <div
+                className={`kx-accordion ${sanctuaryExpanded ? "is-open" : ""}`}
+                aria-hidden={!sanctuaryExpanded}
+              >
+                <div className="kx-accordion-inner">
+                  <div className="mt-2 grid grid-cols-4 gap-1.5 rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] p-2">
+                    {WATER_SPIRIT_CATALOG.map((item) => {
+                      const unlocked = hydrationMetrics.unlockedSpiritIds.includes(item.id);
+                      const selected = spirit.id === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          tabIndex={sanctuaryExpanded ? 0 : -1}
+                          onClick={() => onSelectWaterSpirit(item.id)}
+                          title={
+                            unlocked
+                              ? `${item.name} (${item.treeName})`
+                              : `Locked: complete ${item.unlockGoalsNeeded} daily water goals`
+                          }
+                          className={`relative flex flex-col items-center rounded-lg border p-1 transition-all ${
+                            selected
+                              ? "border-[var(--st-accent)] bg-white/15 ring-1 ring-[var(--st-accent)]"
+                              : "border-transparent opacity-80 hover:opacity-100"
+                          }`}
+                        >
+                          <WatercolorChibiSprite
+                            spiritId={item.id}
+                            vitality={unlocked ? "hydrated" : "dehydrated"}
+                            evolutionStage={hydrationMetrics.evolutionStage}
+                            size={34}
+                            locked={!unlocked}
+                          />
+                          <span className="mt-0.5 max-w-full truncate text-[8.5px] font-semibold">
+                            {unlocked ? item.name.split(" ")[0] : `${item.unlockGoalsNeeded}G`}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-2 flex items-center justify-between gap-2 text-[10px] opacity-80">
+                <span>
+                  {hydrationMetrics.completedBottles} / {hydrationMetrics.goalBottles} bottles today
+                </span>
+                <div className="flex items-center gap-2">
+                  {hydrationReminderDue && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSnoozeHydration();
+                        setWaterMenuOpen(false);
+                      }}
+                      className="font-semibold underline hover:opacity-100"
+                    >
+                      Snooze 25m
+                    </button>
+                  )}
+                  {hydrationMetrics.todayMl > 0 && (
+                    <button
+                      type="button"
+                      onClick={onUndoWater}
+                      className="font-semibold underline hover:opacity-100"
+                    >
+                      Undo sip
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWaterMenuOpen(false);
+                      onOpenHydrationSettings();
+                    }}
+                    className="font-semibold text-[var(--st-accent)] opacity-90 hover:opacity-100 hover:underline"
+                  >
+                    Style
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {addMenuOpen && (
-          <div className="absolute bottom-12 left-0 z-50">
+          <div className="kx-origin-menu origin-bottom-left absolute bottom-12 left-0 z-50">
             <WidgetAddMenu
               widgets={widgets}
               onAddBlueprint={(tid) => {
@@ -239,7 +497,7 @@ export function StudioDock({
           </div>
         )}
         {widgetsMenuOpen && (
-          <div className="studio-panel-solid absolute bottom-12 left-0 z-50 w-64 rounded-2xl p-2 shadow-2xl">
+          <div className="studio-panel-solid kx-origin-menu kx-mask-reveal origin-bottom-left absolute bottom-12 left-0 z-50 w-64 rounded-2xl p-2 shadow-2xl">
             <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] opacity-65">
                 Canvas Widgets
@@ -289,7 +547,7 @@ export function StudioDock({
                   </span>
                   <span
                     aria-hidden="true"
-                    className={`relative inline-flex h-4 w-7 items-center rounded-full border transition-colors ${
+                    className={`kx-toggle-switch relative inline-flex h-4 w-7 items-center rounded-full border transition-colors ${
                       w.visible
                         ? "border-transparent bg-[var(--st-accent)]"
                         : "border-white/20 bg-white/10"
@@ -333,13 +591,17 @@ export function StudioDock({
               soundOpen ? "bg-white/15 opacity-100" : ""
             }`}
           >
-            {muted ? (
-              <MuteIcon className="h-4 w-4 text-rose-400" />
-            ) : soundActiveCount > 0 ? (
-              <VolumeIcon className="h-4 w-4 text-[var(--st-accent)]" />
-            ) : (
-              <VolumeLowIcon className="h-4 w-4" />
-            )}
+            <BlurIconSwap
+              active={muted}
+              activeIcon={<MuteIcon className="h-4 w-4 text-rose-400" />}
+              inactiveIcon={
+                soundActiveCount > 0 ? (
+                  <VolumeIcon className="h-4 w-4 text-[var(--st-accent)]" />
+                ) : (
+                  <VolumeLowIcon className="h-4 w-4" />
+                )
+              }
+            />
           </button>
 
           <button
@@ -396,8 +658,41 @@ export function StudioDock({
           <button
             type="button"
             onClick={() => {
+              setWaterMenuOpen((o) => !o);
+              setWidgetsMenuOpen(false);
+              setAddMenuOpen(false);
+            }}
+            aria-expanded={waterMenuOpen}
+            aria-label={`${hydrationMetrics.activeSpirit.name} hydration companion: ${formatWaterVolume(hydrationMetrics.todayMl, hydration.unit)} of ${formatWaterVolume(hydrationMetrics.goalMl, hydration.unit)}`}
+            title={`${hydrationMetrics.activeSpirit.name}: ${formatWaterVolume(hydrationMetrics.todayMl, hydration.unit)} / ${formatWaterVolume(hydrationMetrics.goalMl, hydration.unit)} (${hydrationMetrics.progressPct}%)`}
+            className={`studio-icon-btn relative !min-h-8 !min-w-8 !rounded-xl ${
+              waterMenuOpen || bottleOpen ? "bg-white/15 opacity-100" : ""
+            } ${hydrationReminderDue ? "ring-1 ring-[var(--st-accent)]" : ""}`}
+          >
+            <WatercolorChibiSprite
+              spiritId={hydrationMetrics.activeSpirit.id}
+              evolutionStage={hydrationMetrics.evolutionStage}
+              progressPct={hydrationMetrics.rawPct}
+              atmosphereEnabled={hydration.spiritAtmosphereEnabled !== false}
+              scaleByStage={false}
+              vitality={computeSpiritDisplayVitality(
+                hydration,
+                hydrationMetrics.progressPct,
+                {
+                  reminderDue: hydrationReminderDue,
+                  isDecreasing: hydrationShift?.direction === "down",
+                }
+              )}
+              size={24}
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
               setAddMenuOpen((o) => !o);
               setWidgetsMenuOpen(false);
+              setWaterMenuOpen(false);
             }}
             aria-expanded={addMenuOpen}
             aria-label="Add widget"
@@ -433,7 +728,7 @@ export function StudioDock({
         className="pointer-events-auto relative flex items-center gap-1.5"
       >
         {storyMenuOpen && (
-          <div className="studio-panel-solid absolute right-0 bottom-12 z-50 w-80 rounded-2xl p-3 text-xs shadow-2xl">
+          <div className="studio-panel-solid kx-origin-menu kx-mask-reveal origin-bottom-right absolute right-0 bottom-12 z-50 w-80 rounded-2xl p-3 text-xs shadow-2xl">
             <div className="flex items-center justify-between gap-2 pb-2">
               <p className="text-[10px] font-semibold uppercase tracking-[0.14em] opacity-70">
                 Companion Desk Notes
@@ -455,7 +750,7 @@ export function StudioDock({
                 {petStatuses.map((p) => (
                   <div
                     key={p.id}
-                    className="rounded-xl border border-white/[0.08] bg-black/25 px-2.5 py-2"
+                    className="rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-2.5 py-2"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-[var(--st-ink)]">
@@ -602,11 +897,12 @@ export function StudioDock({
           <button
             type="button"
             data-testid="dock-arrange-btn"
+            data-magnetic="4"
             onClick={onToggleArrangeMode}
             aria-pressed={arrangeMode}
             aria-label={arrangeMode ? "Done arranging widgets" : "Arrange widgets"}
             title="Move & resize anything on canvas (E)"
-            className={`inline-flex h-8 items-center gap-1.5 rounded-xl px-2 text-[11px] font-medium transition-colors sm:px-2.5 ${
+            className={`kx-fitts-hit inline-flex h-8 items-center gap-1.5 rounded-xl px-2 text-[11px] font-medium transition-colors sm:px-2.5 ${
               arrangeMode
                 ? "bg-[var(--st-accent)] text-[var(--st-on-accent)] font-semibold"
                 : "opacity-85 hover:bg-white/12 hover:opacity-100"
@@ -618,6 +914,7 @@ export function StudioDock({
 
           <button
             type="button"
+            data-magnetic="4"
             onClick={onOpenCustomizer}
             aria-label="Customize studio themes, wallpapers, fonts, and companions"
             title="Customize Studio"
@@ -647,19 +944,20 @@ export function StudioDock({
               isFullscreen ? "bg-white/20 opacity-100 text-[var(--st-accent)]" : ""
             }`}
           >
-            {isFullscreen ? (
-              <FullscreenExitIcon className="h-4 w-4" />
-            ) : (
-              <FullscreenEnterIcon className="h-4 w-4" />
-            )}
+            <BlurIconSwap
+              active={isFullscreen}
+              activeIcon={<FullscreenExitIcon className="h-4 w-4" />}
+              inactiveIcon={<FullscreenEnterIcon className="h-4 w-4" />}
+            />
           </button>
 
           <button
             type="button"
+            data-magnetic="4"
             onClick={onOpenAccount}
             aria-label={user ? "Account sync and focus leaderboard" : "Sign in to sync workspace and view leaderboard"}
             title={user ? `${user.displayName} · Account Sync & Leaderboard` : "Sign in & Focus Leaderboard"}
-            className="inline-flex h-8 items-center gap-1.5 rounded-xl px-2 text-[11px] font-medium opacity-90 transition-colors hover:bg-white/12 hover:opacity-100"
+            className="kx-fitts-hit inline-flex h-8 items-center gap-1.5 rounded-xl px-2 text-[11px] font-medium opacity-90 transition-colors hover:bg-white/12 hover:opacity-100"
           >
             <TrophyIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />
             <span className="hidden max-w-24 truncate min-[860px]:inline">

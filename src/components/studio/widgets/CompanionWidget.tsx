@@ -2,7 +2,12 @@
 
 import { CompanionScene } from "@/components/studio/companions/CompanionScene";
 import { COMPANION_ROSTER } from "@/lib/studio/presets";
-import type { CompanionId, CompanionState, TimerPhase } from "@/types/studio";
+import type {
+  CompanionId,
+  CompanionState,
+  HydrationVitality,
+  TimerPhase,
+} from "@/types/studio";
 
 interface CompanionWidgetProps {
   companionId: CompanionId;
@@ -10,6 +15,9 @@ interface CompanionWidgetProps {
   phase: TimerPhase;
   running: boolean;
   filmMode: boolean;
+  hydrationVitality?: HydrationVitality;
+  evolutionStage?: 1 | 2 | 3;
+  unlockedSpiritIds?: string[];
   onSelectCompanion: (id: CompanionId) => void;
 }
 
@@ -19,8 +27,12 @@ export function CompanionWidget({
   phase,
   running,
   filmMode,
+  hydrationVitality,
+  evolutionStage,
+  unlockedSpiritIds,
   onSelectCompanion,
 }: CompanionWidgetProps) {
+  void unlockedSpiritIds;
   const active =
     COMPANION_ROSTER.find((c) => c.id === companionId) ?? COMPANION_ROSTER[0];
   const state: CompanionState =
@@ -40,6 +52,9 @@ export function CompanionWidget({
         state={state}
         size={96}
         customUrl={customCompanionUrl}
+        hydrationVitality={hydrationVitality}
+        evolutionStage={evolutionStage}
+        showTree
       />
       <div>
         <p className="studio-display text-lg font-semibold leading-tight">
@@ -50,8 +65,10 @@ export function CompanionWidget({
 
       {!filmMode && (
         <div className="flex flex-wrap justify-center gap-1 pt-1">
-          {COMPANION_ROSTER.filter((c) => c.id !== "custom" || customCompanionUrl).map(
-            (comp) => (
+          {COMPANION_ROSTER.filter((c) => {
+            if (c.id === "custom" && !customCompanionUrl) return false;
+            return true;
+          }).map((comp) => (
               <button
                 key={comp.id}
                 type="button"

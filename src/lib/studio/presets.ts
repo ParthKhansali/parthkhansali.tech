@@ -1,3 +1,4 @@
+import { DEFAULT_HYDRATION_STATE } from "@/lib/studio/hydration";
 import { createTimerInstanceFromSettings } from "@/lib/studio/widgetRegistry";
 import type {
   CanvasSceneId,
@@ -535,6 +536,20 @@ export const DEFAULT_WIDGETS: WidgetLayoutItem[] = [
     sizePreset: "M",
     locked: false,
   },
+  {
+    id: "hydration",
+    kind: "hydration",
+    title: "Water Bottle",
+    showTitle: false,
+    visible: false,
+    x: 0.885,
+    y: 0.5,
+    width: 214,
+    height: 288,
+    zIndex: 22,
+    sizePreset: "M",
+    locked: false,
+  },
 ];
 
 export const DEFAULT_QUOTES = [
@@ -647,6 +662,7 @@ export const INITIAL_STUDIO_STATE: StudioPersistedState = {
   logs: [],
   dailyGoalMinutes: 240,
   snapToGrid: true,
+  hydration: DEFAULT_HYDRATION_STATE,
   runtime: {
     phase: "focus",
     running: false,

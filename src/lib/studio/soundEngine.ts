@@ -511,6 +511,54 @@ class StudioSoundEngine {
     });
   }
 
+  public playWaterDrop(
+    masterVolume: number,
+    muted: boolean,
+    variant: "nudge" | "glug" | "drain" | "bloom" = "nudge"
+  ): void {
+    if (muted || masterVolume <= 0.02) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const vol = Math.min(0.15, Math.max(0.05, masterVolume * 0.14));
+
+    const playBubble = (startOffset: number, startHz: number, endHz: number, dur: number) => {
+      const start = now + startOffset;
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(startHz, start);
+      osc.frequency.exponentialRampToValueAtTime(endHz, start + dur);
+
+      lp.type = "lowpass";
+      lp.frequency.value = 2200;
+
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(vol, start + 0.014);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + dur + 0.01);
+    };
+
+    if (variant === "bloom") {
+      playBubble(0, 440, 880, 0.11);
+      playBubble(0.08, 587, 1174, 0.12);
+      playBubble(0.16, 784, 1568, 0.15);
+    } else if (variant === "drain") {
+      playBubble(0, 580, 290, 0.12);
+    } else if (variant === "glug") {
+      playBubble(0, 440, 920, 0.095);
+      playBubble(0.075, 580, 1280, 0.11);
+    } else {
+      playBubble(0, 520, 1080, 0.13);
+    }
+  }
+
   private playSynthBowlFallback(ctx: AudioContext, chime: "singing-bowl" | "soft-bell", vol: number) {
     const now = ctx.currentTime;
     const partials =

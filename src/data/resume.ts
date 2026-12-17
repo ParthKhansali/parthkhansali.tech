@@ -1,15 +1,13 @@
 import { siteConfig } from "@/data/site";
 
-// The printable view only uses facts already published on the portfolio.
-// Keep project names, tiers, skills and leadership in their shared sources.
-export const cgpa = 7.6;
-
+// Keep shared education and project contribution copy aligned without exposing grades.
 export const education = [
   {
     title: siteConfig.education.degree,
     org: `${siteConfig.education.institution}, ${siteConfig.location.city}`,
     period: siteConfig.education.period,
-    detail: `CGPA ${cgpa}. Coursework includes data structures, algorithms, databases, operating systems and computer networks.`,
+    detail:
+      "Coursework includes data structures, algorithms, databases, operating systems and computer networks.",
   },
 ];
 
@@ -23,5 +21,5 @@ export const projectContributions: Record<string, string> = {
   netwich:
     "Wrote a local SOCKS5 proxy to route macOS connections across network interfaces. Fixed a timeout that closed idle SSH sessions after 15 seconds.",
   "study-studio":
-    "Designed a browser workspace with Pomodoro and Flowtime timers. Kept custom media on the device with IndexedDB and added optional study history sync.",
+    "Designed Plomodoro (formerly Study Studio), a browser Pomodoro and Flowtime workspace with a draggable paper hydration bottle, break-timed sip prompts, local IndexedDB media, and optional Firebase sync.",
 };
