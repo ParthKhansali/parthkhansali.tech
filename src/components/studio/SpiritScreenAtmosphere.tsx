@@ -42,38 +42,56 @@ export function SpiritScreenAtmosphere({
   enabled,
   filmMode,
 }: SpiritScreenAtmosphereProps) {
-  if (!enabled || filmMode || progressPct < 80) return null;
+  const isKirin = spiritId === "mist-kirin";
+  if (!enabled || filmMode || (!isKirin && progressPct < 80)) return null;
   const fullBloom = progressPct >= 100;
+  const mistBloom = progressPct >= 80;
 
-  // Fine mist + silver rainfall for Mist Kirin, aesthetic sky rainfall + bubbles for Ocean Whale
-  const hasRain = spiritId === "mist-kirin" || spiritId === "ocean-whale";
-  const hasMist = spiritId === "mist-kirin";
+  // Wide ethereal mist sanctuary + silver rainfall for Mist Kirin, aesthetic sky rainfall + bubbles for Ocean Whale
+  const hasRain = (isKirin && mistBloom) || spiritId === "ocean-whale";
+  const hasMist = isKirin;
   const hasBubbles = spiritId === "shark-cat" || spiritId === "ocean-whale";
   const hasEmbers = spiritId === "ember-dragon";
   const hasFallingFlakes = spiritId === "bonsai-frog" || spiritId === "grove-serpent";
+  const layerOpacity = fullBloom ? 1 : mistBloom ? 0.65 : 0.42;
 
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-[12] overflow-hidden"
-      style={{ opacity: fullBloom ? 1 : 0.45 }}
+      style={{ opacity: layerOpacity }}
     >
-      {/* Rolling translucent mist bands across bottom horizon for Mist Kirin */}
+      {/* Vast rolling silver-cyan-jade mist banks enveloping Mist Kirin's side & horizon */}
       {hasMist && (
         <>
           <div
-            className="wc-mist-band absolute -left-12 bottom-0 h-32 w-[65vw] rounded-full blur-3xl"
+            className="wc-kirin-mist-orbit absolute -right-24 top-1/2 h-[72vh] w-[52vw] -translate-y-1/2 rounded-full blur-3xl"
             style={{
               background:
-                "radial-gradient(ellipse at center, rgba(224,242,254,0.22) 0%, rgba(186,230,253,0.06) 60%, transparent 100%)",
+                "radial-gradient(ellipse at 72% 50%, rgba(224,242,254,0.34) 0%, rgba(165,243,252,0.18) 38%, rgba(153,246,228,0.08) 62%, transparent 82%)",
             }}
           />
           <div
-            className="wc-mist-band absolute -right-12 bottom-4 h-36 w-[60vw] rounded-full blur-3xl"
+            className="wc-kirin-mist-veil absolute -right-10 top-[18%] h-[48vh] w-[42vw] rounded-full blur-3xl"
+            style={{
+              animationDelay: "1.8s",
+              background:
+                "radial-gradient(ellipse at 76% 45%, rgba(255,255,255,0.28) 0%, rgba(186,230,253,0.14) 48%, transparent 82%)",
+            }}
+          />
+          <div
+            className="wc-mist-band absolute -left-16 bottom-0 h-44 w-[72vw] rounded-full blur-3xl"
+            style={{
+              background:
+                "radial-gradient(ellipse at center, rgba(224,242,254,0.28) 0%, rgba(186,230,253,0.1) 58%, transparent 100%)",
+            }}
+          />
+          <div
+            className="wc-mist-band absolute -right-16 -bottom-4 h-52 w-[68vw] rounded-full blur-3xl"
             style={{
               animationDelay: "3.2s",
               background:
-                "radial-gradient(ellipse at center, rgba(240,249,255,0.2) 0%, rgba(125,211,252,0.06) 60%, transparent 100%)",
+                "radial-gradient(ellipse at center, rgba(240,249,255,0.28) 0%, rgba(125,211,252,0.11) 56%, transparent 100%)",
             }}
           />
         </>

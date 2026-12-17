@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 import { WATER_SPIRIT_MAP } from "@/lib/studio/hydration";
 import type {
   CosmeticThemeId,
@@ -86,75 +86,153 @@ function SpiritAtmosphereOverlay({
   intense: boolean;
   size: number;
 }) {
+  const uid = useId().replace(/:/g, "");
   if (size < 36) return null;
 
-  // Mist Kirin: soft layered silver mist clouds + whisper-fine tapered aesthetic rainfall & dew shimmer
+  // Mist Kirin: expansive swirling silver-jade mist plumes enveloping a wide halo around the spirit + fine rain & dew pearl glints
   if (spiritId === "mist-kirin") {
     const streaks = intense
       ? [
-          { x1: 11, y1: -4, x2: 7, y2: 11, d: "0s" },
-          { x1: 22, y1: -10, x2: 17, y2: 6, d: "0.38s" },
-          { x1: 35, y1: -6, x2: 31, y2: 9, d: "0.74s" },
-          { x1: 47, y1: -12, x2: 43, y2: 4, d: "0.22s" },
-          { x1: 58, y1: -3, x2: 53, y2: 12, d: "0.95s" },
-          { x1: 16, y1: 10, x2: 12, y2: 24, d: "1.12s" },
-          { x1: 52, y1: 8, x2: 48, y2: 23, d: "0.55s" },
+          { x1: 6, y1: -10, x2: 1, y2: 10, d: "0s" },
+          { x1: 19, y1: -14, x2: 14, y2: 7, d: "0.35s" },
+          { x1: 33, y1: -12, x2: 28, y2: 9, d: "0.72s" },
+          { x1: 47, y1: -15, x2: 42, y2: 6, d: "0.18s" },
+          { x1: 60, y1: -8, x2: 55, y2: 12, d: "0.92s" },
+          { x1: 12, y1: 12, x2: 7, y2: 30, d: "1.1s" },
+          { x1: 54, y1: 10, x2: 49, y2: 28, d: "0.52s" },
         ]
       : [
-          { x1: 15, y1: -4, x2: 11, y2: 10, d: "0.1s" },
-          { x1: 38, y1: -8, x2: 34, y2: 6, d: "0.62s" },
-          { x1: 53, y1: -2, x2: 49, y2: 12, d: "1.05s" },
+          { x1: 12, y1: -10, x2: 7, y2: 9, d: "0.1s" },
+          { x1: 36, y1: -13, x2: 31, y2: 6, d: "0.62s" },
+          { x1: 55, y1: -7, x2: 50, y2: 11, d: "1.05s" },
+        ];
+    const dews = intense
+      ? [
+          { x: -6, y: 20, r: 2.8, d: "0s" },
+          { x: 69, y: 18, r: 3.1, d: "0.8s" },
+          { x: 64, y: 49, r: 2.4, d: "1.5s" },
+          { x: -4, y: 48, r: 2.2, d: "2.1s" },
+          { x: 32, y: -7, r: 2.5, d: "1.2s" },
+        ]
+      : [
+          { x: -4, y: 26, r: 2.3, d: "0.3s" },
+          { x: 67, y: 24, r: 2.5, d: "1.4s" },
         ];
     return (
-      <svg
-        viewBox="0 0 64 64"
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-[-14%] z-20 h-[128%] w-[128%] overflow-visible"
-      >
-        <defs>
-          <linearGradient id="wc-rain-grad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0" />
-            <stop offset="70%" stopColor="#bae6fd" stopOpacity="0.65" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0.92" />
-          </linearGradient>
-          <radialGradient id="wc-mist-puff" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0.52" />
-            <stop offset="65%" stopColor="#bae6fd" stopOpacity="0.18" />
-            <stop offset="100%" stopColor="#bae6fd" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <ellipse
-          cx="28"
-          cy="56"
-          rx="23"
-          ry="7"
-          fill="url(#wc-mist-puff)"
-          className="wc-mist-band"
-        />
-        <ellipse
-          cx="40"
-          cy="51"
-          rx="18"
-          ry="5.5"
-          fill="url(#wc-mist-puff)"
-          className="wc-mist-band"
-          style={{ animationDelay: "2.4s" }}
-        />
-        {streaks.map((r, i) => (
-          <line
-            key={i}
-            x1={r.x1}
-            y1={r.y1}
-            x2={r.x2}
-            y2={r.y2}
-            stroke="url(#wc-rain-grad)"
-            strokeWidth={intense ? "0.75" : "0.6"}
-            strokeLinecap="round"
-            className="wc-rain-streak"
-            style={{ animationDelay: r.d }}
+      <>
+        {/* Wide soft watercolor mist halo behind & around Mist Kirin */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-[-72%] z-0 overflow-visible"
+        >
+          <span
+            className="wc-kirin-mist-orbit absolute inset-[6%] block rounded-full blur-2xl"
+            style={{
+              background: intense
+                ? "radial-gradient(circle at 46% 54%, rgba(224,242,254,0.68) 0%, rgba(165,243,252,0.34) 42%, rgba(153,246,228,0.16) 68%, transparent 86%)"
+                : "radial-gradient(circle at 48% 54%, rgba(224,242,254,0.46) 0%, rgba(186,230,253,0.2) 48%, transparent 82%)",
+            }}
           />
-        ))}
-      </svg>
+          <span
+            className="wc-kirin-mist-veil absolute -inset-[8%] block rounded-full blur-2xl"
+            style={{
+              background: intense
+                ? "radial-gradient(ellipse at 52% 62%, rgba(255,255,255,0.42) 0%, rgba(186,230,253,0.28) 45%, rgba(110,231,183,0.12) 70%, transparent 90%)"
+                : "radial-gradient(ellipse at 52% 62%, rgba(240,249,255,0.3) 0%, rgba(186,230,253,0.14) 52%, transparent 86%)",
+            }}
+          />
+        </div>
+
+        <svg
+          viewBox="0 0 64 64"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-[-38%] z-20 h-[176%] w-[176%] overflow-visible"
+        >
+          <defs>
+            <linearGradient id={`wc-rain-grad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#e0f2fe" stopOpacity="0" />
+              <stop offset="68%" stopColor="#a5f3fc" stopOpacity="0.68" />
+              <stop offset="100%" stopColor="#ffffff" stopOpacity="0.96" />
+            </linearGradient>
+            <radialGradient id={`wc-mist-puff-${uid}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#f0f9ff" stopOpacity="0.68" />
+              <stop offset="48%" stopColor="#bae6fd" stopOpacity="0.32" />
+              <stop offset="80%" stopColor="#99f6e4" stopOpacity="0.1" />
+              <stop offset="100%" stopColor="#bae6fd" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id={`wc-mist-jade-${uid}`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.55" />
+              <stop offset="55%" stopColor="#a7f3d0" stopOpacity="0.2" />
+              <stop offset="100%" stopColor="#bae6fd" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+
+          {/* Four wide drifting mist ribbons wrapping antlers, flanks, and base */}
+          <ellipse
+            cx="14"
+            cy="55"
+            rx="34"
+            ry="11"
+            fill={`url(#wc-mist-puff-${uid})`}
+            className="wc-kirin-mist-orbit"
+          />
+          <ellipse
+            cx="50"
+            cy="52"
+            rx="32"
+            ry="10"
+            fill={`url(#wc-mist-jade-${uid})`}
+            className="wc-kirin-mist-veil"
+            style={{ animationDelay: "1.6s" }}
+          />
+          <ellipse
+            cx="24"
+            cy="18"
+            rx="30"
+            ry="9"
+            fill={`url(#wc-mist-puff-${uid})`}
+            className="wc-mist-band"
+            style={{ animationDelay: "2.9s" }}
+          />
+          <ellipse
+            cx="42"
+            cy="36"
+            rx="38"
+            ry="12"
+            fill={`url(#wc-mist-jade-${uid})`}
+            className="wc-kirin-mist-orbit"
+            style={{ animationDelay: "4.2s" }}
+          />
+
+          {/* Fine tapered pearl-cyan rainfall */}
+          {streaks.map((r, i) => (
+            <line
+              key={i}
+              x1={r.x1}
+              y1={r.y1}
+              x2={r.x2}
+              y2={r.y2}
+              stroke={`url(#wc-rain-grad-${uid})`}
+              strokeWidth={intense ? "0.78" : "0.62"}
+              strokeLinecap="round"
+              className="wc-rain-streak"
+              style={{ animationDelay: r.d }}
+            />
+          ))}
+
+          {/* Ethereal mist-dew diamond glints */}
+          {dews.map((g, i) => (
+            <path
+              key={`kd-${i}`}
+              d={`M ${g.x} ${g.y - g.r} Q ${g.x + g.r * 0.25} ${g.y} ${g.x + g.r} ${g.y} Q ${g.x + g.r * 0.25} ${g.y} ${g.x} ${g.y + g.r} Q ${g.x - g.r * 0.25} ${g.y} ${g.x - g.r} ${g.y} Q ${g.x - g.r * 0.25} ${g.y} ${g.x} ${g.y - g.r} Z`}
+              fill={i % 2 === 0 ? "#e0f2fe" : "#99f6e4"}
+              fillOpacity={intense ? "0.95" : "0.72"}
+              className="wc-fx-twinkle"
+              style={{ animationDelay: g.d }}
+            />
+          ))}
+        </svg>
+      </>
     );
   }
 
@@ -233,7 +311,7 @@ function SpiritAtmosphereOverlay({
         className="pointer-events-none absolute inset-[-12%] z-20 h-[124%] w-[124%] overflow-visible"
       >
         <defs>
-          <linearGradient id="wc-whale-rain" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={`wc-whale-rain-${uid}`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0" />
             <stop offset="70%" stopColor="#bae6fd" stopOpacity="0.6" />
             <stop offset="100%" stopColor="#ffffff" stopOpacity="0.9" />
@@ -246,7 +324,7 @@ function SpiritAtmosphereOverlay({
             y1={r.y1}
             x2={r.x2}
             y2={r.y2}
-            stroke="url(#wc-whale-rain)"
+            stroke={`url(#wc-whale-rain-${uid})`}
             strokeWidth="0.7"
             strokeLinecap="round"
             className="wc-rain-streak"
@@ -411,7 +489,7 @@ export function WatercolorChibiSprite({
     atmosphereEnabled &&
     !locked &&
     !isDehydrated &&
-    (isBlooming || activeStage >= 2 || progressPct >= 65);
+    (spiritId === "mist-kirin" || isBlooming || activeStage >= 2 || progressPct >= 65);
 
   return (
     <div
