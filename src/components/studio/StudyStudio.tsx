@@ -52,7 +52,10 @@ import type {
   WorldPropId,
 } from "@/lib/studio/companionSimEngine";
 import { FONT_CHOICES, STUDIO_THEMES } from "@/lib/studio/presets";
-import type { StageDimensions } from "@/lib/studio/canvasCoords";
+import {
+  normalizedCenterToPixels,
+  type StageDimensions,
+} from "@/lib/studio/canvasCoords";
 import { hexToRgba } from "@/lib/studio/widgetAppearance";
 import { soundEngine } from "@/lib/studio/soundEngine";
 import { formatDurationClock, getLocalDateKey } from "@/lib/studio/studyScience";
@@ -881,7 +884,9 @@ export function StudyStudio() {
           onToggleFollowCursor={store.toggleFollowCursor}
           onToggleWidget={(id) => {
             const curr = store.state.widgets.find((w) => w.id === id);
-            if (curr) store.updateWidget(id, { visible: !curr.visible });
+            if (!curr) return;
+            const resolved = normalizedCenterToPixels(curr, stageSize);
+            store.updateWidget(id, { visible: !resolved.visible }, stageSize);
           }}
           onOpenCustomizer={() => setCustomizerOpen(true)}
           onOpenHydrationSettings={() => setHydrationSettingsOpen(true)}

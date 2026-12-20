@@ -55,65 +55,52 @@ export function resolveMobileFallbackBox(
 ): { x: number; y: number; width: number; height: number; visible: boolean } {
   const safeW = Math.max(280, stage.width);
   const safeH = Math.max(480, stage.height);
-  const maxCardW = Math.max(220, safeW - 24);
-  // Reserve dedicated top bar (back + centered clock + right water spirit) and bottom unified mobile dock.
-  const topBarBottom = 72;
-  const dockReserve = 86;
-  const quoteHeight = 44;
+  const maxCardW = Math.max(260, safeW - 24);
+  // Minimal mobile layout: one calm hero timer in center, clean top corners (back + water spirit),
+  // and one 5-button bottom dock. Battery, tiny clock, and quote stay hidden by default on phones
+  // (users can toggle any of them back on anytime via More -> Widgets).
+  const topReserve = 58;
+  const dockReserve = 92;
   const controls = 56;
-  const availH = Math.max(320, safeH - topBarBottom - dockReserve);
-  const fitsQuote = availH >= 430;
-  const quoteTop = safeH - dockReserve - quoteHeight;
-  const timerLimit = fitsQuote ? quoteTop - 8 : safeH - dockReserve - 6;
-  const minTimer = 264;
+  const availH = Math.max(300, safeH - topReserve - dockReserve);
+  const minTimer = 286;
   const timerHeight = Math.max(
     minTimer,
-    Math.min(368, Math.round(availH * 0.68), timerLimit - topBarBottom - controls)
+    Math.min(430, Math.round(availH * 0.84), availH - controls)
   );
-  const usableTimerSpace = Math.max(0, timerLimit - topBarBottom - timerHeight - controls);
-  const timerTop = topBarBottom + Math.round(usableTimerSpace * 0.48);
+  const timerTop = topReserve + Math.max(0, Math.round((availH - timerHeight - controls) * 0.44));
 
-  // Battery widget is desktop-only; phones already show battery in the OS status bar.
   if (widget.kind === "battery") {
-    return {
-      x: 0.5,
-      y: 0.1,
-      width: 200,
-      height: 48,
-      visible: false,
-    };
+    return { x: 0.5, y: 0.1, width: 200, height: 48, visible: false };
   }
   if (widget.kind === "timer" && widget.id === "timer") {
     return {
       x: 0.5,
       y: (timerTop + timerHeight / 2) / safeH,
-      width: Math.min(400, maxCardW),
+      width: Math.min(410, maxCardW),
       height: timerHeight,
       visible: widget.visible,
     };
   }
   if (widget.kind === "clock" && widget.id === "clock-primary") {
-    // Tuck clock neatly in the top-center between the back button and right-edge water spirit.
-    const slotW = Math.max(150, Math.min(200, safeW - 148));
     return {
       x: 0.5,
-      y: 36 / safeH,
-      width: slotW,
-      height: 52,
-      visible: widget.visible,
+      y: 0.11,
+      width: Math.min(200, safeW - 140),
+      height: 54,
+      visible: false,
     };
   }
   if (widget.kind === "quote" && widget.id === "quote") {
     return {
       x: 0.5,
-      y: (quoteTop + quoteHeight / 2) / safeH,
+      y: (safeH - dockReserve - 24) / safeH,
       width: Math.min(340, maxCardW),
-      height: quoteHeight,
-      visible: widget.visible && fitsQuote,
+      height: 44,
+      visible: false,
     };
   }
   if (widget.kind === "hydration" && widget.id === "hydration") {
-    // Mobile uses the right-edge water spirit shortcut unless the user explicitly places the bottle.
     return {
       x: 0.5,
       y: 0.5,

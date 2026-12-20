@@ -821,7 +821,14 @@ service cloud.firestore {
 
     match /studio_sessions/{sessionDocId} {
       // Idempotent verified session ledger; owner-readable and owner-deletable, immutable once written.
-      allow get: if isAuthenticated() && resource.data.uid == request.auth.uid;
+      // Permit get on a non-existent doc only under the caller's own UID prefix (needed for tx.get before create).
+      allow get: if isAuthenticated() && (
+        (resource != null && resource.data.uid == request.auth.uid) ||
+        (resource == null &&
+          isValidDocIdSegment(sessionDocId, 9, 256) &&
+          request.auth.uid.matches('^[A-Za-z0-9_-]{1,128}$') &&
+          sessionDocId.matches('^' + request.auth.uid + '_[A-Za-z0-9_-]{8,64}$'))
+      );
       allow list: if isAuthenticated() &&
         resource.data.uid == request.auth.uid &&
         request.query.limit != null &&

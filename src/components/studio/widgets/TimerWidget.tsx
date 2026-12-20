@@ -583,12 +583,12 @@ function MinimalControlsRow({
         data-magnetic="5"
         onClick={onToggleRunning}
         aria-label={running ? "Pause timer" : "Start timer"}
-        className="studio-icon-btn !h-10 !w-10 !rounded-full bg-white/12 hover:bg-white/22"
+        className="studio-icon-btn !h-12 !w-12 !rounded-full bg-[var(--st-accent)] !text-[var(--st-on-accent)] !opacity-100 shadow-lg hover:brightness-105 sm:!h-10 sm:!w-10 sm:bg-white/12 sm:!text-white sm:!opacity-90 sm:shadow-none sm:hover:bg-white/22"
       >
         <BlurIconSwap
           active={running}
-          activeIcon={<PauseIcon className="h-4 w-4" />}
-          inactiveIcon={<PlayIcon className="h-4 w-4 translate-x-0.5" />}
+          activeIcon={<PauseIcon className="h-5 w-5 sm:h-4 sm:w-4" />}
+          inactiveIcon={<PlayIcon className="h-5 w-5 translate-x-0.5 sm:h-4 sm:w-4" />}
         />
       </button>
 
@@ -597,7 +597,7 @@ function MinimalControlsRow({
         data-magnetic="4"
         onClick={onReset}
         aria-label="Reset timer"
-        className="studio-icon-btn !h-10 !w-10 !rounded-full"
+        className="studio-icon-btn !h-11 !w-11 !rounded-full sm:!h-10 sm:!w-10"
       >
         <ResetIcon className="h-4 w-4" />
       </button>
@@ -607,7 +607,7 @@ function MinimalControlsRow({
         data-magnetic="4"
         onClick={onTogglePip}
         aria-label="Picture in Picture timer"
-        className="studio-icon-btn !h-10 !w-10 !rounded-full"
+        className="studio-icon-btn !h-11 !w-11 !rounded-full sm:!h-10 sm:!w-10"
       >
         <PipIcon className="h-4 w-4" />
       </button>

@@ -314,6 +314,18 @@ export function StudioDock({
             <button
               type="button"
               onClick={() => {
+                onOpenCustomizer();
+                setMobileMoreOpen(false);
+              }}
+              className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 text-left font-medium"
+            >
+              <SlidersIcon className="h-4 w-4 shrink-0 text-[var(--st-accent)]" />
+              <span>Customize</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 onToggleWidget("notes");
                 setMobileMoreOpen(false);
               }}
@@ -349,22 +361,6 @@ export function StudioDock({
             >
               <WaterVesselIcon fillPct={65} className="h-4 w-4 shrink-0 text-sky-400" />
               <span>Water Goal</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                onToggleFullscreen();
-                setMobileMoreOpen(false);
-              }}
-              className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 text-left font-medium"
-            >
-              {isFullscreen ? (
-                <FullscreenExitIcon className="h-4 w-4 shrink-0 text-[var(--st-accent)]" />
-              ) : (
-                <FullscreenEnterIcon className="h-4 w-4 shrink-0" />
-              )}
-              <span>{isFullscreen ? "Exit Full" : "Fullscreen"}</span>
             </button>
 
             <button
@@ -416,12 +412,18 @@ export function StudioDock({
           <div className="mt-2.5 flex flex-col divide-y divide-white/[0.06] rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-2">
             {widgets
               .filter((w) => w.kind !== "battery" && w.id !== "timer")
-              .map((w) => (
+              .map((w) => {
+                const mobileVis =
+                  w.mobile?.visible ??
+                  (w.id === "clock-primary" || w.id === "quote" || w.id === "hydration"
+                    ? false
+                    : w.visible);
+                return (
                 <button
                   key={w.id}
                   type="button"
                   role="switch"
-                  aria-checked={w.visible}
+                  aria-checked={mobileVis}
                   onClick={() => onToggleWidget(w.id)}
                   className="flex min-h-11 items-center justify-between px-1.5 text-[11.5px]"
                 >
@@ -437,21 +439,22 @@ export function StudioDock({
                   <span
                     aria-hidden="true"
                     className={`kx-toggle-switch relative inline-flex h-4 w-7 items-center rounded-full border transition-colors ${
-                      w.visible
+                      mobileVis
                         ? "border-transparent bg-[var(--st-accent)]"
                         : "border-white/20 bg-white/10"
                     }`}
                   >
                     <span
                       className={`inline-block h-2.5 w-2.5 rounded-full transition-transform ${
-                        w.visible
+                        mobileVis
                           ? "translate-x-[15px] bg-[var(--st-on-accent)]"
                           : "translate-x-[2px] bg-white/80"
                       }`}
                     />
                   </span>
                 </button>
-              ))}
+                );
+              })}
           </div>
 
           {/* Optional Pet Actions tucked cleanly at bottom */}
@@ -526,12 +529,20 @@ export function StudioDock({
           type="button"
           onClick={() => {
             setMobileMoreOpen(false);
-            onOpenCustomizer();
+            onToggleFullscreen();
           }}
-          className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-medium opacity-85 transition active:bg-white/12"
+          aria-pressed={isFullscreen}
+          aria-label={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+          className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-medium transition ${
+            isFullscreen ? "bg-white/16 text-[var(--st-accent)]" : "opacity-85"
+          }`}
         >
-          <SlidersIcon className="h-[18px] w-[18px]" />
-          <span>Style</span>
+          <BlurIconSwap
+            active={isFullscreen}
+            activeIcon={<FullscreenExitIcon className="h-[18px] w-[18px] text-[var(--st-accent)]" />}
+            inactiveIcon={<FullscreenEnterIcon className="h-[18px] w-[18px]" />}
+          />
+          <span>{isFullscreen ? "Exit" : "Full"}</span>
         </button>
 
         <button

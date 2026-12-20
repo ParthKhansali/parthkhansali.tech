@@ -520,6 +520,27 @@ dialog.studio-dialog::backdrop {
   background-color: var(--st-ground);
 }
 
+/* Mobile auto-fullscreen shell: fills 100% of phone screen with zero outer scroll/chrome clutter
+   (browsers block unprompted requestFullscreen() without a tap; tapping "Full" adds OS fullscreen too). */
+@media (max-width: 767px) {
+  html:has(.studio-root),
+  body:has(.studio-root) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  .studio-root .studio-stage-shell {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    width: 100vw;
+    height: 100dvh;
+    min-height: 100dvh;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
 .studio-root[data-film-mode="true"] .studio-stage-shell,
 .studio-root[data-fullscreen="true"] .studio-stage-shell,
 .studio-root:fullscreen .studio-stage-shell,

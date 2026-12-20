@@ -318,7 +318,7 @@ try {
     assert.ok(res.spacingGuides.some((sg) => sg.axis === "x" && sg.gapPx === 60));
   });
 
-  test("default mobile quote leaves space for wrapped timer controls and dock", () => {
+  test("default mobile layout stays minimal with only timer centered above bottom dock", () => {
     const widget = (id) => presets.DEFAULT_WIDGETS.find((w) => w.id === id);
     for (const [width, height] of [
       [320, 520], [320, 568], [320, 640], [360, 640], [375, 667], [360, 800], [390, 844], [430, 932],
@@ -326,14 +326,13 @@ try {
       const stage = { width, height };
       const box = (id) => canvasCoords.normalizedCenterToPixels(widget(id), stage);
       const timer = box("timer");
-      const quote = box("quote");
-      assert.equal(quote.visible, height >= 640);
-      const controlsBottom = timer.bottom + 48;
-      assert.ok(controlsBottom <= (quote.visible ? quote.top : height - 64));
-      if (quote.visible) assert.ok(quote.bottom <= height - 64);
-      for (const id of ["battery", "clock-primary"]) {
-        assert.ok(box(id).bottom <= timer.top);
-      }
+      assert.equal(timer.visible, true);
+      assert.equal(box("battery").visible, false);
+      assert.equal(box("clock-primary").visible, false);
+      assert.equal(box("quote").visible, false);
+      assert.equal(box("hydration").visible, false);
+      assert.ok(timer.top >= 48);
+      assert.ok(timer.bottom + 56 <= height - 72);
     }
   });
 
