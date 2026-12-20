@@ -847,12 +847,20 @@ export interface LeaderboardFetchResult {
  * Read top 25 participants for the selected timeframe (authenticated users only).
  * Weekly view filters `where("weekKey", "==", currentWeekKey)` BEFORE sorting and limiting.
  */
-export async function fetchLeaderboardEntries(
+export async function fetchLeaderboardWithStatus(
   forceRefresh = false,
   limitCount = 25,
   timeframe: LeaderboardTimeframe = "weekly"
-): Promise<LeaderboardEntry[]> {
-  if (!isOnlineBrowser() || isQuotaPaused()) return [];
+): Promise<LeaderboardFetchResult> {
+  if (!isOnlineBrowser()) {
+    return { entries: [], error: "Leaderboard requires an online connection." };
+  }
+  if (isQuotaPaused()) {
+    return {
+      entries: [],
+      error: `Database quota cooldown active (${getQuotaPauseRemainingMinutes()}m remaining).`,
+    };
+  }
   const boundedLimit = Math.max(1, Math.min(30, limitCount));
   const cached = leaderboardCache[timeframe];
   if (
@@ -860,7 +868,7 @@ export async function fetchLeaderboardEntries(
     cached &&
     Date.now() - cached.fetchedAt < LEADERBOARD_TTL_MS
   ) {
-    return cached.entries;
+    return { entries: cached.entries };
   }
 
   try {
@@ -934,12 +942,32 @@ export async function fetchLeaderboardEntries(
       });
     });
     leaderboardCache[timeframe] = { fetchedAt: Date.now(), entries };
-    return entries;
+    return { entries };
   } catch (err) {
     noteQuotaError(err);
+    const code = (err as { code?: string })?.code || "";
     console.warn("Leaderboard query failed:", err);
-    return [];
+    return {
+      entries: [],
+      error:
+        code === "failed-precondition"
+          ? "Leaderboard index is still building or missing in Firestore (failed-precondition)."
+          : code === "permission-denied"
+          ? "Leaderboard read blocked by Firestore rules (permission-denied)."
+          : code === "resource-exhausted"
+          ? "Firestore quota temporarily exhausted. Retry shortly."
+          : `Could not load leaderboard (${code || "network error"}).`,
+    };
   }
+}
+
+export async function fetchLeaderboardEntries(
+  forceRefresh = false,
+  limitCount = 25,
+  timeframe: LeaderboardTimeframe = "weekly"
+): Promise<LeaderboardEntry[]> {
+  const res = await fetchLeaderboardWithStatus(forceRefresh, limitCount, timeframe);
+  return res.entries;
 }
 
 export async function updateLeaderboardProfileCosmetics({

@@ -645,7 +645,7 @@ export function StudyStudio() {
             href="/"
             aria-label="Back to portfolio"
             title="Back to portfolio"
-            className="studio-pill-bar absolute top-4 left-4 z-50 inline-flex h-9 w-9 items-center justify-center rounded-full text-white/85 transition-colors hover:text-white"
+            className="studio-pill-bar absolute top-[max(12px,env(safe-area-inset-top))] left-3 z-50 inline-flex h-10 w-10 items-center justify-center rounded-full text-white/85 transition-colors hover:text-white sm:top-4 sm:left-4 sm:h-9 sm:w-9"
           >
             <svg
               width="16"
@@ -1087,6 +1087,13 @@ export function StudyStudio() {
         }}
         onToggleShareToLeaderboard={store.toggleShareToLeaderboard}
         onPostLatestSession={store.postLatestToLeaderboard}
+        activeRunningSeconds={
+          store.state.runtime.phase === "focus"
+            ? Math.floor(store.timerMetrics.liveElapsedMs / 1000)
+            : 0
+        }
+        onPostRunningBlock={store.postRunningTimerToLeaderboard}
+        onOpenFoodSupport={() => setFoodOpen(true)}
         onDeleteAccount={store.deleteAccountData}
       />
 

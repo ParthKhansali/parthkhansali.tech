@@ -54,67 +54,79 @@ export function resolveMobileFallbackBox(
   stage: StageDimensions
 ): { x: number; y: number; width: number; height: number; visible: boolean } {
   const safeW = Math.max(280, stage.width);
+  const safeH = Math.max(480, stage.height);
   const maxCardW = Math.max(220, safeW - 24);
-  // Timer height excludes the style and study log buttons below the ring.
+  // Reserve dedicated top bar (back + centered clock + right water spirit) and bottom unified mobile dock.
+  const topBarBottom = 72;
+  const dockReserve = 86;
+  const quoteHeight = 44;
   const controls = 56;
-  const dock = 64;
-  const quoteHeight = 54;
-  const compactHeader = 144;
-  const minTimer = 282; // 144px for three controls in a row plus 138px of timer chrome
-  const quoteTop = stage.height - dock - quoteHeight;
-  const fitsQuote = quoteTop >= compactHeader + minTimer + controls;
-  const timerLimit = fitsQuote ? quoteTop : stage.height - dock;
-  const timerHeight = Math.max(minTimer, Math.min(
-    370, Math.round(stage.height * 0.47), timerLimit - compactHeader - controls
-  ));
-  const timerTop = Math.min(
-    stage.height * 0.56 - timerHeight / 2,
-    timerLimit - timerHeight - controls
+  const availH = Math.max(320, safeH - topBarBottom - dockReserve);
+  const fitsQuote = availH >= 430;
+  const quoteTop = safeH - dockReserve - quoteHeight;
+  const timerLimit = fitsQuote ? quoteTop - 8 : safeH - dockReserve - 6;
+  const minTimer = 264;
+  const timerHeight = Math.max(
+    minTimer,
+    Math.min(368, Math.round(availH * 0.68), timerLimit - topBarBottom - controls)
   );
+  const usableTimerSpace = Math.max(0, timerLimit - topBarBottom - timerHeight - controls);
+  const timerTop = topBarBottom + Math.round(usableTimerSpace * 0.48);
 
-  if (widget.kind === "timer" && widget.id === "timer") {
+  // Battery widget is desktop-only; phones already show battery in the OS status bar.
+  if (widget.kind === "battery") {
     return {
-      x: 0.5, y: (timerTop + timerHeight / 2) / stage.height,
-      width: Math.min(420, maxCardW), height: timerHeight, visible: widget.visible,
+      x: 0.5,
+      y: 0.1,
+      width: 200,
+      height: 48,
+      visible: false,
     };
   }
-  const clock = widget.kind === "clock" && widget.id === "clock-primary";
-  if (clock || widget.kind === "battery") {
-    // In one row, the taller clock can rise to the right of the back button.
-    const sideBySide = timerTop < 192;
-    const height = clock ? 74 : 54;
-    const top = sideBySide
-      ? Math.max(clock ? 4 : 44, timerTop - 100)
-      : timerTop - (clock ? 168 : 62);
+  if (widget.kind === "timer" && widget.id === "timer") {
     return {
-      x: sideBySide ? (clock ? 0.75 : 0.25) : 0.5,
-      y: (top + height / 2) / stage.height,
-      width: Math.min(clock ? 220 : 240, sideBySide ? safeW / 2 - 16 : maxCardW),
-      height, visible: widget.visible,
+      x: 0.5,
+      y: (timerTop + timerHeight / 2) / safeH,
+      width: Math.min(400, maxCardW),
+      height: timerHeight,
+      visible: widget.visible,
+    };
+  }
+  if (widget.kind === "clock" && widget.id === "clock-primary") {
+    // Tuck clock neatly in the top-center between the back button and right-edge water spirit.
+    const slotW = Math.max(150, Math.min(200, safeW - 148));
+    return {
+      x: 0.5,
+      y: 36 / safeH,
+      width: slotW,
+      height: 52,
+      visible: widget.visible,
     };
   }
   if (widget.kind === "quote" && widget.id === "quote") {
     return {
-      x: 0.5, y: (quoteTop + quoteHeight / 2) / stage.height,
-      width: Math.min(340, maxCardW), height: quoteHeight,
+      x: 0.5,
+      y: (quoteTop + quoteHeight / 2) / safeH,
+      width: Math.min(340, maxCardW),
+      height: quoteHeight,
       visible: widget.visible && fitsQuote,
     };
   }
   if (widget.kind === "hydration" && widget.id === "hydration") {
-    // Mobile viewports use the live Dock hydration capsule unless explicitly placed.
+    // Mobile uses the right-edge water spirit shortcut unless the user explicitly places the bottle.
     return {
-      x: 0.8,
-      y: 0.52,
+      x: 0.5,
+      y: 0.5,
       width: Math.min(220, maxCardW),
-      height: Math.min(268, Math.max(200, stage.height - 160)),
+      height: Math.min(268, Math.max(200, safeH - 190)),
       visible: false,
     };
   }
   const scaledW = Math.min(widget.width, maxCardW);
-  const scaledH = Math.min(widget.height, Math.max(90, stage.height - 120));
+  const scaledH = Math.min(widget.height, Math.max(96, safeH - 180));
   return {
-    x: Math.max(0.15, Math.min(0.85, widget.x)),
-    y: Math.max(0.16, Math.min(0.82, widget.y)),
+    x: 0.5,
+    y: Math.max(0.24, Math.min(0.68, widget.y)),
     width: scaledW,
     height: scaledH,
     visible: widget.visible,
@@ -175,7 +187,7 @@ export function resolveActiveGeometry(
 
 /**
  * Clamp rendered CSS pixel box cleanly inside usable stage boundaries so widgets never
- * become unreachable on narrow screens, zoom changes, or sidebar shifts.
+ * clip past the left, right, top, or bottom edges on any monitor or zoom change.
  */
 export function clampRenderedBox(
   left: number,
@@ -184,15 +196,11 @@ export function clampRenderedBox(
   height: number,
   stage: StageDimensions
 ): { left: number; top: number } {
-  const minVisibleX = Math.min(48, Math.round(width * 0.4));
-  const minVisibleY = Math.min(36, Math.round(height * 0.4));
-  const minLeft = -(width - minVisibleX);
-  const maxLeft = Math.max(minLeft, stage.width - minVisibleX);
-  const minTop = -(height - minVisibleY);
-  const maxTop = Math.max(minTop, stage.height - minVisibleY);
+  const maxLeft = Math.max(0, stage.width - width);
+  const maxTop = Math.max(0, stage.height - height);
   return {
-    left: Math.max(minLeft, Math.min(left, maxLeft)),
-    top: Math.max(minTop, Math.min(top, maxTop)),
+    left: Math.max(0, Math.min(left, maxLeft)),
+    top: Math.max(0, Math.min(top, maxTop)),
   };
 }
 
@@ -397,13 +405,15 @@ export function hasOffscreenWidgets(
 ): boolean {
   if (stage.width < 100 || stage.height < 100) return false;
   return widgets.some((w) => {
-    const box = normalizedCenterToPixels(w, stage);
-    if (!box.visible) return false;
+    const active = resolveActiveGeometry(w, stage);
+    if (!active.visible) return false;
+    const rawCx = active.x * stage.width;
+    const rawCy = active.y * stage.height;
     return (
-      box.centerX < 12 ||
-      box.centerX > stage.width - 12 ||
-      box.centerY < 12 ||
-      box.centerY > stage.height - 12
+      rawCx < 12 ||
+      rawCx > stage.width - 12 ||
+      rawCy < 12 ||
+      rawCy > stage.height - 12
     );
   });
 }
@@ -415,22 +425,25 @@ export function recoverOffscreenWidgets(
 ): WidgetLayoutItem[] {
   const mobile = isMobileStage(stage);
   return widgets.map((w) => {
+    const active = resolveActiveGeometry(w, stage);
+    if (!active.visible) return w;
     const box = normalizedCenterToPixels(w, stage);
-    if (!box.visible) return w;
+    const rawCx = active.x * stage.width;
+    const rawCy = active.y * stage.height;
     const minCx = box.width / 2 + 12;
     const maxCx = Math.max(minCx, stage.width - box.width / 2 - 12);
     const minCy = box.height / 2 + 16;
     const maxCy = Math.max(minCy, stage.height - box.height / 2 - 72);
     if (
-      box.centerX >= 16 &&
-      box.centerX <= stage.width - 16 &&
-      box.centerY >= 16 &&
-      box.centerY <= stage.height - 16
+      rawCx >= minCx - 4 &&
+      rawCx <= maxCx + 4 &&
+      rawCy >= minCy - 4 &&
+      rawCy <= maxCy + 4
     ) {
       return w;
     }
-    const clampedCx = Math.max(minCx, Math.min(maxCx, box.centerX));
-    const clampedCy = Math.max(minCy, Math.min(maxCy, box.centerY));
+    const clampedCx = Math.max(minCx, Math.min(maxCx, rawCx));
+    const clampedCy = Math.max(minCy, Math.min(maxCy, rawCy));
     const nx = Number((clampedCx / stage.width).toFixed(5));
     const ny = Number((clampedCy / stage.height).toFixed(5));
     if (mobile) {

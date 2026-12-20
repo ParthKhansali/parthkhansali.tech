@@ -1633,10 +1633,13 @@ export function RoamingCompanions({
             if (b.kind === "timer" || b.locked || b.top >= floorY - 30 || b.bottom <= 40) {
               return false;
             }
-            const standRight = b.left < vw * 0.5;
+            // Never shove an edge-parked widget further off-screen.
+            const standRight =
+              b.left <= 48 ? false : b.right >= vw - 48 ? true : b.left < vw * 0.5;
             const testX = standRight
-              ? Math.min(vw - PET_SIZE - 12, b.right + 12)
-              : Math.max(12, b.left - PET_SIZE - 12);
+              ? b.right + 12
+              : b.left - PET_SIZE - 12;
+            if (testX < 12 || testX > vw - PET_SIZE - 12) return false;
             const testY = Math.min(floorY, Math.max(TOP_SAFE_Y + 8, b.bottom - PET_SIZE + 4));
             return !pointInsideAnyObstacle(testX, testY, obstacles);
           })
@@ -1842,7 +1845,8 @@ export function RoamingCompanions({
 
       if (picked === "hunt_behind_widget" && nudgeTargets.length > 0) {
         const targetW = nudgeTargets[Math.floor(Math.random() * nudgeTargets.length)]!;
-        const standRight = targetW.left < vw * 0.5;
+        const standRight =
+          targetW.left <= 48 ? false : targetW.right >= vw - 48 ? true : targetW.left < vw * 0.5;
         const edgeX = standRight
           ? Math.min(vw - PET_SIZE - 12, targetW.right + 12)
           : Math.max(12, targetW.left - PET_SIZE - 12);

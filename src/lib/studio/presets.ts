@@ -582,7 +582,7 @@ export const INITIAL_STUDIO_STATE: StudioPersistedState = {
   activeCompanions: ["panda"],
   followCursor: false,
   showCompanionBiomes: false,
-  allowWidgetNudging: true,
+  allowWidgetNudging: false,
   companionDialogueOpacity: 0.62,
   customCompanionAssetId: null,
   timerSettings: DEFAULT_TIMER_SETTINGS,

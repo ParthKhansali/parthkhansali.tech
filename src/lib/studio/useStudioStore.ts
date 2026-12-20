@@ -1075,6 +1075,12 @@ export function useStudioStore() {
                 `Database quota cooldown active (${getQuotaPauseRemainingMinutes()}m). Session saved in browser.`,
                 "warning"
               );
+            } else if (!res.ok && shareToLeaderboardRef.current) {
+              pushToast(
+                "Leaderboard Upload Failed",
+                res.error || "Session saved locally, but could not post to the leaderboard.",
+                "warning"
+              );
             }
           });
         }
@@ -1231,6 +1237,100 @@ export function useStudioStore() {
     );
     return { ok: false, error: fallbackMsg };
   }, [pushToast]);
+
+  const postRunningTimerToLeaderboard = useCallback(async (): Promise<{
+    ok: boolean;
+    weekKey?: string;
+    error?: string;
+  }> => {
+    const activeUser = userRef.current;
+    if (!activeUser?.uid) {
+      return { ok: false, error: "Sign in first to post a study block." };
+    }
+    const curr = stateRef.current;
+    const activeInst = curr.timers?.[activeTimerId];
+    if (activeInst && activeInst.countsTowardStudy === false) {
+      return { ok: false, error: "Enable 'Study Log: On' under the timer to post this block." };
+    }
+    const settings = activeInst?.settings ?? curr.timerSettings;
+    const rt = activeInst?.runtime ?? curr.runtime;
+    if (rt.phase !== "focus") {
+      return { ok: false, error: "Switch to a Focus phase to post study minutes." };
+    }
+    const now = Date.now();
+    const liveMs = computeTimerMetrics(settings, rt, now).liveElapsedMs;
+    if (liveMs < 60_000) {
+      return { ok: false, error: "Run the timer for at least 1 minute first." };
+    }
+    const uncovered = extractUncoveredIntervals(now - liveMs, now, curr.logs);
+    if (uncovered.length === 0) {
+      return {
+        ok: false,
+        error: "Elapsed time is already logged. Click Post Latest to share it.",
+      };
+    }
+    const seg = uncovered[uncovered.length - 1]!;
+    const entry: StudySessionLog = {
+      id: `log-${seg.endedAt}-run-${Math.random().toString(36).slice(2, 8)}`,
+      dateKey: getLocalDateKey(new Date(seg.endedAt)),
+      startedAt: seg.startedAt,
+      endedAt: seg.endedAt,
+      durationSeconds: seg.durationSeconds,
+      mode: settings.mode,
+      subject: activeInst?.subject || curr.science.currentSubject || "Focused Study",
+    };
+
+    const hydMetrics = computeHydrationMetrics(
+      curr.hydration ?? DEFAULT_HYDRATION_STATE,
+      getLocalDateKey(new Date()),
+      { unlockAll: isStudioAdminEmail(activeUser.email) }
+    );
+    const folded = foldExcessLogsIntoArchive(
+      [...curr.logs, entry],
+      curr.dailyArchive,
+      420
+    );
+    const nextState: StudioPersistedState = {
+      ...curr,
+      logs: folded.logs,
+      dailyArchive: folded.dailyArchive,
+    };
+    stateRef.current = nextState;
+    setState(nextState);
+    if (cloudHydratedUidRef.current === activeUser.uid) {
+      void flushCloudSync(nextState);
+    }
+
+    const res = await recordVerifiedStudioSession({
+      user: activeUser,
+      session: entry,
+      shareToLeaderboard: true,
+      allowLeaderboardClaimDoc: true,
+      streakDays: computeFocusStreakDays(nextState.logs, nextState.dailyArchive),
+      cosmetics: {
+        activeSpiritId: hydMetrics.activeSpirit.id,
+        avatarFrameId: hydMetrics.avatarFrameId,
+        bannerId: hydMetrics.bannerId,
+        profileEffectId: hydMetrics.profileEffectId,
+        spiritLevel: hydMetrics.spiritLevel,
+        unlockedSpiritCount: hydMetrics.unlockedSpiritIds.length,
+        hydrationStreakDays: hydMetrics.hydrationStreakDays,
+      },
+    });
+    if (res.ok && res.leaderboardUpdated) {
+      lastCloudCosmeticWriteMsRef.current = Date.now();
+      const mins = Math.max(1, Math.round(entry.durationSeconds / 60));
+      if (!shareToLeaderboardRef.current) {
+        setShareToLeaderboard(true);
+        shareToLeaderboardRef.current = true;
+      }
+      pushToast("Posted Running Block", `Shared ${mins}m (${entry.subject}) without stopping your timer.`, "celebrate");
+      return { ok: true, weekKey: res.weekKey };
+    }
+    const msg = res.error || "Could not post running block right now.";
+    pushToast("Post Blocked", msg, "warning");
+    return { ok: false, error: msg };
+  }, [activeTimerId, flushCloudSync, pushToast]);
 
   const deleteAccountData = useCallback(async (): Promise<{
     ok: boolean;
@@ -2714,15 +2814,42 @@ export function useStudioStore() {
   const nudgeWidget = useCallback(
     (id: string, dxPct: number, dyPct: number) => {
       if (id === "timer") return;
+      const canvasRect =
+        typeof document !== "undefined"
+          ? document.getElementById("studio-canvas")?.getBoundingClientRect()
+          : null;
+      const stage: StageDimensions = {
+        width:
+          canvasRect && canvasRect.width >= 300
+            ? canvasRect.width
+            : typeof window !== "undefined"
+            ? Math.max(300, window.innerWidth)
+            : 1440,
+        height:
+          canvasRect && canvasRect.height >= 360
+            ? canvasRect.height
+            : typeof window !== "undefined"
+            ? Math.max(360, window.innerHeight)
+            : 900,
+      };
       setState((prev) => {
         if (!prev.allowWidgetNudging) return prev;
         return {
           ...prev,
           widgets: prev.widgets.map((w) => {
             if (w.id !== id || w.locked || !w.visible) return w;
-            const nextX = Math.max(0.05, Math.min(0.95, Number((w.x + dxPct / 100).toFixed(5))));
-            const nextY = Math.max(0.05, Math.min(0.92, Number((w.y + dyPct / 100).toFixed(5))));
-            return { ...w, x: nextX, y: nextY };
+            const box = normalizedCenterToPixels(w, stage);
+            const minCx = box.width / 2 + 16;
+            const maxCx = Math.max(minCx, stage.width - box.width / 2 - 16);
+            const minCy = box.height / 2 + 16;
+            const maxCy = Math.max(minCy, stage.height - box.height / 2 - 76);
+            const nextCx = Math.max(minCx, Math.min(maxCx, (w.x + dxPct / 100) * stage.width));
+            const nextCy = Math.max(minCy, Math.min(maxCy, (w.y + dyPct / 100) * stage.height));
+            return {
+              ...w,
+              x: Number((nextCx / stage.width).toFixed(5)),
+              y: Number((nextCy / stage.height).toFixed(5)),
+            };
           }),
         };
       });
@@ -3703,6 +3830,7 @@ export function useStudioStore() {
     syncNow: () => flushCloudSync(),
     toggleShareToLeaderboard,
     postLatestToLeaderboard,
+    postRunningTimerToLeaderboard,
     deleteAccountData,
     timerMetrics,
     activeTimerId,

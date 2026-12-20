@@ -125,7 +125,7 @@ export function MinimalHydrationEdge({
   return (
     <div
       ref={rootRef}
-      className="pointer-events-auto fixed right-3 top-3 z-40 sm:right-3.5 sm:top-1/2 sm:-translate-y-1/2"
+      className="pointer-events-auto fixed right-2 top-[max(8px,env(safe-area-inset-top))] z-40 sm:right-3.5 sm:top-1/2 sm:-translate-y-1/2"
     >
       {/* Expanded Frosted-Paper Spirit Companion & Hydration Slip */}
       {expanded && (
@@ -350,7 +350,7 @@ export function MinimalHydrationEdge({
           metrics.todayMl,
           hydration.unit
         )} / ${formatWaterVolume(metrics.goalMl, hydration.unit)} (${metrics.rawPct}%)`}
-        className="group relative flex flex-col items-center gap-1 rounded-2xl border-0 bg-transparent p-1 transition-transform duration-200 hover:scale-[1.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)]"
+        className="group relative flex origin-top-right scale-[0.78] flex-col items-center gap-1 rounded-2xl border-0 bg-transparent p-1 transition-transform duration-200 hover:scale-[0.82] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--st-accent)] sm:origin-center sm:scale-100 sm:hover:scale-[1.04]"
       >
         {/* Ambient Elemental Glow (subtle normally, radiates softly in aura-glow mode or at 100%) */}
         {(sideStyle === "aura-glow" || goalMet) && (

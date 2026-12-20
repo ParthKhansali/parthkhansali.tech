@@ -190,11 +190,13 @@ export function StudioDock({
   const [waterMenuOpen, setWaterMenuOpen] = useState(false);
   const [sanctuaryExpanded, setSanctuaryExpanded] = useState(false);
   const [storyMenuOpen, setStoryMenuOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const menuContainerRef = useRef<HTMLDivElement | null>(null);
   const storyContainerRef = useRef<HTMLDivElement | null>(null);
+  const mobileBarRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!widgetsMenuOpen && !storyMenuOpen && !addMenuOpen && !waterMenuOpen) return;
+    if (!widgetsMenuOpen && !storyMenuOpen && !addMenuOpen && !waterMenuOpen && !mobileMoreOpen) return;
     const onPointerDown = (e: PointerEvent) => {
       if (
         (widgetsMenuOpen || addMenuOpen || waterMenuOpen) &&
@@ -212,6 +214,13 @@ export function StudioDock({
       ) {
         setStoryMenuOpen(false);
       }
+      if (
+        mobileMoreOpen &&
+        mobileBarRef.current &&
+        !mobileBarRef.current.contains(e.target as Node)
+      ) {
+        setMobileMoreOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -219,6 +228,7 @@ export function StudioDock({
         setAddMenuOpen(false);
         setWaterMenuOpen(false);
         setStoryMenuOpen(false);
+        setMobileMoreOpen(false);
       }
     };
     window.addEventListener("pointerdown", onPointerDown);
@@ -227,7 +237,7 @@ export function StudioDock({
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [widgetsMenuOpen, storyMenuOpen, addMenuOpen, waterMenuOpen]);
+  }, [widgetsMenuOpen, storyMenuOpen, addMenuOpen, waterMenuOpen, mobileMoreOpen]);
 
   // True borderless mode: zero visible controls during clean recordings unless hovered directly
   if (filmMode) {
@@ -268,7 +278,290 @@ export function StudioDock({
   const bottleOpen = widgets.find((w) => w.id === "hydration")?.visible ?? false;
 
   return (
-    <div className="pointer-events-none absolute inset-x-2 bottom-2.5 z-50 flex items-center justify-between gap-1.5 sm:inset-x-4 sm:bottom-4">
+    <>
+    {/* Clean Unified Mobile Dock (< 768px): 5 spacious 44px+ labeled controls + More sheet */}
+    <div
+      ref={mobileBarRef}
+      className="pointer-events-none fixed inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-50 flex flex-col items-center px-3 md:hidden"
+    >
+      {mobileMoreOpen && (
+        <div
+          role="dialog"
+          aria-label="More studio tools"
+          className="studio-panel-solid kx-origin-menu kx-mask-reveal origin-bottom pointer-events-auto mb-2.5 max-h-[72dvh] w-full max-w-sm overflow-y-auto rounded-3xl p-3.5 text-xs shadow-2xl"
+        >
+          <div className="mb-2.5 flex items-center justify-between px-1">
+            <div>
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] opacity-70">
+                Studio Menu
+              </p>
+              <p className="mt-0.5 text-[11px] opacity-60">
+                {todayHoursLabel} focused today · {formatWaterVolume(hydrationMetrics.todayMl, hydration.unit)} water
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileMoreOpen(false)}
+              aria-label="Close studio menu"
+              className="kx-fitts-hit inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--st-border)] bg-[var(--st-card-well)] text-sm opacity-80"
+            >
+              ×
+            </button>
+          </div>
+
+          {/* Primary Tools Grid */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onToggleWidget("notes");
+                setMobileMoreOpen(false);
+              }}
+              className={`flex min-h-12 items-center gap-2.5 rounded-2xl border px-3 text-left font-medium transition ${
+                notesOpen
+                  ? "border-[var(--st-accent)] bg-[var(--st-accent)]/15 text-[var(--st-accent)]"
+                  : "border-[var(--st-border)] bg-[var(--st-card-well)]"
+              }`}
+            >
+              <PencilIcon className="h-4 w-4 shrink-0" />
+              <span>Notes</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onOpenScience();
+                setMobileMoreOpen(false);
+              }}
+              className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 text-left font-medium"
+            >
+              <BrainIcon className="h-4 w-4 shrink-0 text-[var(--st-secondary)]" />
+              <span>Stats</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onOpenHydrationSettings();
+                setMobileMoreOpen(false);
+              }}
+              className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 text-left font-medium"
+            >
+              <WaterVesselIcon fillPct={65} className="h-4 w-4 shrink-0 text-sky-400" />
+              <span>Water Goal</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onToggleFullscreen();
+                setMobileMoreOpen(false);
+              }}
+              className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 text-left font-medium"
+            >
+              {isFullscreen ? (
+                <FullscreenExitIcon className="h-4 w-4 shrink-0 text-[var(--st-accent)]" />
+              ) : (
+                <FullscreenEnterIcon className="h-4 w-4 shrink-0" />
+              )}
+              <span>{isFullscreen ? "Exit Full" : "Fullscreen"}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onToggleFilmMode();
+                setMobileMoreOpen(false);
+              }}
+              className="flex min-h-12 items-center gap-2.5 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-3 text-left font-medium"
+            >
+              <EyeOffIcon className="h-4 w-4 shrink-0" />
+              <span>Clean View</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onToggleArrangeMode();
+                setMobileMoreOpen(false);
+              }}
+              className={`flex min-h-12 items-center gap-2.5 rounded-2xl border px-3 text-left font-medium ${
+                arrangeMode
+                  ? "border-[var(--st-accent)] bg-[var(--st-accent)]/15 text-[var(--st-accent)]"
+                  : "border-[var(--st-border)] bg-[var(--st-card-well)]"
+              }`}
+            >
+              <ArrangeIcon active={arrangeMode} className="h-4 w-4 shrink-0" />
+              <span>{arrangeMode ? "Done Layout" : "Arrange"}</span>
+            </button>
+          </div>
+
+          {/* Support / Donation (Always reachable on mobile) */}
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMoreOpen(false);
+              onOpenFoodSupport();
+            }}
+            className="mt-2.5 flex min-h-12 w-full items-center justify-between rounded-2xl border border-[var(--st-accent)]/40 bg-[var(--st-accent)]/14 px-3.5 text-left font-semibold text-[var(--st-ink)]"
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <CoffeeBowlIcon className="h-4 w-4 shrink-0 text-[var(--st-accent)]" />
+              <span>Buy me some food</span>
+            </span>
+            <span className="text-[10.5px] font-medium opacity-75">GPay / UPI</span>
+          </button>
+
+          {/* Compact Secondary Toggles */}
+          <div className="mt-2.5 flex flex-col divide-y divide-white/[0.06] rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-2">
+            {widgets
+              .filter((w) => w.kind !== "battery" && w.id !== "timer")
+              .map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  role="switch"
+                  aria-checked={w.visible}
+                  onClick={() => onToggleWidget(w.id)}
+                  className="flex min-h-11 items-center justify-between px-1.5 text-[11.5px]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <WidgetRowIcon
+                      widget={w}
+                      muted={muted}
+                      soundActiveCount={soundActiveCount}
+                      batteryTelemetry={batteryTelemetry}
+                    />
+                    <span>{w.title}</span>
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`kx-toggle-switch relative inline-flex h-4 w-7 items-center rounded-full border transition-colors ${
+                      w.visible
+                        ? "border-transparent bg-[var(--st-accent)]"
+                        : "border-white/20 bg-white/10"
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-2.5 w-2.5 rounded-full transition-transform ${
+                        w.visible
+                          ? "translate-x-[15px] bg-[var(--st-on-accent)]"
+                          : "translate-x-[2px] bg-white/80"
+                      }`}
+                    />
+                  </span>
+                </button>
+              ))}
+          </div>
+
+          {/* Optional Pet Actions tucked cleanly at bottom */}
+          {activeCompanions.length > 0 && (
+            <div className="mt-2.5 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onDropProp("treat");
+                  setMobileMoreOpen(false);
+                }}
+                className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] text-[11px] font-medium"
+              >
+                <PawIcon active={false} className="h-3.5 w-3.5" />
+                <span>Drop Snack</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onTossToy();
+                  setMobileMoreOpen(false);
+                }}
+                className="flex min-h-10 items-center justify-center gap-1.5 rounded-xl border border-[var(--st-border)] bg-[var(--st-card-well)] text-[11px] font-medium"
+              >
+                <BallIcon className="h-3.5 w-3.5" />
+                <span>Toss Ball</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      <nav
+        aria-label="Mobile studio controls"
+        className="studio-pill-bar pointer-events-auto grid w-full max-w-sm grid-cols-5 items-center gap-0.5 rounded-2xl px-1.5 py-1 text-white shadow-2xl"
+      >
+        <button
+          type="button"
+          onClick={() => onToggleWidget("tasks")}
+          aria-pressed={tasksOpen}
+          className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-medium transition ${
+            tasksOpen ? "bg-white/16 text-[var(--st-accent)]" : "opacity-85"
+          }`}
+        >
+          <ListCheckIcon done={tasksOpen} className="h-[18px] w-[18px]" />
+          <span>Tasks</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onToggleWidget("sound")}
+          aria-pressed={soundOpen}
+          className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-medium transition ${
+            soundOpen ? "bg-white/16 text-[var(--st-accent)]" : "opacity-85"
+          }`}
+        >
+          <BlurIconSwap
+            active={muted}
+            activeIcon={<MuteIcon className="h-[18px] w-[18px] text-rose-400" />}
+            inactiveIcon={
+              soundActiveCount > 0 ? (
+                <VolumeIcon className="h-[18px] w-[18px] text-[var(--st-accent)]" />
+              ) : (
+                <VolumeLowIcon className="h-[18px] w-[18px]" />
+              )
+            }
+          />
+          <span>Sound</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMobileMoreOpen(false);
+            onOpenCustomizer();
+          }}
+          className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-medium opacity-85 transition active:bg-white/12"
+        >
+          <SlidersIcon className="h-[18px] w-[18px]" />
+          <span>Style</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMobileMoreOpen(false);
+            onOpenAccount();
+          }}
+          className="flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-medium opacity-90 transition active:bg-white/12"
+        >
+          <TrophyIcon className="h-[18px] w-[18px] text-[var(--st-accent)]" />
+          <span>Board</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setMobileMoreOpen((o) => !o)}
+          aria-expanded={mobileMoreOpen}
+          className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl text-[10px] font-medium transition ${
+            mobileMoreOpen ? "bg-[var(--st-accent)] text-[var(--st-on-accent)] font-semibold" : "opacity-85"
+          }`}
+        >
+          <LayoutGridIcon className="h-[18px] w-[18px]" />
+          <span>More</span>
+        </button>
+      </nav>
+    </div>
+
+    {/* Desktop / Tablet Dual-Cluster Dock (>= 768px) */}
+    <div className="pointer-events-none absolute inset-x-4 bottom-4 z-50 hidden items-center justify-between gap-1.5 md:flex">
       {/* Bottom-Left Quiet Utility Cluster */}
       <div
         ref={menuContainerRef}
@@ -987,5 +1280,6 @@ export function StudioDock({
         </div>
       </div>
     </div>
+    </>
   );
 }

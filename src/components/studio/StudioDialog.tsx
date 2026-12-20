@@ -88,10 +88,11 @@ export function StudioDialog({
   }, [open]);
 
   const handleHeaderPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.pointerType === "touch") return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     if ((e.target as HTMLElement | null)?.closest("button")) return;
     const dialog = dialogRef.current;
-    if (!dialog || typeof window === "undefined") return;
+    if (!dialog || typeof window === "undefined" || window.innerWidth < 640) return;
     e.preventDefault();
 
     const rect = dialog.getBoundingClientRect();

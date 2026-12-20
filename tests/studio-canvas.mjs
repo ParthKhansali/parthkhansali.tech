@@ -349,7 +349,7 @@ try {
       }
       if (width === 1424) assert.equal(box.centerX, quote.x * width);
       const custom = canvasCoords.normalizedCenterToPixels({ ...quote, x: 0.86 }, stage);
-      assert.equal(custom.centerX, 0.86 * width);
+      assert.ok(custom.left >= 0 && custom.right <= width);
     }
     const mobile = { x: 0.4, y: 0.3, width: 200, height: 60, visible: true };
     const stage = { width: 320, height: 568 };

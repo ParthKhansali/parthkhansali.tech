@@ -16,7 +16,7 @@ import {
 import { formatGoogleAuthError, sanitizeAvatarUrl, type LoungeUser } from "@/lib/lounge";
 import {
   computeFocusStreakDays,
-  fetchLeaderboardEntries,
+  fetchLeaderboardWithStatus,
   fetchStudioCommunityStats,
   findLatestPostableStudyLog,
   getCurrentIsoWeekKey,
@@ -53,6 +53,9 @@ interface AccountLeaderboardDialogProps {
   onSyncNow: () => Promise<void>;
   onToggleShareToLeaderboard: (next: boolean) => Promise<{ ok: boolean; error?: string }>;
   onPostLatestSession: () => Promise<{ ok: boolean; weekKey?: string; error?: string }>;
+  activeRunningSeconds?: number;
+  onPostRunningBlock?: () => Promise<{ ok: boolean; weekKey?: string; error?: string }>;
+  onOpenFoodSupport?: () => void;
   onDeleteAccount: () => Promise<{ ok: boolean; requiresRecentLogin?: boolean; error?: string }>;
 }
 
@@ -79,6 +82,9 @@ export function AccountLeaderboardDialog({
   onSyncNow,
   onToggleShareToLeaderboard,
   onPostLatestSession,
+  activeRunningSeconds = 0,
+  onPostRunningBlock,
+  onOpenFoodSupport,
   onDeleteAccount,
 }: AccountLeaderboardDialogProps) {
   const [communityStats, setCommunityStats] = useState<StudioCommunityStats>({
@@ -87,6 +93,7 @@ export function AccountLeaderboardDialog({
     totalMinutes: 0,
   });
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+  const [boardError, setBoardError] = useState<string | null>(null);
   const [timeframe, setTimeframe] = useState<LeaderboardTimeframe>("weekly");
   const [loadingBoard, setLoadingBoard] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -106,12 +113,13 @@ export function AccountLeaderboardDialog({
       }
       setLoadingBoard(true);
       try {
-        const [stats, board] = await Promise.all([
+        const [stats, boardRes] = await Promise.all([
           statsPromise,
-          fetchLeaderboardEntries(force, 25, nextFrame),
+          fetchLeaderboardWithStatus(force, 25, nextFrame),
         ]);
         setCommunityStats(stats);
-        setEntries(board);
+        setEntries(boardRes.entries);
+        setBoardError(boardRes.error ?? null);
       } finally {
         setLoadingBoard(false);
       }
@@ -216,7 +224,25 @@ export function AccountLeaderboardDialog({
     return false;
   };
 
+  const handlePostRunning = async (): Promise<boolean> => {
+    if (!onPostRunningBlock) return false;
+    setActionError(null);
+    const res = await onPostRunningBlock();
+    if (res.ok) {
+      const targetFrame =
+        res.weekKey && res.weekKey !== getCurrentIsoWeekKey() ? "all-time" : timeframe;
+      if (targetFrame !== timeframe) {
+        setTimeframe(targetFrame);
+      }
+      await loadData(true, targetFrame);
+      return true;
+    }
+    if (res.error) setActionError(res.error);
+    return false;
+  };
+
   const latestEligibleLog = findLatestPostableStudyLog(logs);
+  const canPostRunning = activeRunningSeconds >= 60 && Boolean(onPostRunningBlock);
 
   return (
     <StudioDialog
@@ -718,22 +744,45 @@ export function AccountLeaderboardDialog({
                     </span>
                   </label>
 
-                  {latestEligibleLog && (
-                    <ActionProgressButton
-                      idleContent={
-                        <>
-                          <TrophyIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />
-                          <span>
-                            {`Post Latest (${Math.max(1, Math.round(latestEligibleLog.durationSeconds / 60))}m)`}
-                          </span>
-                        </>
-                      }
-                      workingContent="Posting..."
-                      doneContent="Posted ✓"
-                      onAction={handlePostLatest}
-                      className="studio-btn !min-h-8 px-3 text-[11px] disabled:opacity-50"
-                    />
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canPostRunning && (
+                      <ActionProgressButton
+                        idleContent={
+                          <>
+                            <TrophyIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />
+                            <span>
+                              {`Post Running (${Math.floor(activeRunningSeconds / 60)}m)`}
+                            </span>
+                          </>
+                        }
+                        workingContent="Posting..."
+                        doneContent="Posted ✓"
+                        onAction={handlePostRunning}
+                        className="studio-btn studio-btn-primary !min-h-8 px-3 text-[11px] disabled:opacity-50"
+                      />
+                    )}
+                    {latestEligibleLog && (
+                      <ActionProgressButton
+                        idleContent={
+                          <>
+                            <TrophyIcon className="h-3.5 w-3.5 text-[var(--st-accent)]" />
+                            <span>
+                              {`Post Latest (${Math.max(1, Math.round(latestEligibleLog.durationSeconds / 60))}m)`}
+                            </span>
+                          </>
+                        }
+                        workingContent="Posting..."
+                        doneContent="Posted ✓"
+                        onAction={handlePostLatest}
+                        className="studio-btn !min-h-8 px-3 text-[11px] disabled:opacity-50"
+                      />
+                    )}
+                    {!canPostRunning && !latestEligibleLog && (
+                      <span className="rounded-full border border-[var(--st-border)] bg-[var(--st-chip-bg)] px-2.5 py-1 text-[10.5px] opacity-75">
+                        Run timer 1m+ to unlock Post
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 {actionError && (
@@ -743,9 +792,23 @@ export function AccountLeaderboardDialog({
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--st-border)] pt-2.5 text-[11px] opacity-80">
-                  <Link href="/privacy/" className="underline hover:text-[var(--st-accent)]">
-                    Privacy &amp; Data Deletion Policy
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link href="/privacy/" className="underline hover:text-[var(--st-accent)]">
+                      Privacy &amp; Data Deletion Policy
+                    </Link>
+                    {onOpenFoodSupport && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenFoodSupport();
+                        }}
+                        className="font-medium text-[var(--st-secondary)] underline hover:text-[var(--st-accent)]"
+                      >
+                        Buy me some food
+                      </button>
+                    )}
+                  </div>
                   <HoldToConfirmButton
                     idleLabel="Hold to Delete Cloud Data"
                     holdingLabel="Keep holding..."
@@ -871,10 +934,23 @@ export function AccountLeaderboardDialog({
                 />
               ))}
             </div>
+          ) : boardError ? (
+            <div className="studio-paper-card flex flex-col items-center gap-2.5 rounded-2xl border border-rose-400/40 bg-rose-500/12 px-4 py-6 text-center">
+              <p className="text-xs font-semibold text-rose-200">{boardError}</p>
+              <button
+                type="button"
+                onClick={() => void loadData(true, timeframe)}
+                className="studio-btn !min-h-8 px-3.5 text-[11px]"
+              >
+                Retry
+              </button>
+            </div>
           ) : entries.length === 0 ? (
             <div className="studio-paper-card flex flex-col items-center gap-3 rounded-2xl border border-[var(--st-border)] bg-[var(--st-card-well)] px-4 py-7 text-center">
               <p className="opacity-80">
-                No sessions posted for {timeframe === "weekly" ? "this week" : "the board"} yet. Finish a focus block or click Post Latest above to take #1.
+                {canPostRunning || latestEligibleLog
+                  ? `No sessions posted for ${timeframe === "weekly" ? "this week" : "the board"} yet. Use ${canPostRunning ? "Post Running" : "Post Latest"} above to take #1.`
+                  : `No sessions posted for ${timeframe === "weekly" ? "this week" : "the board"} yet. Run a focus timer for at least 1 minute, then post it above to take #1.`}
               </p>
               {timeframe === "weekly" && (
                 <button

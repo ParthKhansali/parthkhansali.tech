@@ -10,7 +10,7 @@ import {
   type LoungeUser,
 } from "@/lib/lounge";
 import {
-  fetchLeaderboardEntries,
+  fetchLeaderboardWithStatus,
   fetchStudioCommunityStats,
   getFocusLeagueBadge,
   getWeekResetCountdown,
@@ -32,6 +32,7 @@ export function PomodoroCommunitySection() {
     totalMinutes: 0,
   });
   const [leaders, setLeaders] = useState<LeaderboardEntry[]>([]);
+  const [boardError, setBoardError] = useState<string | null>(null);
   const [timeframe, setTimeframe] = useState<LeaderboardTimeframe>("weekly");
   const [busy, setBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -60,8 +61,10 @@ export function PomodoroCommunitySection() {
   useEffect(() => {
     if (!user) return;
     let active = true;
-    void fetchLeaderboardEntries(false, 10, timeframe).then((rows) => {
-      if (active) setLeaders(rows);
+    void fetchLeaderboardWithStatus(false, 10, timeframe).then((res) => {
+      if (!active) return;
+      setLeaders(res.entries);
+      setBoardError(res.error ?? null);
     });
     return () => {
       active = false;
@@ -177,7 +180,11 @@ export function PomodoroCommunitySection() {
               </span>
             </div>
 
-            {visibleLeaders.length > 0 ? (
+            {boardError ? (
+              <p className="card-meta" style={{ marginTop: "1rem", color: "#fb7185" }}>
+                {boardError}
+              </p>
+            ) : visibleLeaders.length > 0 ? (
               <div style={{ marginTop: "0.9rem", display: "grid", gap: "0.55rem" }}>
                 {visibleLeaders.map((row, index) => {
                   const mins = timeframe === "weekly" ? row.weeklyMinutes : row.totalMinutes;

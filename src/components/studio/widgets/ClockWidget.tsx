@@ -119,7 +119,13 @@ export function ClockWidget({
   const hourDeg = ((h24 % 12) + minNum / 60) * 30;
 
   return (
-    <div ref={visualRef} data-widget-visual="true" className="group/clk flex w-fit max-w-full flex-col gap-0.5">
+    <div
+      ref={visualRef}
+      data-widget-visual="true"
+      className={`group/clk flex max-w-full flex-col gap-0.5 ${
+        effW <= 210 ? "mx-auto w-fit items-center text-center" : "w-fit"
+      }`}
+    >
       {config.style === "flip" ? (
         <div onClick={handleReadoutClick} className="cursor-pointer">
           <div className={`flex items-center ${effW < 230 ? "gap-1" : "gap-1.5"}`}>
