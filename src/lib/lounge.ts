@@ -39,7 +39,7 @@ const REDIRECT_FLAG = "pk_lounge_google_redirect";
 const WALL_CACHE_KEY = "pk_lounge_wall_cache_v1";
 
 const GOOGLE_AVATAR_RE = /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\/.+$/i;
-const RESERVED_DISPLAY_NAMES = new Set([
+export const RESERVED_DISPLAY_NAMES = new Set([
   "parth",
   "parth khansali",
   "host",
@@ -48,7 +48,11 @@ const RESERVED_DISPLAY_NAMES = new Set([
   "parth-os",
   "system",
 ]);
-const HOST_EMAIL = "parthkhansali@gmail.com";
+export const HOST_EMAIL = "parthkhansali@gmail.com";
+
+export function isReservedDisplayName(raw: unknown): boolean {
+  return typeof raw === "string" && RESERVED_DISPLAY_NAMES.has(raw.trim().toLowerCase());
+}
 
 export function isStudioAdminEmail(email: unknown): boolean {
   return typeof email === "string" && email.trim().toLowerCase() === HOST_EMAIL;

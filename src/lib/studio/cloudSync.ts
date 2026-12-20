@@ -3,6 +3,8 @@
 import { firebaseConfig } from "@/lib/firebaseConfig";
 import {
   cleanText,
+  HOST_EMAIL,
+  isReservedDisplayName,
   resolveVerifiedDisplayName,
   sanitizeAvatarUrl,
   type LoungeUser,
@@ -647,6 +649,118 @@ function normalizeCosmeticPayload(raw?: LeaderboardCosmeticPayload): Leaderboard
   return out;
 }
 
+const RULE_SAFE_AVATAR_RE = /^https:\/\/[a-z0-9-]+\.googleusercontent\.com\/.+$/;
+const URL_IN_TEXT_RE = /(?:https?:\/\/|www\.)/i;
+
+function toRuleSafeAvatar(raw: unknown): string | null {
+  const cleaned = sanitizeAvatarUrl(raw);
+  if (!cleaned) return null;
+  const normalized = cleaned.replace(
+    /^https:\/\/([^/]+)/i,
+    (_, host: string) => `https://${host.toLowerCase()}`
+  );
+  if (normalized.length > 512) return null;
+  return RULE_SAFE_AVATAR_RE.test(normalized) ? normalized : null;
+}
+
+interface LeaderboardIdentityFlags {
+  isHost: boolean;
+  emailVer: boolean;
+  tokNameLen: number;
+  nameMatch: boolean;
+  reserved: boolean;
+  avatarOk: boolean;
+}
+
+type LeaderboardIdentityResult =
+  | {
+      ok: true;
+      safeName: string;
+      validAvatar: string | null;
+      flags: LeaderboardIdentityFlags;
+    }
+  | {
+      ok: false;
+      code: string;
+      error: string;
+    };
+
+async function resolveRuleSafeLeaderboardIdentity(
+  user: LoungeUser,
+  enforceNameRules: boolean
+): Promise<LeaderboardIdentityResult> {
+  const { auth } = await import("@/lib/firebase");
+  const authUser = auth.currentUser;
+  if (!authUser) {
+    return {
+      ok: false,
+      code: "auth-missing",
+      error: "Auth session expired. Sign out and sign back in with Google.",
+    };
+  }
+  if (authUser.uid !== user.uid) {
+    return {
+      ok: false,
+      code: "auth-mismatch",
+      error: "Signed-in Google account changed. Refresh or sign in again.",
+    };
+  }
+
+  const tokenResult = await authUser.getIdTokenResult().catch(() => null);
+  const claims = (tokenResult?.claims ?? {}) as Record<string, unknown>;
+  const tokenName = typeof claims.name === "string" ? claims.name : "";
+  const tokenEmail = typeof claims.email === "string" ? claims.email : "";
+  const emailVer = claims.email_verified === true;
+  const isHost = tokenEmail === HOST_EMAIL && emailVer;
+  const hasBoundedTokenName = tokenName.length >= 1 && tokenName.length <= 40;
+  const reserved = isReservedDisplayName(hasBoundedTokenName ? tokenName : user.displayName);
+
+  let safeName = hasBoundedTokenName
+    ? tokenName
+    : resolveVerifiedDisplayName(
+        {
+          ...user,
+          email: tokenEmail || user.email,
+        },
+        "Student"
+      );
+  if (!safeName || safeName.length > 40) {
+    safeName = resolveVerifiedDisplayName(user, "Student");
+  }
+
+  const validAvatar = toRuleSafeAvatar(authUser.photoURL ?? user.photoURL);
+  const flags: LeaderboardIdentityFlags = {
+    isHost,
+    emailVer,
+    tokNameLen: tokenName.length,
+    nameMatch: !hasBoundedTokenName || safeName === tokenName,
+    reserved,
+    avatarOk: validAvatar !== null,
+  };
+
+  if (enforceNameRules) {
+    if (URL_IN_TEXT_RE.test(safeName)) {
+      return {
+        ok: false,
+        code: "name-has-url",
+        error: "Your Google display name contains a URL, which leaderboard rules block.",
+      };
+    }
+    if (reserved && !isHost) {
+      return {
+        ok: false,
+        code: "reserved-name",
+        error:
+          tokenEmail.toLowerCase() === HOST_EMAIL
+            ? "Your host email is not marked verified in the current sign-in token. Sign out and sign back in with Google."
+            : `Your Google account display name matches a reserved host name, and leaderboard rules only allow it from the verified host email (${HOST_EMAIL}). Sign in with that account or update your Google display name.`,
+      };
+    }
+  }
+
+  return { ok: true, safeName, validAvatar, flags };
+}
+
 export async function recordVerifiedStudioSession({
   user,
   session,
@@ -676,6 +790,7 @@ export async function recordVerifiedStudioSession({
   // Clamp to local now so paused sessions and minor drift do not trip wall-clock bounds.
   const endedAtMs = Math.min(Math.round(session.endedAt || Date.now()), Date.now());
   const ageDays = Math.floor((Date.now() - endedAtMs) / 86400_000);
+  const ageMin = Math.round((Date.now() - endedAtMs) / 60_000);
   if (Date.now() - endedAtMs > MAX_SESSION_LOOKBACK_MS - 60_000) {
     return {
       ok: false,
@@ -686,13 +801,24 @@ export async function recordVerifiedStudioSession({
   const startedAtMs = endedAtMs - durationSeconds * 1000;
   const weekKey = getCurrentIsoWeekKey(new Date(endedAtMs));
   const dailyDateKey = getTodayUtcDateKey(new Date(endedAtMs));
-  const safeName = resolveVerifiedDisplayName(user, "Student");
   const safeSubject = sanitizeSafeLabel(session.subject || "Focused Study", "Focused Study", 60);
-  const validAvatar = sanitizeAvatarUrl(user.photoURL) ?? null;
   const safeStreak = Math.max(0, Math.min(3650, Math.round(streakDays)));
   const shardId = SHARD_IDS[Math.floor(Math.random() * SHARD_IDS.length)]!;
 
+  let step = "identity";
+  let diagFlags: LeaderboardIdentityFlags | null = null;
+  let boardExistedBefore = false;
+  let boardAgeSec: number | null = null;
+
   try {
+    const identity = await resolveRuleSafeLeaderboardIdentity(user, shareToLeaderboard);
+    if (!identity.ok) {
+      return { ok: false, code: identity.code, error: identity.error };
+    }
+    const { safeName, validAvatar, flags } = identity;
+    diagFlags = flags;
+
+    step = "init";
     const [{ db }, { doc, runTransaction, serverTimestamp }] = await Promise.all([
       import("@/lib/firebase"),
       import("firebase/firestore"),
@@ -703,22 +829,42 @@ export async function recordVerifiedStudioSession({
     const boardRef = doc(db, "studio_leaderboard", user.uid);
 
     let wasDuplicate = false;
-    let boardExistedBefore = false;
 
     await runTransaction(db, async (tx) => {
+      step = "read-tx";
+      const readTag = async <T,>(label: string, p: Promise<T>): Promise<T> => {
+        try {
+          return await p;
+        } catch (e) {
+          if (step === "read-tx") step = label;
+          throw e;
+        }
+      };
+
       const [sessSnap, shardSnap, boardSnap] = await Promise.all([
-        tx.get(sessRef),
-        tx.get(shardRef),
-        shareToLeaderboard ? tx.get(boardRef) : Promise.resolve(null),
+        readTag("read-session", tx.get(sessRef)),
+        readTag("read-shard", tx.get(shardRef)),
+        shareToLeaderboard
+          ? readTag("read-board", tx.get(boardRef))
+          : Promise.resolve(null),
       ]);
 
       boardExistedBefore = Boolean(boardSnap && boardSnap.exists());
+      if (boardSnap && boardSnap.exists()) {
+        const prevUpdated = (boardSnap.data() as { updatedAt?: { toMillis?: () => number } })
+          ?.updatedAt;
+        const prevMs = prevUpdated?.toMillis?.();
+        if (typeof prevMs === "number" && Number.isFinite(prevMs)) {
+          boardAgeSec = Math.round((Date.now() - prevMs) / 1000);
+        }
+      }
 
       if (sessSnap.exists()) {
         wasDuplicate = true;
         return;
       }
 
+      step = "write-commit";
       const stamp = serverTimestamp();
 
       tx.set(sessRef, {
@@ -826,14 +972,47 @@ export async function recordVerifiedStudioSession({
   } catch (err) {
     noteQuotaError(err);
     const code = (err as { code?: string })?.code || "";
-    console.warn("Session commit failed:", err);
+    const rawMsg =
+      err instanceof Error
+        ? err.message.replace(/\s+/g, " ").trim().slice(0, 120)
+        : String(err).slice(0, 120);
+    console.warn("Session commit failed:", { step, code, rawMsg, err });
+
+    let probeNote = "";
+    if (code === "permission-denied") {
+      try {
+        const [{ db }, { doc, getDoc }] = await Promise.all([
+          import("@/lib/firebase"),
+          import("firebase/firestore"),
+        ]);
+        const classify = (r: PromiseSettledResult<{ exists: () => boolean }>) => {
+          if (r.status === "fulfilled") return r.value.exists() ? "exists" : "missing";
+          const c = (r.reason as { code?: string })?.code || "err";
+          return c === "permission-denied" ? "denied" : c;
+        };
+        const [pSess, pShard, pBoard] = await Promise.allSettled([
+          getDoc(doc(db, "studio_sessions", sessionDocId)),
+          getDoc(doc(db, "studio_metrics", shardId)),
+          getDoc(doc(db, "studio_leaderboard", user.uid)),
+        ]);
+        probeNote = `sess=${classify(pSess)} shard=${classify(pShard)} board=${classify(pBoard)}`;
+      } catch {
+        probeNote = "probe=err";
+      }
+    }
+
+    const flagNote = diagFlags
+      ? `host=${diagFlags.isHost ? 1 : 0} ver=${diagFlags.emailVer ? 1 : 0} tokLen=${diagFlags.tokNameLen} match=${diagFlags.nameMatch ? 1 : 0} resv=${diagFlags.reserved ? 1 : 0} av=${diagFlags.avatarOk ? 1 : 0}`
+      : "flags=none";
+    const metaNote = `step=${step} mode=${session.mode} dur=${durationSeconds}s cm=${creditedMinutes} age=${ageMin}m subjLen=${safeSubject.length} sh=${shardId} bEx=${boardExistedBefore ? 1 : 0}${boardAgeSec !== null ? ` bAge=${boardAgeSec}s` : ""}`;
+
     return {
       ok: false,
       code,
       error:
         code === "permission-denied"
-          ? "Session could not be verified (must be under 30 days old, under 24h/day limit, and past 10s cooldown)."
-          : "Could not reach database. Kept safely in local workspace.",
+          ? `Session could not be verified (${rawMsg} | ${metaNote} | ${flagNote}${probeNote ? ` | ${probeNote}` : ""}).`
+          : `Could not reach database (${code || "error"}: ${rawMsg}). Kept safely in local workspace.`,
     };
   }
 }
@@ -983,11 +1162,15 @@ export async function updateLeaderboardProfileCosmetics({
   if (isQuotaPaused()) {
     return { ok: false, error: "Quota cooldown active; saved locally." };
   }
-  const safeName = resolveVerifiedDisplayName(user, "Student");
-  const validAvatar = sanitizeAvatarUrl(user.photoURL) ?? null;
   const cleanCos = normalizeCosmeticPayload(cosmetics);
 
   try {
+    const identity = await resolveRuleSafeLeaderboardIdentity(user, true);
+    if (!identity.ok) {
+      return { ok: false, error: identity.error };
+    }
+    const { safeName, validAvatar } = identity;
+
     const [{ db }, { doc, runTransaction, serverTimestamp }] = await Promise.all([
       import("@/lib/firebase"),
       import("firebase/firestore"),
