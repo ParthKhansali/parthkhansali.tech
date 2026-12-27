@@ -28,7 +28,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     title: project.seoTitle ?? `${project.name}: ${project.kind}`,
     description: project.summary,
     path: `/projects/${project.slug}`,
-    image: project.slug === "duke-memory" ? duke.social : undefined,
+    image: project.slug === "duke-memory" ? duke.social : project.media?.src,
   });
 }
 
@@ -98,6 +98,14 @@ export default async function ProjectPage({ params }: PageProps) {
                     <p>Android 13+ · Version {duke.version} · Mac {duke.macVersion} · Apache 2.0</p>
                   </div>
                 </div>
+              ) : project.icon ? (
+                <div className="duke-heading">
+                  <Image src={project.icon} alt={`${project.name} app icon`} width={88} height={88} loading="eager" />
+                  <div>
+                    <h1 className="display display--page">{project.name}</h1>
+                    <p>{project.metaLine ?? project.kind}</p>
+                  </div>
+                </div>
               ) : (
                 <>
                   <p className="tag tag--dim">{project.kind}</p>
@@ -125,6 +133,24 @@ export default async function ProjectPage({ params }: PageProps) {
                     {label}
                   </a>
                 ))}
+              </div>
+            ) : project.icon && project.links.length > 0 ? (
+              <div className="duke-links">
+                {project.links.map(({ href, label }) => {
+                  const isDownload = /download|release/i.test(label);
+                  return (
+                    <a
+                      className={isDownload ? "btn btn--primary" : "btn"}
+                      key={href}
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {isDownload ? <IconDownload /> : <IconExternalLink />}
+                      {label}
+                    </a>
+                  );
+                })}
               </div>
             ) : project.reading ? (
               <div style={{ flex: "0 0 auto" }}>
@@ -199,6 +225,26 @@ export default async function ProjectPage({ params }: PageProps) {
               <span aria-hidden="true">{project.stack[0]}</span>
             </figcaption>
           </figure>
+          {project.gallery && project.gallery.length > 0 ? (
+            <div className="shot-gallery" aria-label={`${project.name} screenshots`}>
+              {project.gallery.map((shot) => (
+                <figure key={shot.src} className="shot-gallery__item">
+                  <a href={shot.src} target="_blank" rel="noopener noreferrer" className="shot-gallery__frame">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={shot.src}
+                      alt={shot.alt}
+                      width={shot.width}
+                      height={shot.height}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </a>
+                  <figcaption>{shot.caption}</figcaption>
+                </figure>
+              ))}
+            </div>
+          ) : null}
         </div>
       ) : null}
 

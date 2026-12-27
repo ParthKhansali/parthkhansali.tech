@@ -15,6 +15,13 @@ export interface EngineeringNote {
     codeNote?: string;
   }[];
   faqs?: { q: string; a: string }[];
+  images?: {
+    src: string;
+    width: number;
+    height: number;
+    alt: string;
+    caption: string;
+  }[];
   takeaway: string;
 }
 
@@ -77,6 +84,22 @@ const entries: EngineeringNote[] = [
       {
         q: "Why does Netwich track data usage by en0 and feth0 instead of Wi-Fi network name?",
         a: "Reading the Wi-Fi SSID on macOS 14 and later requires Location Services permission via CoreWLAN. Counting bytes per network interface needs zero extra permissions and zero background polling.",
+      },
+    ],
+    images: [
+      {
+        src: "/shots/netwich-browser.jpg",
+        width: 1440,
+        height: 976,
+        alt: "Netwich Downloads > Browser Extension panel showing Extension Connected, Brave Browser connected badge, in-app Check button, and Safari system proxy note.",
+        caption: "Browser Extension embedded in Downloads with live Brave detection and in-app Check.",
+      },
+      {
+        src: "/shots/netwich-connections.jpg",
+        width: 1440,
+        height: 976,
+        alt: "Netwich Connections view showing Wi-Fi en0 and 7-day stacked per-adapter data usage chart.",
+        caption: "7-day stacked data usage chart tracked per interface with zero Location Services prompt.",
       },
     ],
     takeaway:
@@ -190,6 +213,15 @@ const entries: EngineeringNote[] = [
         paragraphs: [
           "The browser extensions talk to a small local service that manages downloads. I restricted which origins it accepts and added tests for how Netwich handles filenames supplied by a remote server.",
         ],
+      },
+    ],
+    images: [
+      {
+        src: "/shots/netwich-1440.jpg",
+        width: 1440,
+        height: 976,
+        alt: "Netwich 0.2.1 overview window showing live throughput telemetry, Wi-Fi adapter controls, and routing modes.",
+        caption: "Netwich 0.2.1 overview with live 60s throughput telemetry and routing modes.",
       },
     ],
     takeaway:
@@ -394,6 +426,22 @@ const entries: EngineeringNote[] = [
         a: "The native SwiftUI and Metal app supports macOS 14 or later. The companion netwich-core Rust engine runs on Windows, macOS, and Linux under the MIT license.",
       },
     ],
+    images: [
+      {
+        src: "/shots/netwich-1440.jpg",
+        width: 1440,
+        height: 976,
+        alt: "Netwich 0.2.1 overview window showing live throughput sparkline, Wi-Fi adapter controls, USB Auto-Tether status, and routing modes.",
+        caption: "Netwich 0.2.1 overview combining local links over 127.0.0.1:1080.",
+      },
+      {
+        src: "/shots/netwich-connections.jpg",
+        width: 1440,
+        height: 976,
+        alt: "Netwich Connections view showing Wi-Fi adapter controls and 7-day stacked per-adapter data usage chart.",
+        caption: "Per-adapter controls and 7-day stacked data usage across Wi-Fi and USB tether.",
+      },
+    ],
     takeaway:
       "Before comparing speeds, check whether the server supports byte ranges and whether the app uses the proxy. Those details determine which transfers can use more than one link.",
   },
@@ -452,6 +500,22 @@ const entries: EngineeringNote[] = [
       {
         q: "Do I still need the Netwich browser extension?",
         a: "System-wide routing and pasted download links work without it. Install the extension if you want Chromium or Firefox downloads captured automatically; Netwich detects installed browsers and guides you through the one manual Load unpacked confirmation browsers require.",
+      },
+    ],
+    images: [
+      {
+        src: "/shots/netwich-tethering.jpg",
+        width: 1440,
+        height: 976,
+        alt: "Netwich USB Tethering view showing Android USB Auto-Tether watching via kernel IOKit events.",
+        caption: "IOKit USB Auto-Tether watcher with zero timers and zero polling while unplugged.",
+      },
+      {
+        src: "/shots/netwich-1440.jpg",
+        width: 1440,
+        height: 976,
+        alt: "Netwich 0.2.1 overview window showing live throughput telemetry and Wi-Fi adapter status.",
+        caption: "Netwich 0.2.1 Release window running at ~54 MB RAM and 0.6% to 1.4% idle CPU.",
       },
     ],
     takeaway:

@@ -8,6 +8,7 @@ import DukeVideo from "@/components/ui/DukeVideo";
 import { duke } from "@/data/duke";
 import { getNote, notes } from "@/data/notes";
 import { projectUrl } from "@/data/projects";
+import { withBasePath } from "@/data/site";
 
 type PageProps = { params: Promise<{ slug: string }> };
 
@@ -25,7 +26,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     description: note.summary,
     path: `/notes/${note.slug}`,
     type: "article",
-    image: note.projectSlug === "duke-memory" ? duke.social : undefined,
+    image: note.projectSlug === "duke-memory" ? duke.social : note.images?.[0]?.src,
   });
 }
 
@@ -106,6 +107,29 @@ export default async function NoteDetailPage({ params }: PageProps) {
       <article className="section">
         <div className="shell shell--narrow">
           {note.projectSlug === "duke-memory" ? <DukeVideo compact /> : null}
+          {note.images && note.images.length > 0 ? (
+            <div className={`shot-gallery${note.images.length === 1 ? " shot-gallery--single" : note.images.length === 2 ? " shot-gallery--two" : ""}`} style={{ marginTop: 0, marginBottom: "2rem" }}>
+              {note.images.map((shot) => {
+                const src = withBasePath(shot.src);
+                return (
+                  <figure key={shot.src} className="shot-gallery__item">
+                    <a href={src} target="_blank" rel="noopener noreferrer" className="shot-gallery__frame">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={src}
+                        alt={shot.alt}
+                        width={shot.width}
+                        height={shot.height}
+                        loading="eager"
+                        decoding="async"
+                      />
+                    </a>
+                    <figcaption>{shot.caption}</figcaption>
+                  </figure>
+                );
+              })}
+            </div>
+          ) : null}
           <div className="note-sections">
             {note.sections.map((section) => (
               <section key={section.heading} className="note-section">

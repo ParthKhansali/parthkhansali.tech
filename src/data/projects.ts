@@ -51,6 +51,10 @@ export interface Project {
   reading?: { value: string; unit: string; note: string };
   /** Structured case-study sections verified against code. */
   caseStudy?: ProjectCaseStudy;
+  /** Optional app icon shown beside the project title on its page. */
+  icon?: string;
+  /** Optional version/meta line shown under the title when `icon` is set. */
+  metaLine?: string;
   /** A real screenshot of the running project, where one exists. */
   media?: {
     src: string;
@@ -60,6 +64,14 @@ export interface Project {
     alt: string;
     caption: string;
   };
+  /** Additional verified screenshots shown below the hero capture. */
+  gallery?: {
+    src: string;
+    width: number;
+    height: number;
+    alt: string;
+    caption: string;
+  }[];
 }
 
 export const projects: Project[] = [
@@ -201,6 +213,8 @@ export const projects: Project[] = [
       honestLimits:
         "A single TCP stream stays bound to one adapter, and browsers still require one manual confirmation click for unsigned local unpacked extensions. On macOS, Android RNDIS auto-tether needs TetherKit plus a one-time sudoers rule.",
     },
+    icon: withBasePath("/shots/netwich-icon.png"),
+    metaLine: "macOS 14+ · Version 0.2.1 · Windows/Linux core · MIT",
     media: {
       src: withBasePath("/shots/netwich-1440.jpg"),
       srcSet: `${withBasePath("/shots/netwich-720.jpg")} 720w, ${withBasePath("/shots/netwich-1440.jpg")} 1440w`,
@@ -210,6 +224,29 @@ export const projects: Project[] = [
       caption:
         "Netwich 0.2.1 overview with OLED dark chrome, live 60s throughput telemetry, USB Auto-Tether status, and all four routing modes.",
     },
+    gallery: [
+      {
+        src: withBasePath("/shots/netwich-browser.jpg"),
+        width: 1440,
+        height: 976,
+        alt: "Downloads > Browser Extension view showing Extension Connected, Brave Browser connected status, in-app Check button, and Safari system proxy note.",
+        caption: "Browser Extension inside Downloads with live Brave detection and in-app Check.",
+      },
+      {
+        src: withBasePath("/shots/netwich-connections.jpg"),
+        width: 1440,
+        height: 976,
+        alt: "Connections page showing Wi-Fi adapter controls and 7-day stacked per-adapter data usage chart across Wi-Fi en0 and USB Tether feth0.",
+        caption: "7-day stacked per-adapter data usage chart with zero Location Services permission.",
+      },
+      {
+        src: withBasePath("/shots/netwich-tethering.jpg"),
+        width: 1440,
+        height: 976,
+        alt: "USB Tethering view showing Android USB Auto-Tether watching via kernel IOKit events and 4-step setup guide.",
+        caption: "Zero-polling IOKit Android USB Auto-Tether watcher and setup guide.",
+      },
+    ],
     stack: ["Swift 6", "SwiftUI", "Metal", "IOKit", "Rust", "SOCKS5", "IP_BOUND_IF"],
     links: [
       { label: "Source on GitHub", href: "https://github.com/ParthKhansali/Netwich" },

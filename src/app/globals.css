@@ -9057,3 +9057,63 @@ html[data-perf="lite"] .kx-stage > * {
     opacity: 1 !important;
   }
 }
+
+/* Additional verified project & note screenshots */
+.shot-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.25rem;
+}
+
+.shot-gallery--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.shot-gallery--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.shot-gallery__item {
+  margin: 0;
+}
+
+.shot-gallery__frame {
+  display: block;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  background: var(--paper-3);
+  transition: transform 180ms ease, border-color 180ms ease;
+}
+
+.shot-gallery__frame:hover {
+  transform: translateY(-2px);
+  border-color: var(--ink-3);
+}
+
+.shot-gallery__frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.shot-gallery__item figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+@media (max-width: 900px) {
+  .shot-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .shot-gallery,
+  .shot-gallery--two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
