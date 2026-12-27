@@ -158,14 +158,14 @@ export const projects: Project[] = [
     name: "Netwich",
     tier: "completed",
     kind: "macOS & Windows networking utility",
-    seoTitle: "Netwich 0.2.1: Multi-Link Aggregator & USB Auto-Tether",
-    status: "Completed and released (v0.2.1)",
+    seoTitle: "Netwich 0.2.2: Multi-Link Aggregator & USB Auto-Tether",
+    status: "Completed and released (v0.2.2)",
     summary:
       "A lightweight macOS utility (plus a Rust core for Windows and Linux) that combines Wi-Fi, Ethernet, and USB-tethered phones with zero-polling Android auto-tether and work-stealing downloads.",
     body: [
       "A Mac can have Wi-Fi and a USB-tethered phone plugged in at the same time while ordinary apps still push everything down one route. I built Netwich to assign each new connection across healthy adapters locally, with no cloud relay and no monthly bonding VPN.",
-      "Version 0.2.1 moves browser extension setup straight into Downloads > Browser Extension (hiding the setup prompt once connected), opens brave://extensions and chrome://extensions directly via optional one-time Automation, adds a lightweight 7-day per-adapter data usage chart, and removes redundant extension ZIPs from the macOS DMG.",
-      "On a live dual-link test combining home Wi-Fi (1.32 MB/s) and a USB-tethered Samsung phone (3.82 MB/s), four parallel streams through Netwich's local proxy moved 8 MB in 0.85s (9.41 MB/s aggregate). The Release Mac app sits around 54 MB RAM and 0.6% to 1.4% idle CPU with the window open.",
+      "Version 0.2.2 fixes the real-world Bus 000 Device substring bug that blocked zero-click Android auto-tethering on Apple Silicon USB-C ports, keeps Netwich running in the menu bar when the window closes by default, escapes download filenames inside the extension popup, and stays at ~0.2% idle CPU (56 MB RAM) with TetherKit around 0.6% idle CPU.",
+      "On a live dual-link test combining home Wi-Fi (1.32 MB/s) and a USB-tethered Samsung phone (3.82 MB/s), four parallel streams through Netwich's local proxy moved 8 MB in 0.85s (9.41 MB/s aggregate). On macOS, the Release app sits around 15 MB on disk.",
     ],
     details: [
       {
@@ -205,7 +205,7 @@ export const projects: Project[] = [
         "Multiple abrupt driver restarts can briefly stall a Samsung phone's DHCP reply until USB tethering is toggled once.",
       ],
       results:
-        "Shipped Netwich 0.2.1 with 52 Swift tests (46 passed, 6 integration skipped without live flags), 5 Rust core tests, 54 MB Release RAM, 0.6% to 1.4% window-open idle CPU, and 9.41 MB/s aggregate throughput across Wi-Fi + USB tether.",
+        "Shipped Netwich 0.2.2 with 52 Swift tests (46 passed, 6 integration skipped without live flags), 5 Rust core tests, 56 MB Release RAM, 0.2% idle CPU (0.6% for TetherKit), and 9.41 MB/s aggregate throughput across Wi-Fi + USB tether.",
       whatNext: [
         "Publish Chrome Web Store and Firefox AMO signed extension builds so users skip Developer mode completely.",
         "Run full multi-hour battery and Windows physical-adapter benchmarks on netwich-core.",
@@ -214,15 +214,15 @@ export const projects: Project[] = [
         "A single TCP stream stays bound to one adapter, and browsers still require one manual confirmation click for unsigned local unpacked extensions. On macOS, Android RNDIS auto-tether needs TetherKit plus a one-time sudoers rule.",
     },
     icon: withBasePath("/shots/netwich-icon.png"),
-    metaLine: "macOS 14+ · Version 0.2.1 · Windows/Linux core · MIT",
+    metaLine: "macOS 14+ · Version 0.2.2 · Windows/Linux core · MIT",
     media: {
       src: withBasePath("/shots/netwich-1440.jpg"),
       srcSet: `${withBasePath("/shots/netwich-720.jpg")} 720w, ${withBasePath("/shots/netwich-1440.jpg")} 1440w`,
       width: 1440,
       height: 976,
-      alt: "Netwich 0.2.1 overview window showing live throughput sparkline, Wi-Fi adapter controls, USB Auto-Tether status, routing modes, and quick tools.",
+      alt: "Netwich 0.2.2 overview window showing live throughput sparkline, Wi-Fi adapter controls, USB Auto-Tether status, routing modes, and quick tools.",
       caption:
-        "Netwich 0.2.1 overview with OLED dark chrome, live 60s throughput telemetry, USB Auto-Tether status, and all four routing modes.",
+        "Netwich 0.2.2 overview with OLED dark chrome, live 60s throughput telemetry, USB Auto-Tether status, and all four routing modes.",
     },
     gallery: [
       {

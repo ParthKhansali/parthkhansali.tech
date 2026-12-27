@@ -77,11 +77,11 @@ export const PROFILE_CREATED = "2026-06-03T12:40:56+05:30";
 
 /** Truthful last substantive revision per route (update only the route whose content changed). */
 export const ROUTE_UPDATED: Record<string, string> = {
-  "/": "2026-12-27T13:30:00+05:30",
-  "/projects/": "2026-12-27T13:30:00+05:30",
+  "/": "2026-12-27T14:15:00+05:30",
+  "/projects/": "2026-12-27T14:15:00+05:30",
   "/projects/duke-memory/": "2026-12-15T05:54:51+05:30",
   "/projects/gehu-connect/": "2026-12-14T11:11:56+05:30",
-  "/projects/netwich/": "2026-12-27T13:30:00+05:30",
+  "/projects/netwich/": "2026-12-27T14:15:00+05:30",
   "/projects/study-studio/": "2026-12-17T04:35:00+05:30",
   "/projects/aranya/": "2026-12-14T11:11:56+05:30",
   "/projects/orvess-pat/": "2026-12-14T11:11:56+05:30",

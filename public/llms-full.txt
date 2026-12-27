@@ -35,13 +35,13 @@
   - Caching: L1 Caffeine (5 min TTL) + L2 Redis (30 min TTL) layered cache with ReentrantLock stampede protection
   - Media Storage: Presigned Cloudflare R2 PUT uploads via AWS SDK S3Presigner (enforced limits: 25 MB image/doc, 50 MB video, 100 MB batch)
 
-### 2. Netwich 0.2.1 (Completed & Released macOS Utility + Windows/Linux Rust Core)
+### 2. Netwich 0.2.2 (Completed & Released macOS Utility + Windows/Linux Rust Core)
 - Detail Page: https://www.parthkhansali.tech/projects/netwich/
 - Source Repository: https://github.com/ParthKhansali/Netwich
 - Type: Native Desktop Utility (macOS 14+) + Zero-dependency Rust CLI (`netwich-core` for Windows, macOS, Linux)
 - [Current Netwich release](https://github.com/ParthKhansali/Netwich/releases/latest).
-- Stack: Swift 6 toolchain, SwiftUI, Metal, IOKit (`IOUSBHostDevice`), Rust, unified SOCKS5/HTTP proxy (`127.0.0.1:1080`), `IP_BOUND_IF` / `IP_UNICAST_IF` / `SO_BINDTODEVICE`, Browser Bridge extension (Chrome, Brave, Edge, Arc, Firefox, Zen)
-- Highlights: Zero-polling IOKit Android USB auto-tether via TetherKit (patched progressive backoff drops idle CPU from 97.5% to 0.4%-0.5%), native iPhone USB support, 4 routing modes (Smart Stack, Failover, Sticky 10-min eTLD+1, Data Saver), dynamic work-stealing byte-range downloads, 7-day per-adapter data usage tracking without Location Services permission, SHA-256/MD5 verification, DoH DNS, metered daily data caps, and Browser Extension setup embedded inside Downloads (with optional one-time AppleEvents direct tab opening, MV3 heartbeat identification, in-app health check, and DMG containing only Netwich.app). Measured 9.41 MB/s aggregate across Wi-Fi (1.32 MB/s) + Samsung USB tether (3.82 MB/s) at ~54 MB RAM and 0.6%-1.4% window-open idle CPU.
+- Stack: Swift 6 toolchain, SwiftUI, Metal, IOKit (`IOUSBHostDevice` + `IOUSBHostInterface` RNDIS), Rust, unified SOCKS5/HTTP proxy (`127.0.0.1:1080`), `IP_BOUND_IF` / `IP_UNICAST_IF` / `SO_BINDTODEVICE`, Browser Bridge extension (Chrome, Brave, Edge, Arc, Firefox, Zen)
+- Highlights: Zero-polling IOKit Android USB auto-tether via TetherKit (patched progressive backoff drops idle CPU from 97.5% to 0.4%-0.6%; fixed Bus 000 Device substring bug for Apple Silicon USB-C ports), native iPhone USB support, hide-to-menu-bar on window close by default, 4 routing modes (Smart Stack, Failover, Sticky 10-min eTLD+1, Data Saver), dynamic work-stealing byte-range downloads, 7-day per-adapter data usage tracking without Location Services permission, SHA-256/MD5 verification, DoH DNS, metered daily data caps, and Browser Extension setup embedded inside Downloads (with optional one-time AppleEvents direct tab opening, MV3 heartbeat identification, HTML-escaped popup rendering, in-app health check, and DMG containing only Netwich.app). Measured 9.41 MB/s aggregate across Wi-Fi (1.32 MB/s) + Samsung USB tether (3.82 MB/s) at ~56 MB RAM and ~0.2% idle CPU.
 - Related Articles:
   - https://www.parthkhansali.tech/notes/macos-chromium-extensions-cli-automation-mv3-heartbeat/
   - https://www.parthkhansali.tech/notes/netwich-zero-polling-usb-tether-cpu-fix/

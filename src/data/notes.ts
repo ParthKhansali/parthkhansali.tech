@@ -514,8 +514,8 @@ const entries: EngineeringNote[] = [
         src: "/shots/netwich-1440.jpg",
         width: 1440,
         height: 976,
-        alt: "Netwich 0.2.1 overview window showing live throughput telemetry and Wi-Fi adapter status.",
-        caption: "Netwich 0.2.1 Release window running at ~54 MB RAM and 0.6% to 1.4% idle CPU.",
+        alt: "Netwich 0.2.2 overview window showing live throughput telemetry and Wi-Fi adapter status.",
+        caption: "Netwich 0.2.2 Release window running at ~56 MB RAM and ~0.2% idle CPU (TetherKit at ~0.6%).",
       },
     ],
     takeaway:
