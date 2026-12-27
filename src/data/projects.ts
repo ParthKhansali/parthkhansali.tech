@@ -145,69 +145,72 @@ export const projects: Project[] = [
     slug: "netwich",
     name: "Netwich",
     tier: "completed",
-    kind: "macOS networking app",
-    seoTitle: "Netwich: macOS SOCKS5 Aggregator",
-    status: "Completed and released",
+    kind: "macOS & Windows networking utility",
+    seoTitle: "Netwich 0.2.0: Multi-Link Aggregator & USB Auto-Tether",
+    status: "Completed and released (v0.2.0)",
     summary:
-      "A native macOS utility that shares separate connections and compatible downloads across Wi-Fi, Ethernet and USB tethering.",
+      "A lightweight macOS utility (plus a Rust core for Windows and Linux) that combines Wi-Fi, Ethernet, and USB-tethered phones with zero-polling Android auto-tether and work-stealing downloads.",
     body: [
-      "A Mac can have a Wi-Fi connection and a phone plugged in over USB while most downloads still use just one of them. I built Netwich to give each new connection a choice of routes.",
-      "Apps using the local SOCKS5 proxy send their requests to Netwich. It checks the available adapters and assigns each outgoing connection to one of them. No cloud relay is involved.",
-      "A server that supports byte ranges lets the downloader request several parts of one file at once. Those parts can travel over different links and come together on disk.",
+      "A Mac can have Wi-Fi and a USB-tethered phone plugged in at the same time while ordinary apps still push everything down one route. I built Netwich to assign each new connection across healthy adapters locally, with no cloud relay and no monthly bonding VPN.",
+      "Version 0.2.0 adds zero-polling Android USB auto-tethering using macOS kernel IOKit notifications, a redesigned OLED dark interface with live throughput sparklines, and a dynamic work-stealing downloader that splits lagging chunks across faster links.",
+      "On a live dual-link test combining home Wi-Fi (1.32 MB/s) and a USB-tethered Samsung phone (3.82 MB/s), four parallel streams through Netwich's local proxy moved 8 MB in 0.85s (9.41 MB/s aggregate). The Release Mac app sits around 54 MB RAM and 0.6% to 1.4% idle CPU with the window open.",
     ],
     details: [
       {
         label: "Compatibility",
-        text: "SwiftUI app for macOS 14 or later. The v0.1.0 disk image contains an ad-hoc signed app.",
+        text: "Native SwiftUI and Metal app (~14 MB) for macOS 14 or later, plus netwich-core (zero-dependency Rust) for Windows, macOS, and Linux.",
       },
       {
-        label: "Routing",
-        text: "A local SOCKS5 proxy uses IP_BOUND_IF to bind individual connections to a network adapter.",
+        label: "USB Auto-Tether",
+        text: "Uses kernel IOKit IOUSBHostDevice events (0 timers, 0 polling while unplugged) to launch TetherKit, request DHCP, and install a scoped feth0 route automatically on plug-in. iPhone USB works natively.",
       },
       {
-        label: "Scheduling",
-        text: "The scheduler weighs recent latency and throughput alongside the number of active connections on each link.",
+        label: "Routing Modes",
+        text: "Unified SOCKS5 + HTTP proxy on 127.0.0.1:1080 with Smart Stack, Failover, Sticky (10-min eTLD+1 affinity for banking/UPI), and Data Saver modes plus optional DoH DNS.",
       },
       {
-        label: "Downloads",
-        text: "The downloader requests file ranges in parallel when supported and falls back to one connection when necessary.",
+        label: "Browser & Downloads",
+        text: "Dynamic byte-range work stealing, SHA-256/MD5 checks, expired-link refresh, and auto-detected browser extension setup (Chrome, Brave, Edge, Arc, Firefox, Zen).",
       },
     ],
     caseStudy: {
       problem:
-        "Connecting a second adapter doesn't tell an application which requests to send over it.",
+        "I stopped using Netwich daily because tethering my Android phone on macOS meant running a manual shell script after every cable bump, and a polling wrapper ate too much CPU and battery.",
       role:
-        "I built the MergeKit engine, the SwiftUI app, the command-line tool and the bridge for browser extensions.",
+        "I built the MergeKit Swift engine, the SwiftUI and Metal macOS app, the cross-platform Rust core, and the browser extension bridge.",
       architecture: [
-        "The local proxy asks MergeKit to pick a healthy link for each new connection.",
-        "The browser bridge passes downloads to the range downloader. The command-line tool exposes the engine's view of each adapter.",
+        "AutoTetherManager registers IOKit USB attach/detach callbacks on a background queue, runs a single debounced tetherkit-cli --list check on plug-in, requests DHCP via ipconfig, and ensures a Darwin -ifscope feth0 route so IP_BOUND_IF works alongside Wi-Fi.",
+        "The unified local proxy schedules outgoing connections across healthy adapters using Smart Stack, Failover, Sticky, or Data Saver rules, while netwich-core refreshes adapters automatically on Windows and Linux.",
       ],
       decisions: [
-        "Keep routing on the Mac. Apps need to use the proxy to benefit from its scheduling.",
-        "Save the previous proxy settings for each network service before changing them, then restore them on exit.",
+        "Strip every decorative dashboard element and show live throughput, per-link controls, routing modes, diagnostics, and browser detection right away.",
+        "Install a single Release bundle into /Applications/Netwich.app under .metadata_never_index build paths so Spotlight never shows duplicate dev builds.",
+        "Pause the Metal ambient backdrop when idle (10 fps when active) and skip redundant @Observable chart mutations when speed is flat zero.",
       ],
       whatBroke: [
-        "An idle wait of 15 seconds once ended quiet SSH and WebSocket sessions. The relay now distinguishes a timeout from a closed connection.",
-        "A failed interface binding could silently put traffic back on the default route. Netwich reports the failure to the scheduler.",
+        "Profiling caught stock tetherkit-cli 0.1.5 pinning a full CPU core at 97.5% while idle because std::this_thread::yield() returns immediately on macOS when no other runnable thread waits. Patching progressive backoff dropped idle CPU to 0.4% to 0.5%.",
+        "An early unplug callback killed the driver during DHCP setup before the lease finished; restricting teardown to established sessions fixed the race.",
+        "Multiple abrupt driver restarts can briefly stall a Samsung phone's DHCP reply until USB tethering is toggled once.",
       ],
       results:
-        "I released v0.1.0 on GitHub with a disk image and a suite of 31 tests covering the engine, scheduling and input handling.",
+        "Shipped Netwich 0.2.0 with 52 Swift unit tests (46 passed, 6 integration skipped without live flags), 5 Rust core tests, 54 MB Release RAM, 0.6% to 1.4% window-open idle CPU, and 9.41 MB/s aggregate throughput across Wi-Fi + USB tether.",
       whatNext: [
-        "Compare single transfers and parallel downloads on more combinations of home Wi-Fi, Ethernet and tethered phones.",
+        "Publish Chrome Web Store and Firefox AMO signed extension builds so users skip Developer mode completely.",
+        "Run full multi-hour battery and Windows physical-adapter benchmarks on netwich-core.",
       ],
       honestLimits:
-        "A single TCP connection stays on one adapter. If that link fails, the app may need to reconnect.",
+        "A single TCP stream stays bound to one adapter, and browsers still require one manual confirmation click for unsigned local unpacked extensions. On macOS, Android RNDIS auto-tether needs TetherKit plus a one-time sudoers rule.",
     },
     media: {
       src: withBasePath("/shots/netwich-1440.jpg"),
       srcSet: `${withBasePath("/shots/netwich-720.jpg")} 720w, ${withBasePath("/shots/netwich-1440.jpg")} 1440w`,
       width: 1440,
-      height: 984,
-      alt: "Netwich 0.1.0 overview window showing live throughput, attached network interfaces, and speed controls.",
+      height: 976,
+      alt: "Netwich 0.2.0 overview window showing live throughput sparkline, Wi-Fi adapter controls, USB Auto-Tether status, routing modes, and quick tools.",
       caption:
-        "Netwich 0.1.0 shows available network adapters, their weights and the local proxy status.",
+        "Netwich 0.2.0 overview with OLED dark chrome, live 60s throughput telemetry, USB Auto-Tether status, and all four routing modes.",
     },
-    stack: ["Swift 6", "SwiftUI", "macOS 14+", "SOCKS5", "IP_BOUND_IF"],
+    stack: ["Swift 6", "SwiftUI", "Metal", "IOKit", "Rust", "SOCKS5", "IP_BOUND_IF"],
     links: [
       { label: "Source on GitHub", href: "https://github.com/ParthKhansali/Netwich" },
       {

@@ -35,13 +35,17 @@
   - Caching: L1 Caffeine (5 min TTL) + L2 Redis (30 min TTL) layered cache with ReentrantLock stampede protection
   - Media Storage: Presigned Cloudflare R2 PUT uploads via AWS SDK S3Presigner (enforced limits: 25 MB image/doc, 50 MB video, 100 MB batch)
 
-### 2. Netwich (Completed & Released Native macOS Utility)
+### 2. Netwich 0.2.0 (Completed & Released macOS Utility + Windows/Linux Rust Core)
 - Detail Page: https://www.parthkhansali.tech/projects/netwich/
 - Source Repository: https://github.com/ParthKhansali/Netwich
-- Type: Native Desktop Utility (macOS 14 or later)
+- Type: Native Desktop Utility (macOS 14+) + Zero-dependency Rust CLI (`netwich-core` for Windows, macOS, Linux)
 - [Current Netwich release](https://github.com/ParthKhansali/Netwich/releases/latest).
-- Stack: Swift 6 toolchain, SwiftUI, Darwin SOCKS5 proxy, `IP_BOUND_IF`, Browser Bridge extension
-- Highlights: Local SOCKS5 relay (`127.0.0.1:1080`), weighted least-connections scheduler, EWMA RTT/throughput scoring, parallel byte-range download engine, proxy state snapshotting, and sanitized filename handling. Each TCP stream stays on one link. Multiple connections and ranged downloads can use several links.
+- Stack: Swift 6 toolchain, SwiftUI, Metal, IOKit (`IOUSBHostDevice`), Rust, unified SOCKS5/HTTP proxy (`127.0.0.1:1080`), `IP_BOUND_IF` / `IP_UNICAST_IF` / `SO_BINDTODEVICE`, Browser Bridge extension (Chrome, Brave, Edge, Arc, Firefox, Zen)
+- Highlights: Zero-polling IOKit Android USB auto-tether via TetherKit (patched progressive backoff drops idle CPU from 97.5% to 0.4%-0.5%), native iPhone USB support, 4 routing modes (Smart Stack, Failover, Sticky 10-min eTLD+1, Data Saver), dynamic work-stealing byte-range downloads, SHA-256/MD5 verification, DoH DNS, metered daily data caps, and auto-detected browser extension setup. Measured 9.41 MB/s aggregate across Wi-Fi (1.32 MB/s) + Samsung USB tether (3.82 MB/s) at ~54 MB RAM and 0.6%-1.4% window-open idle CPU.
+- Related Articles:
+  - https://www.parthkhansali.tech/notes/netwich-zero-polling-usb-tether-cpu-fix/
+  - https://www.parthkhansali.tech/notes/bond-wifi-ethernet-usb-tethering-macos-ip-bound-if/
+  - https://www.parthkhansali.tech/notes/netwich-socket-pitfalls/
 
 ### 3. Plomodoro / Study Studio (Live Pomodoro Timer & Hydration Workspace)
 - Case Study: https://www.parthkhansali.tech/projects/study-studio/

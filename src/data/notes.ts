@@ -283,7 +283,7 @@ const entries: EngineeringNote[] = [
     summary:
       "Netwich assigns connections to different network adapters. See why a large download can use two links while a single SSH session stays on one.",
     published: "2026-12-09T18:45:00+05:30",
-    updated: "2026-12-14T11:10:05+05:30",
+    updated: "2026-12-27T12:40:00+05:30",
     readingTime: "2 min read",
     projectSlug: "netwich",
     projectName: "Netwich",
@@ -328,11 +328,71 @@ const entries: EngineeringNote[] = [
       },
       {
         q: "Which systems can run Netwich?",
-        a: "Netwich supports macOS 14 or later. The Swift source is available on GitHub under the MIT license.",
+        a: "The native SwiftUI and Metal app supports macOS 14 or later. The companion netwich-core Rust engine runs on Windows, macOS, and Linux under the MIT license.",
       },
     ],
     takeaway:
       "Before comparing speeds, check whether the server supports byte ranges and whether the app uses the proxy. Those details determine which transfers can use more than one link.",
+  },
+  {
+    slug: "netwich-zero-polling-usb-tether-cpu-fix",
+    title: "Why my Android USB tether burned 97.5% CPU at idle on macOS",
+    seoTitle: "Fixing 97.5% idle CPU in Android USB tethering on macOS",
+    summary:
+      "I stopped using Netwich because tethering my phone took a shell script every time. Automating it with IOKit exposed a hidden busy-spin burning an entire CPU core at idle.",
+    published: "2026-12-27T12:40:00+05:30",
+    updated: "2026-12-27T12:40:00+05:30",
+    readingTime: "3 min read",
+    projectSlug: "netwich",
+    projectName: "Netwich",
+    tags: ["macOS", "IOKit", "Swift", "TetherKit", "Performance", "Rust"],
+    sections: [
+      {
+        heading: "I built Netwich and barely opened it",
+        paragraphs: [
+          "The app worked fine, yet I hardly ran it. Every time my cable slipped or I unlocked my phone, macOS dropped the tether and I had to open Terminal to rerun a script. So I just stayed on slow Wi-Fi.",
+          "My first attempt at automating it polled USB in a loop. That lagged and chewed battery. Instead of writing another background daemon, I put zero-polling Android USB auto-tethering straight inside Netwich 0.2.0.",
+        ],
+      },
+      {
+        heading: "IOKit wakes up only when hardware changes",
+        paragraphs: [
+          "macOS already knows the moment a USB device attaches or detaches. AutoTetherManager registers IOServiceAddMatchingNotification callbacks for IOUSBHostDevice on a background dispatch queue, with zero timers and zero subprocesses while the phone is unplugged.",
+          "When an Android phone attaches or flips into USB tethering mode, Netwich runs one debounced tetherkit-cli --list check. If an RNDIS device is there, it starts the driver through passwordless sudo, polls C if_nametoindex for feth0, requests DHCP via ipconfig, and adds a Darwin -ifscope feth0 default route so IP_BOUND_IF works alongside Wi-Fi. When the cable comes out, it tears the driver down cleanly.",
+        ],
+      },
+      {
+        heading: "The real CPU hog wasn't my script",
+        paragraphs: [
+          "On the very first live plug-in with my Samsung phone (04e8:6864), both links lit up right away. Then I opened top and saw tetherkit-cli pinned at 82% to 97.5% CPU with zero packets moving.",
+          "Reading XiaoMiku01/TetherKit's src/core/bridge.cc explained why. When the receive queue is empty, RunReceiveInjector spins briefly and then calls std::this_thread::yield(). On Darwin, yield returns immediately when no other runnable thread is waiting, so the thread spins at 100% of a core forever. Swapping that loop to progressive backoff (short yield for bursts, then 100us, 500us, and 2ms sleeps when idle) dropped idle CPU from 97.5% to 0.4% to 0.5%.",
+          "Profiling Netwich itself found two more easy wins. Dropping the Metal ambient backdrop from 30 fps to 10 fps (and pausing it while idle), skipping redundant @Observable chart updates when speed is flat zero, and shipping a Release build instead of Debug cut memory from 121 MB down to 54 MB and window-open idle CPU from 6.8% to 11% down to 0.6% to 1.4%.",
+        ],
+      },
+      {
+        heading: "Measured speed and honest caveats",
+        paragraphs: [
+          "With Wi-Fi (en0) and the tethered Samsung phone (feth0) both live, direct downloads hit 1.32 MB/s on en0 and 3.82 MB/s on feth0. Four parallel 2 MB streams through Netwich's local SOCKS5 proxy at 127.0.0.1:1080 finished 8 MB in 0.85s, or 9.41 MB/s combined.",
+          "A couple caveats are worth stating plainly. First, stock tetherkit-cli 0.1.5 still ships the busy-spin upstream, so you need the backoff patch if battery matters. Second, repeatedly killing the driver mid-session can briefly leave a Samsung phone ignoring DHCP until you toggle USB tethering once. On Windows, RNDIS works natively and netwich-core now refreshes adapters automatically instead of checking only at launch.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        q: "Does Netwich automatically tether an Android phone on macOS?",
+        a: "Yes. With TetherKit installed and a one-time passwordless sudoers rule configured from Connections > USB Tethering, Netwich watches IOKit USB attach events with zero idle polling and connects feth0 automatically.",
+      },
+      {
+        q: "Why did TetherKit use almost 100% CPU at idle on my Mac?",
+        a: "TetherKit 0.1.5 calls std::this_thread::yield() inside RunReceiveInjector when the RX queue is empty. On macOS, yield returns right away when no other thread competes for the core, turning it into a busy-spin. Adaptive sleep backoff drops idle CPU to roughly 0.4% to 0.5%.",
+      },
+      {
+        q: "Do I still need the Netwich browser extension?",
+        a: "System-wide routing and pasted download links work without it. Install the extension if you want Chromium or Firefox downloads captured automatically; Netwich detects installed browsers and guides you through the one manual Load unpacked confirmation browsers require.",
+      },
+    ],
+    takeaway:
+      "I thought my shell script was the reason tethering felt sluggish. Running top for six seconds showed the real culprit was a single yield() call burning an entire core while nothing moved.",
   },
   {
     slug: "orvess-pat-degraded-visibility-tracking",
