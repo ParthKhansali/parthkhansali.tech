@@ -146,19 +146,19 @@ export const projects: Project[] = [
     name: "Netwich",
     tier: "completed",
     kind: "macOS & Windows networking utility",
-    seoTitle: "Netwich 0.2.0: Multi-Link Aggregator & USB Auto-Tether",
-    status: "Completed and released (v0.2.0)",
+    seoTitle: "Netwich 0.2.1: Multi-Link Aggregator & USB Auto-Tether",
+    status: "Completed and released (v0.2.1)",
     summary:
       "A lightweight macOS utility (plus a Rust core for Windows and Linux) that combines Wi-Fi, Ethernet, and USB-tethered phones with zero-polling Android auto-tether and work-stealing downloads.",
     body: [
       "A Mac can have Wi-Fi and a USB-tethered phone plugged in at the same time while ordinary apps still push everything down one route. I built Netwich to assign each new connection across healthy adapters locally, with no cloud relay and no monthly bonding VPN.",
-      "Version 0.2.0 adds zero-polling Android USB auto-tethering using macOS kernel IOKit notifications, a redesigned OLED dark interface with live throughput sparklines, and a dynamic work-stealing downloader that splits lagging chunks across faster links.",
+      "Version 0.2.1 moves browser extension setup straight into Downloads > Browser Extension (hiding the setup prompt once connected), opens brave://extensions and chrome://extensions directly via optional one-time Automation, adds a lightweight 7-day per-adapter data usage chart, and removes redundant extension ZIPs from the macOS DMG.",
       "On a live dual-link test combining home Wi-Fi (1.32 MB/s) and a USB-tethered Samsung phone (3.82 MB/s), four parallel streams through Netwich's local proxy moved 8 MB in 0.85s (9.41 MB/s aggregate). The Release Mac app sits around 54 MB RAM and 0.6% to 1.4% idle CPU with the window open.",
     ],
     details: [
       {
         label: "Compatibility",
-        text: "Native SwiftUI and Metal app (~14 MB) for macOS 14 or later, plus netwich-core (zero-dependency Rust) for Windows, macOS, and Linux.",
+        text: "Native SwiftUI and Metal app (~15 MB) for macOS 14 or later, plus netwich-core (zero-dependency Rust) for Windows, macOS, and Linux.",
       },
       {
         label: "USB Auto-Tether",
@@ -193,7 +193,7 @@ export const projects: Project[] = [
         "Multiple abrupt driver restarts can briefly stall a Samsung phone's DHCP reply until USB tethering is toggled once.",
       ],
       results:
-        "Shipped Netwich 0.2.0 with 52 Swift unit tests (46 passed, 6 integration skipped without live flags), 5 Rust core tests, 54 MB Release RAM, 0.6% to 1.4% window-open idle CPU, and 9.41 MB/s aggregate throughput across Wi-Fi + USB tether.",
+        "Shipped Netwich 0.2.1 with 52 Swift tests (46 passed, 6 integration skipped without live flags), 5 Rust core tests, 54 MB Release RAM, 0.6% to 1.4% window-open idle CPU, and 9.41 MB/s aggregate throughput across Wi-Fi + USB tether.",
       whatNext: [
         "Publish Chrome Web Store and Firefox AMO signed extension builds so users skip Developer mode completely.",
         "Run full multi-hour battery and Windows physical-adapter benchmarks on netwich-core.",
@@ -206,9 +206,9 @@ export const projects: Project[] = [
       srcSet: `${withBasePath("/shots/netwich-720.jpg")} 720w, ${withBasePath("/shots/netwich-1440.jpg")} 1440w`,
       width: 1440,
       height: 976,
-      alt: "Netwich 0.2.0 overview window showing live throughput sparkline, Wi-Fi adapter controls, USB Auto-Tether status, routing modes, and quick tools.",
+      alt: "Netwich 0.2.1 overview window showing live throughput sparkline, Wi-Fi adapter controls, USB Auto-Tether status, routing modes, and quick tools.",
       caption:
-        "Netwich 0.2.0 overview with OLED dark chrome, live 60s throughput telemetry, USB Auto-Tether status, and all four routing modes.",
+        "Netwich 0.2.1 overview with OLED dark chrome, live 60s throughput telemetry, USB Auto-Tether status, and all four routing modes.",
     },
     stack: ["Swift 6", "SwiftUI", "Metal", "IOKit", "Rust", "SOCKS5", "IP_BOUND_IF"],
     links: [

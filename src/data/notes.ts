@@ -20,6 +20,69 @@ export interface EngineeringNote {
 
 const entries: EngineeringNote[] = [
   {
+    slug: "macos-chromium-extensions-cli-automation-mv3-heartbeat",
+    title: "Why brave://extensions opened a blank tab from CLI (and how I fixed extension setup)",
+    seoTitle: "Open brave://extensions on macOS & Fix MV3 Heartbeat",
+    summary:
+      "Passing brave://extensions to Brave on macOS opened a blank new tab, and MV3 service worker GET requests missed localhost heartbeat detection. Here is what actually worked in Netwich 0.2.1.",
+    published: "2026-12-27T13:30:00+05:30",
+    updated: "2026-12-27T13:30:00+05:30",
+    readingTime: "3 min read",
+    projectSlug: "netwich",
+    projectName: "Netwich",
+    tags: ["macOS", "SwiftUI", "Brave", "Chromium", "Manifest V3", "AppleScript"],
+    sections: [
+      {
+        heading: "Opening brave://extensions from macOS isn't as simple as open -a",
+        paragraphs: [
+          "Passing brave://extensions to Brave's own binary on macOS printed \"Opening in existing browser session.\" Then it opened a blank New Tab. Not extensions. Just chrome://newtab/.",
+          "I ran into that while building Netwich's browser extension installer. On macOS, open -a \"Brave Browser\" brave://extensions fails quietly because Brave's Info.plist only registers http, https, and file in CFBundleURLSchemes. And a plain link inside an http://127.0.0.1 setup page gets blocked by Chromium before it starts. There's no magic flag that drops a local unpacked extension into an active profile either, because Google removed --load-extension in Chrome 137+ and Brave only keeps it alive until you quit the browser.",
+          "So I tested Brave 159 against a throwaway --user-data-dir profile with remote debugging on port 19999. Reading /json/list confirmed the ugly truth: forwarding brave://extensions or chrome://extensions into an already running session always turned into chrome://newtab/.",
+        ],
+      },
+      {
+        heading: "One-time AppleEvents beats Cmd+T, Cmd+V",
+        paragraphs: [
+          "My first workaround skipped Automation permissions altogether and copied brave://extensions to the clipboard. Terrible move. Nobody wants to press Cmd+T, Cmd+V, Return just to hit a button labeled Add to Brave.",
+          "Brave's scripting.sdef dictionary actually exposes make new tab with properties {URL:\"...\"}. Calling NSAppleScript directly from Netwich (with NSAppleEventsUsageDescription in Info.plist) triggers one standard macOS Allow prompt, then opens brave://extensions straight in a new tab every single time. And before launching the tab, Netwich copies the unpacked extension folder path so Load unpacked is one paste away.",
+          "But some users click Don't Allow, and Firefox doesn't expose an AppleScript tab API at all. For those cases Netwich falls back to a local setup guide on 127.0.0.1:19288/install. Its Open button calls POST /open-extensions only after checking Sec-Fetch-Site, the loopback Origin header, and a per-launch random token compared in constant time. Random websites still hit HTTP 403.",
+        ],
+      },
+      {
+        heading: "Why the green Connected badge stayed off",
+        paragraphs: [
+          "The second surprise hit right after I loaded the extension in Brave. It was running. Netwich's bridge was listening on 127.0.0.1:19288. Still, the Connected badge wouldn't turn green.",
+          "In Manifest V3, a privileged GET fetch from a service worker with <all_urls> host permissions can omit the Origin header. My bridge only logged a heartbeat when Origin started with chrome-extension:// or moz-extension://. That meant the extension could ping Netwich every 30 seconds and Netwich would shrug it off.",
+          "Adding X-Netwich-Extension and X-Netwich-Client headers (allowing both in Access-Control-Allow-Headers on OPTIONS preflight) fixed identification across Brave, Chrome, Edge, Opera, Vivaldi, and Firefox. I also treated loopback GET /status requests with a Mozilla user-agent as a legacy heartbeat so extensions loaded before the update flipped green right away. Clicking Test used to dump raw JSON into a browser tab, which confused everyone, so it's now an in-app Check button with plain-English status.",
+        ],
+      },
+      {
+        heading: "Where the extension belongs, and what I cut",
+        paragraphs: [
+          "The extension only exists for automatic browser downloads. Putting it in its own top-level sidebar tab gave it more weight than it earned, so I moved it into Downloads as a Queue | Browser Extension sub-tab. Until it connects, Queue shows one calm prompt banner. Once connected, that banner disappears.",
+          "I also stripped the separate Extensions ZIP folder out of the macOS DMG because Netwich.app already bundles both extension folders, leaving the standalone ZIPs on GitHub strictly for Firefox signing and Windows or Linux netwich-core. For the 7-day stacked data usage chart in Connections and Data Caps, I tracked bytes per interface like en0 and feth0 instead of Wi-Fi SSID, because reading SSID on macOS 14+ requires Location Services permission and the interface name doesn't.",
+          "Signed Chrome Web Store and Firefox Add-ons builds are still on the to-do list, so local unpacked installs still need that single Developer mode click.",
+        ],
+      },
+    ],
+    faqs: [
+      {
+        q: "Why does open -a \"Brave Browser\" brave://extensions open my last tab on macOS?",
+        a: "Brave's Info.plist only lists http, https, and file under CFBundleURLSchemes, so macOS drops internal brave:// schemes. Even launching the binary directly opens chrome://newtab/ in an existing session; NSAppleScript using Brave's scripting.sdef dictionary opens brave://extensions cleanly once Automation is allowed.",
+      },
+      {
+        q: "Can a macOS app silently install an unpacked Chrome or Brave extension?",
+        a: "No. Chromium blocks silent third-party extension injection, Chrome 137+ removed --load-extension, and Brave only keeps --load-extension for a single browser session. Only store-signed builds (Chrome Web Store or Firefox Add-ons) skip Developer mode.",
+      },
+      {
+        q: "Why does Netwich track data usage by en0 and feth0 instead of Wi-Fi network name?",
+        a: "Reading the Wi-Fi SSID on macOS 14 and later requires Location Services permission via CoreWLAN. Counting bytes per network interface needs zero extra permissions and zero background polling.",
+      },
+    ],
+    takeaway:
+      "One optional macOS permission that actually opens the tab beats a zero-permission workaround that hands the user three extra shortcuts.",
+  },
+  {
     slug: "duke-memory-volume-jumps",
     title: "When a Bluetooth headset jumps from 19% to 88%",
     seoTitle: "Bluetooth Volume Jumps on Android and Mac | Duke Memory",

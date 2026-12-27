@@ -307,6 +307,15 @@
       "gscStatus": "Authored 2026-12-27; ready for live check and indexing post-deploy"
     },
     {
+      "id": "note-macos-chromium-extensions-cli-automation-mv3-heartbeat",
+      "platform": "parthkhansali.tech",
+      "url": "https://www.parthkhansali.tech/notes/macos-chromium-extensions-cli-automation-mv3-heartbeat/",
+      "canonicalUrl": "https://www.parthkhansali.tech/notes/macos-chromium-extensions-cli-automation-mv3-heartbeat/",
+      "project": "netwich",
+      "publishedAt": "2026-12-27T13:30:00+05:30",
+      "gscStatus": "Authored 2026-12-27; pending deploy and live check"
+    },
+    {
       "id": "linkedin-duke-memory-video-update",
       "platform": "linkedin",
       "url": "https://www.linkedin.com/posts/parth-khansali_androiddev-opensource-macos-ugcPost-7538318940054294528-ef0G",

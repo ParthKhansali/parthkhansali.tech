@@ -77,11 +77,11 @@ export const PROFILE_CREATED = "2026-06-03T12:40:56+05:30";
 
 /** Truthful last substantive revision per route (update only the route whose content changed). */
 export const ROUTE_UPDATED: Record<string, string> = {
-  "/": "2026-12-27T12:40:00+05:30",
-  "/projects/": "2026-12-27T12:40:00+05:30",
+  "/": "2026-12-27T13:30:00+05:30",
+  "/projects/": "2026-12-27T13:30:00+05:30",
   "/projects/duke-memory/": "2026-12-15T05:54:51+05:30",
   "/projects/gehu-connect/": "2026-12-14T11:11:56+05:30",
-  "/projects/netwich/": "2026-12-27T12:40:00+05:30",
+  "/projects/netwich/": "2026-12-27T13:30:00+05:30",
   "/projects/study-studio/": "2026-12-17T04:35:00+05:30",
   "/projects/aranya/": "2026-12-14T11:11:56+05:30",
   "/projects/orvess-pat/": "2026-12-14T11:11:56+05:30",
@@ -89,9 +89,10 @@ export const ROUTE_UPDATED: Record<string, string> = {
   "/resume/": "2026-12-14T23:50:27+05:30",
   "/lounge/": "2026-12-07T18:25:00+05:30",
   "/pomodoro/": "2026-12-17T04:35:00+05:30",
-  "/notes/": "2026-12-27T12:40:00+05:30",
+  "/notes/": "2026-12-27T13:30:00+05:30",
   "/notes/bond-wifi-ethernet-usb-tethering-macos-ip-bound-if/": "2026-12-27T12:40:00+05:30",
   "/notes/netwich-zero-polling-usb-tether-cpu-fix/": "2026-12-27T12:40:00+05:30",
+  "/notes/macos-chromium-extensions-cli-automation-mv3-heartbeat/": "2026-12-27T13:30:00+05:30",
   "/notes/duke-memory-volume-jumps/": "2026-12-15T00:22:00+05:30",
   "/privacy/": "2026-12-15T00:22:00+05:30",
   "/terms/": "2026-11-10T01:09:48+05:30",
